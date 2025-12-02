@@ -325,12 +325,15 @@ vkr_physical_device_init_extensions(struct vkr_physical_device *physical_dev)
    VkExtensionProperties prop;
    uint32_t emulated_count = 0;
    physical_dev->is_dma_buf_emulated = !physical_dev->EXT_external_memory_dma_buf && physical_dev->EXT_external_memory_metal;
-   emulated_count += physical_dev->is_dma_buf_emulated;
+   emulated_count += 2*physical_dev->is_dma_buf_emulated;
    emulated_count += !physical_dev->EXT_image_drm_format_modifier;
    emulated_count += !physical_dev->EXT_queue_family_foreign;
    exts = realloc(exts, sizeof(*exts) * (advertised_count + emulated_count));
    if (physical_dev->is_dma_buf_emulated) {
       strcpy(prop.extensionName, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME);
+      prop.specVersion = vkr_extension_get_spec_version(prop.extensionName);
+      exts[advertised_count++] = prop;
+      strcpy(prop.extensionName, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
       prop.specVersion = vkr_extension_get_spec_version(prop.extensionName);
       exts[advertised_count++] = prop;
    }
