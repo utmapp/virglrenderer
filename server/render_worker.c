@@ -57,6 +57,12 @@ struct render_worker {
 #endif
    bool destroyed;
    bool reaped;
+#if defined(__APPLE__) && defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+   uint64_t spawn_ns;
+   /* A neptune worker on the D3DMetal backend: the one whose deaths can
+    * come from its shader cache. */
+   bool d3dmetal;
+#endif
 
    struct list_head head;
 
@@ -241,6 +247,82 @@ create_sigchld_fd(void)
 
 #endif /* !ENABLE_RENDER_SERVER_WORKER_THREAD */
 
+#if defined(__APPLE__) && defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+
+#include <sys/stat.h>
+#include <limits.h>
+#include <removefile.h>
+#include <stdio.h>
+#include <time.h>
+
+static uint64_t
+render_worker_now_ns(void)
+{
+   struct timespec ts;
+   clock_gettime(CLOCK_MONOTONIC, &ts);
+   return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+/* D3DMetal keeps an on-disk shader cache which every worker opens when it
+ * creates its device, at <user cache dir>/<bundle id>/d3dm/<process>/
+ * shaders.cache.  A worker killed or crashed while writing it can leave a
+ * slot which makes every later worker that reads it crash inside device
+ * creation, until the cache is deleted: D3D in the guest then fails for
+ * good, across VM and app restarts.  So when workers keep dying right after
+ * they start, the cache of this process is moved aside (the previous one
+ * moved aside is deleted) and the next workers make a new one.  Only the
+ * caches of UTM's own bundles are touched. */
+#define RENDER_WORKER_EARLY_DEATH_NS (30ull * 1000000000ull)
+#define RENDER_WORKER_EARLY_DEATH_WINDOW_NS (120ull * 1000000000ull)
+#define RENDER_WORKER_EARLY_DEATHS 3
+
+static void
+render_worker_move_shader_cache_aside(void)
+{
+   /* The render server runs in the app sandbox, where the user cache dir is
+    * already the bundle's own: D3DMetal's cache of this process is
+    * <user cache dir>/d3dm/<process>/shaders.cache, and nothing else is
+    * touched. */
+   char cache[PATH_MAX], path[PATH_MAX], aside[PATH_MAX];
+   if (!confstr(_CS_DARWIN_USER_CACHE_DIR, cache, sizeof(cache)))
+      return;
+   snprintf(path, sizeof(path), "%s/d3dm/%s/shaders.cache", cache,
+            getprogname());
+   struct stat st;
+   if (stat(path, &st)) {
+      render_log("workers keep dying as they start: no D3DMetal shader cache "
+                 "at %s", path);
+      return;
+   }
+   snprintf(aside, sizeof(aside), "%s.damaged", path);
+   removefile(aside, NULL, REMOVEFILE_RECURSIVE);
+   if (!rename(path, aside))
+      render_log("workers keep dying as they start: moved the D3DMetal "
+                 "shader cache aside to %s", aside);
+}
+
+static void
+render_worker_note_early_death(void)
+{
+   static uint64_t deaths[RENDER_WORKER_EARLY_DEATHS];
+   static unsigned next;
+   static bool moved;
+   const uint64_t now = render_worker_now_ns();
+   deaths[next++ % RENDER_WORKER_EARLY_DEATHS] = now;
+   const uint64_t oldest = deaths[next % RENDER_WORKER_EARLY_DEATHS];
+   if (!oldest || now - oldest > RENDER_WORKER_EARLY_DEATH_WINDOW_NS)
+      return;
+   /* Once per server: a damaged cache stays damaged across restarts, so one
+    * move is enough, and workers a guest keeps crashing for other reasons
+    * cannot make the shared cache be rebuilt over and over. */
+   if (moved)
+      return;
+   moved = true;
+   render_worker_move_shader_cache_aside();
+}
+
+#endif /* __APPLE__ && ENABLE_RENDER_SERVER_WORKER_PROCESS */
+
 static void
 render_worker_jail_add_worker(struct render_worker_jail *jail,
                               struct render_worker *worker)
@@ -298,6 +380,16 @@ render_worker_jail_reap_any_worker(struct render_worker_jail *jail, bool block)
                  siginfo.si_code == CLD_DUMPED ? " (core dumped)" : "");
    else if (siginfo.si_code == CLD_EXITED && siginfo.si_status != 0)
       render_log("worker %d exited with status %d", pid, siginfo.si_status);
+
+#if defined(__APPLE__) && defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+   /* A crash, not a kill from outside (memory pressure, a user, a test):
+    * only a crash says anything about the cache. */
+   if (reaped && reaped->d3dmetal && !killed_by_us &&
+       (siginfo.si_code == CLD_KILLED || siginfo.si_code == CLD_DUMPED) &&
+       siginfo.si_status != SIGKILL && siginfo.si_status != SIGTERM &&
+       render_worker_now_ns() - reaped->spawn_ns < RENDER_WORKER_EARLY_DEATH_NS)
+      render_worker_note_early_death();
+#endif
 
    if (!reaped)
       render_log("unknown child process %d", pid);
@@ -575,6 +667,10 @@ render_worker_create(struct render_worker_jail *jail,
          (const struct render_context_args *)worker->thread_data;
       worker->pid = render_worker_spawn(ctx_args);
       ok = worker->pid >= 0;
+      worker->spawn_ns = render_worker_now_ns();
+      const char *backend = getenv("NPT_BACKEND");
+      worker->d3dmetal = (ctx_args->init_flags & VIRGL_RENDERER_NEPTUNE) &&
+                         !(backend && !strcmp(backend, "dxmt"));
    }
 #else
    worker->pid = fork();
