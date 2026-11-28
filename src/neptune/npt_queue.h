@@ -48,6 +48,9 @@ struct npt_queue_sync {
     * measures how long the guest has actually been waiting and a wedged
     * ring unwinds its whole backlog inside one budget. */
    uint64_t deadline_ns;
+   /* Periods a gate waited on past its first because its device was still
+    * there (NPT_QUEUE_GATE_MAX_PERIODS caps them). */
+   uint32_t gate_periods;
 
    struct list_head head;
 };

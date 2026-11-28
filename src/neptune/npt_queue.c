@@ -33,6 +33,9 @@
  * gate's fire wakes this poll arbitrarily often without any time
  * passing.  Healthy work finishes orders of magnitude inside it. */
 #define NPT_QUEUE_DEVICE_LOST_SEC 30u
+/* A D3D12 gate whose device is still there waits at most this many periods
+ * more (10 min in all). */
+#define NPT_QUEUE_GATE_MAX_PERIODS 19u
 
 /* ----------------------------------------------------------------- */
 /* sync alloc / free / retire                                          */
@@ -237,6 +240,21 @@ npt_queue_thread(void *arg)
                                             sync->check_value);
          }
 
+         /* The guest made its queues without the GPU timeout: work which
+          * takes the GPU longer than the period is not a hang, and retiring
+          * the gate would complete its fence early.  The device says when
+          * the GPU really is gone (the backend removes it on a GPU fault or
+          * timeout of its own); a gate whose device stays there is still
+          * retired after NPT_QUEUE_GATE_MAX_PERIODS, so a guest cannot hold
+          * the ring's later fences (and their descriptors) forever.  Asked
+          * without the mutex, as the value is: the backend may take its
+          * own locks. */
+         const bool expired = npt_profile_now_ns() >= sync->deadline_ns;
+         const bool capped =
+            expired && sync->gate_periods >= NPT_QUEUE_GATE_MAX_PERIODS;
+         const bool removed = expired && !capped &&
+            npt_d3d12_gate_device_removed(sync->check_fence);
+
          mtx_lock(&queue->sync_thread.mutex);
          if (stale) {
             /* A fire arrived but the value is not ours: this gate's own
@@ -244,12 +262,24 @@ npt_queue_thread(void *arg)
              * will never wake us. */
             sync->fast_poll = true;
          }
-         if (npt_profile_now_ns() < sync->deadline_ns)
+         if (!expired)
             continue;
+         if (!capped && !removed) {
+            npt_log("queue %u fence_id=%" PRIu64 ": gate value %" PRIu64
+                    " not reached in another %us, device still there; "
+                    "waiting on", queue->ring_idx, sync->fence_id,
+                    sync->check_value, NPT_QUEUE_DEVICE_LOST_SEC);
+            sync->gate_periods++;
+            sync->deadline_ns = npt_profile_now_ns() +
+               (uint64_t)NPT_QUEUE_DEVICE_LOST_SEC * 1000000000ull;
+            /* Polled fast again only after a new stale fire. */
+            sync->fast_poll = false;
+            continue;
+         }
          npt_log("queue %u fence_id=%" PRIu64 ": gate value %" PRIu64
-                 " not reached in %us, retiring as device-lost",
+                 " not reached and %s, retiring as device-lost",
                  queue->ring_idx, sync->fence_id, sync->check_value,
-                 NPT_QUEUE_DEVICE_LOST_SEC);
+                 capped ? "the wait cap is spent" : "the device is removed");
          goto retire;
       }
 

@@ -45,6 +45,24 @@ npt_d3d12_gate_seoc(void *fence, uint64_t value, void *signal_handle)
 }
 
 bool
+npt_d3d12_gate_device_removed(void *fence)
+{
+   PFN_ID3D12DeviceChild_GetDevice get_device = NPT_COM_VTBL_FUNC(
+      PFN_ID3D12DeviceChild_GetDevice, npt_com_vtable(fence),
+      NPT_VTBL_ID3D12DeviceChild_GetDevice);
+   void *dev = NULL;
+   /* Without the device there is nothing to wait for. */
+   if (NPT_FAILED(get_device(fence, &NPT_IID_ID3D12Device, &dev)) || !dev)
+      return true;
+   PFN_ID3D12Device_GetDeviceRemovedReason reason = NPT_COM_VTBL_FUNC(
+      PFN_ID3D12Device_GetDeviceRemovedReason, npt_com_vtable(dev),
+      NPT_VTBL_ID3D12Device_GetDeviceRemovedReason);
+   const HRESULT hr = reason(dev);
+   npt_com_release(dev);
+   return hr != NPT_S_OK;
+}
+
+bool
 npt_d3d12_gate_reached(void *fence, uint64_t value)
 {
    PFN_ID3D12Fence_GetCompletedValue get = NPT_COM_VTBL_FUNC(

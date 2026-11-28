@@ -122,6 +122,8 @@ void npt_d3d12_gate_addref(void *fence);
 void npt_d3d12_gate_release(void *fence);
 bool npt_d3d12_gate_seoc(void *fence, uint64_t value, void *signal_handle);
 bool npt_d3d12_gate_reached(void *fence, uint64_t value);
+/* Whether the fence's device was removed (or can not be asked). */
+bool npt_d3d12_gate_device_removed(void *fence);
 
 /* Context teardown: retire anything still parked. */
 void npt_event_drain_parked_fences(struct npt_context *ctx);
