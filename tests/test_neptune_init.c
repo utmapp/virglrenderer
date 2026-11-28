@@ -4,12 +4,12 @@
  *
  * Neptune initialization and context creation tests.
  * These test the protocol/context layer without requiring real D3D libraries.
- * Uses a simple assert-based test harness to avoid dependency on libcheck.
+ * Uses a simple test harness of its own to avoid dependency on libcheck.
  */
 
 #include "config.h"
 
-#include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +34,9 @@ static int tests_failed = 0;
       } else {                                           \
          printf("FAIL\n");                               \
          tests_failed++;                                 \
+         teardown();                                     \
+         unsetenv("NPT_BACKEND");                        \
+         unsetenv("NPT_CAPSET_CAPS");                    \
       }                                                  \
    } while (0)
 
@@ -46,31 +49,42 @@ static int tests_failed = 0;
       }                                                  \
    } while (0)
 
-static void
-setup(void)
-{
-   test_cbs.version = 1;
-   /* Neptune is render-server-only.  RENDER_SERVER_EXEC_PATH is set by
-    * meson to the in-tree binary so the test runs out of the build
-    * tree without `ninja install`. */
-   int r = virgl_renderer_init(&cookie,
-      VIRGL_RENDERER_NEPTUNE | VIRGL_RENDERER_NO_VIRGL |
-      VIRGL_RENDERER_RENDER_SERVER, &test_cbs);
-   assert(r == 0);
-   (void)r;
-}
-
+/* RUN_TEST calls this as well after a case that failed and returned early. */
 static void
 teardown(void)
 {
    virgl_renderer_cleanup(&cookie);
 }
 
+/* Return whether the renderer and the render server started. */
+static bool
+setup(void)
+{
+   test_cbs.version = 1;
+   /* Neptune is render-server-only.  RENDER_SERVER_EXEC_PATH is set by
+    * meson to the in-tree binary so the test runs out of the build
+    * tree without `ninja install`. */
+   if (virgl_renderer_init(&cookie,
+          VIRGL_RENDERER_NEPTUNE | VIRGL_RENDERER_NO_VIRGL |
+          VIRGL_RENDERER_RENDER_SERVER, &test_cbs) != 0)
+      return false;
+
+   /* virgl_renderer_init does not wait for a reply from the server.
+    * Creating a context does. */
+   const char *name = "setup";
+   if (virgl_renderer_context_create_with_flags(
+          1, VIRTGPU_DRM_CAPSET_NEPTUNE, strlen(name), name) != 0) {
+      teardown();
+      return false;
+   }
+   virgl_renderer_context_destroy(1);
+   return true;
+}
+
 static int
 test_neptune_init_ok(void)
 {
-   setup();
-   /* If we get here, init succeeded */
+   EXPECT(setup());
    teardown();
    return 1;
 }
@@ -78,7 +92,7 @@ test_neptune_init_ok(void)
 static int
 test_neptune_get_capset(void)
 {
-   setup();
+   EXPECT(setup());
 
    uint32_t max_ver, max_size;
    virgl_renderer_get_cap_set(VIRTGPU_DRM_CAPSET_NEPTUNE, &max_ver, &max_size);
@@ -124,7 +138,7 @@ test_neptune_get_capset(void)
 static int
 test_neptune_create_context(void)
 {
-   setup();
+   EXPECT(setup());
 
    const char *name = "test-neptune";
    int ret = virgl_renderer_context_create_with_flags(
@@ -140,7 +154,7 @@ test_neptune_create_context(void)
 static int
 test_neptune_create_context_duplicate(void)
 {
-   setup();
+   EXPECT(setup());
 
    const char *name = "dup";
    int ret = virgl_renderer_context_create_with_flags(
@@ -159,7 +173,7 @@ test_neptune_create_context_duplicate(void)
 static int
 test_neptune_destroy_unknown_context(void)
 {
-   setup();
+   EXPECT(setup());
 
    /* No-op for an id that was never created. */
    virgl_renderer_context_destroy(42);
@@ -171,7 +185,7 @@ test_neptune_destroy_unknown_context(void)
 static int
 test_neptune_create_multiple_contexts(void)
 {
-   setup();
+   EXPECT(setup());
 
    const char *name1 = "test-npt-1";
    const char *name2 = "test-npt-2";
@@ -194,7 +208,7 @@ test_neptune_create_multiple_contexts(void)
 static int
 test_neptune_context_create_destroy_cycle(void)
 {
-   setup();
+   EXPECT(setup());
 
    for (int i = 0; i < 10; i++) {
       const char *name = "cycle-test";
