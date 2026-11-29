@@ -349,17 +349,21 @@ npt_library_init(struct npt_d3d_library *lib)
       return false;
    }
 
-   /* D3DMetal's DXBC->AIR/DXIL shader converter has several defects the guest
-    * driver (Triton) patches around. Advertise exactly those patches -- each a
-    * specific ISGN/OSGN edit -- so the guest applies them only against
-    * D3DMetal; DXMT reports none. */
+#endif
+
+   lib->workaround_flags = NPT_WA_EVERY_BACKEND;
+   /* Enable the ISGN and OSGN signature workarounds only for D3DMetal's
+    * shader converter. */
    if (lib->backend == NPT_BACKEND_D3DMETAL && lib->d3d11_module)
-      lib->workaround_flags =
+      lib->workaround_flags |=
          NPT_WA_WIDEN_SCALAR_VS_INPUT_MASK |
          NPT_WA_TYPE_VS_INPUT_FROM_VERTEX_FORMAT |
-         NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT |
-         NPT_WA_SYNTHESIZE_IO_SIGNATURE_FROM_SHDR;
-#endif
+         NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT;
+   /* Forced sample counts on single-sample targets require a guest coverage
+    * workaround on these backends. */
+   if (lib->backend == NPT_BACKEND_D3DMETAL || lib->backend == NPT_BACKEND_DXMT ||
+       lib->backend == NPT_BACKEND_DXVK)
+      lib->workaround_flags |= NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR;
 
    /* The capset predicts backend selection from the environment before
     * library loading. Report any mismatch. */
@@ -373,18 +377,6 @@ npt_library_init(struct npt_d3d_library *lib)
          npt_log("loaded backends %u,%u differ from capset IDs %u,%u",
                  (unsigned)lib->backend, (unsigned)lib->backend_d3d12,
                  want11, want12);
-   }
-
-   /* Debug/test override: NPT_WA_FLAGS forces the workaround-flags set (hex or
-    * decimal), e.g. NPT_WA_FLAGS=0 disables every host workaround so the raw
-    * backend behavior (and the gates) can be exercised. */
-   {
-      const char *ov = getenv("NPT_WA_FLAGS");
-      if (ov) {
-         lib->workaround_flags = (uint32_t)strtoul(ov, NULL, 0);
-         npt_log("NPT_WA_FLAGS override -> workaround_flags=0x%08x",
-                 lib->workaround_flags);
-      }
    }
 #else
    npt_log("D3D library loading: dlopen not available");
