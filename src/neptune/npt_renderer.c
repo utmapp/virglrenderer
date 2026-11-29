@@ -126,14 +126,18 @@ npt_get_capset(void *capset, UNUSED uint32_t flags)
 
       memset(c, 0, sizeof(*c));
       c->wire_format_version = NPT_PROTOCOL_WIRE_VERSION;
-      if (d3d12_state == 2)
-         c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D12;
       c->caps_flags |= npt_capset_backend_caps();
 
-      /* The D3D12 back end is unknown where there is none to load. */
+      /* D3D12 is offered when there is a library for it and a back end
+       * behind it the guest's driver works on.  DXMT is not one: built
+       * with its D3D12 it has ID3D12Device1 and the base command list,
+       * and the driver needs the newest of both, so a guest told of
+       * D3D12 there would only fail to make its device. */
       npt_capset_backends(&c->backend_d3d11, &c->backend_d3d12);
       if (d3d12_state != 2)
          c->backend_d3d12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN;
+      if (c->backend_d3d12 != VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN)
+         c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D12;
 
       const long override = npt_capset_caps_override();
       if (override >= 0)

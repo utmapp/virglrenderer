@@ -136,6 +136,8 @@ test_neptune_get_capset(void)
    virgl_renderer_fill_caps(VIRTGPU_DRM_CAPSET_NEPTUNE, 0, &caps);
    EXPECT(caps.backend_d3d11 == VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXMT);
    EXPECT(caps.backend_d3d12 == VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN);
+   /* No D3D12 on DXMT, whatever library is there. */
+   EXPECT(!(caps.caps_flags & VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D12));
    unsetenv("NPT_BACKEND");
 
    /* NPT_CAPSET_CAPS overrides the whole caps word, and that word only. */
