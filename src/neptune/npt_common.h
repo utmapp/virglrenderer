@@ -86,6 +86,10 @@ npt_capset_d3d12_override(void);
 long
 npt_capset_caps_override(void);
 
+/* Backend IDs advertised for D3D11 and D3D12. */
+void
+npt_capset_backends(uint32_t *d3d11, uint32_t *d3d12);
+
 void
 npt_log(const char *fmt, ...);
 

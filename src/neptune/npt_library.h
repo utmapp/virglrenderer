@@ -33,12 +33,13 @@
 #define NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT  (1u << 2)  /* dcl_input_ps noperspective -> linear */
 #define NPT_WA_SYNTHESIZE_IO_SIGNATURE_FROM_SHDR (1u << 3)  /* empty GS ISGN/OSGN from SHDR DCLs */
 
-/* Which darwin backend the loaded umbrella turned out to be, detected in
- * npt_library_init from the embedder event-API symbol prefix. */
+/* Backend identified when loading the library. */
 enum npt_backend_kind {
    NPT_BACKEND_UNKNOWN = 0,
-   NPT_BACKEND_D3DMETAL,   /* Apple D3DMetal via d3dmetal-native (dmn_*) */
-   NPT_BACKEND_DXMT,       /* DXMT native D3D11-on-Metal (dxmt_*) */
+   NPT_BACKEND_D3DMETAL,      /* Apple D3DMetal via d3dmetal-native (dmn_*) */
+   NPT_BACKEND_DXMT,          /* DXMT native D3D11-on-Metal (dxmt_*) */
+   NPT_BACKEND_DXVK,          /* DXVK (dxvk_*) */
+   NPT_BACKEND_VKD3D_PROTON,  /* vkd3d-proton (vkd3d_*) */
 };
 
 /* Real library-ABI signatures for the root-signature serializers.  The
@@ -97,7 +98,9 @@ struct npt_d3d_library {
    /* Optional: names the guest program for the backend's per-application
     * profiles.  NULL => the backend sees virgl_render_server. */
    PFN_dxn_set_executable_path pfn_set_executable_path;
+   /* macOS uses one umbrella library for both APIs. */
    enum npt_backend_kind backend;
+   enum npt_backend_kind backend_d3d12;
 
    /* NPT_WA_* bits describing the workarounds the loaded backend needs, set in
     * npt_library_init. Reported to the guest per-context (via the ring blob) so

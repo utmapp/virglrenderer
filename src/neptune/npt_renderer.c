@@ -97,14 +97,10 @@ npt_capset_backend_caps(void)
     * and it is the backend the UMD's DXIL path is validated on. */
    return VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_DXIL;
 #else
-   /* Every D3D12 backend takes DXBC.  DXIL is claimed only for a backend
-    * the UMD's DXIL path is validated on, which no Linux backend is, and
-    * nothing a backend reports can stand in for that validation.
-    *
-    * EXTERNAL_BUFFERS is safe to claim before dxvk is loaded: a dxvk
-    * without the exports answers the guest's first bind with E_NOTIMPL,
-    * and the guest drops back to the map ring. */
-   return VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_EXTERNAL_BUFFERS;
+   /* vkd3d-proton accepts DXIL through dxil-spirv. The guest requires DXIL to
+    * enable D3D12. */
+   return VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_DXIL |
+          VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_EXTERNAL_BUFFERS;
 #endif
 }
 
@@ -120,15 +116,21 @@ npt_get_capset(void *capset, UNUSED uint32_t flags)
 
       memset(c, 0, sizeof(*c));
       c->wire_format_version = NPT_PROTOCOL_WIRE_VERSION;
-      if (d3d12_state == 2)
-         c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D12;
       c->caps_flags |= npt_capset_backend_caps();
+
+      /* DXMT lacks the D3D12 interface version required by the guest. */
+      npt_capset_backends(&c->backend_d3d11, &c->backend_d3d12);
+      if (d3d12_state != 2)
+         c->backend_d3d12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN;
+      if (c->backend_d3d12 != VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN)
+         c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D12;
 
       const long override = npt_capset_caps_override();
       if (override >= 0)
          c->caps_flags = (uint32_t)override;
-      npt_log("capset: wire=%u caps=0x%08x", c->wire_format_version,
-              c->caps_flags);
+      npt_log("capset: wire=%u caps=0x%08x backends=%u,%u",
+              c->wire_format_version, c->caps_flags, c->backend_d3d11,
+              c->backend_d3d12);
    }
 
    return sizeof(struct virgl_renderer_capset_neptune);

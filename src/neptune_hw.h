@@ -14,8 +14,20 @@ struct virgl_renderer_capset_neptune {
     * field ignore it; hosts predating it zero the whole struct, so a
     * clear bit always means "not supported". */
    uint32_t caps_flags;
-   uint32_t pad[13]; /* reserved for future use */
+   /* Backend IDs for each API. Zero indicates an unavailable or unknown
+    * implementation. */
+   uint32_t backend_d3d11;
+   uint32_t backend_d3d12;
+   uint32_t pad[11]; /* reserved for future use */
 };
+
+/* Identify each implementation independently so the guest can select
+ * backend-specific behavior. */
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN      0u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_D3DMETAL     1u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXMT         2u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXVK         3u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_VKD3D_PROTON 4u
 
 /* The host has a D3D12 backend, so D3D12CreateDevice can succeed.  A
  * clear bit means the guest must fail device creation locally rather
@@ -31,9 +43,8 @@ struct virgl_renderer_capset_neptune {
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_MAP_DEFAULT_BUFFERS         (1u << 4)
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_SHADER_CACHE                (1u << 5)
 
-/* The D3D12 backend consumes DXIL containers directly (SM 6.x).  Set for
- * D3DMetal (Metal Shader Converter's native input is DXIL); clear for
- * DXMT, whose shader front end parses DXBC only. */
+/* Advertise DXIL for D3DMetal and vkd3d-proton. DXMT accepts only DXBC.
+ * Guests require DXIL to expose D3D12. */
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_DXIL                        (1u << 6)
 
 /* The D3D11 backend can take a guest shared-memory blob as the storage
