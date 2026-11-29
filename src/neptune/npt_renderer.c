@@ -86,7 +86,6 @@ npt_capset_backend_caps(void)
        * every SHARED_NTHANDLE texture create, so advertising it would
        * only move an app's failure from the cap check to create time. */
       return VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_TBDR |
-             VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_MSAA_RTV_FORCED_SC1 |
              VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_MAP_DEFAULT_BUFFERS |
              VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_SHADER_CACHE |
              VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_EXTERNAL_BUFFERS;
@@ -103,7 +102,14 @@ npt_capset_backend_caps(void)
     *
     * EXTERNAL_BUFFERS is safe to claim before dxvk is loaded: a dxvk
     * without the exports answers the guest's first bind with E_NOTIMPL,
-    * and the guest drops back to the map ring. */
+    * and the guest drops back to the map ring.
+    *
+    * Not D3D11_TIR: dxvk claims only UAV-only rendering at a forced
+    * count; with single-sample targets bound it rasterizes at their
+    * count, and rasterizing at the forced one would need mixed-samples
+    * support in the Vulkan driver, which dxvk does not check for.  The
+    * guest's coverage workaround stands in for it, as on Metal
+    * (npt_library.c), and the guest offers 11.1 for that. */
    return VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_EXTERNAL_BUFFERS;
 #endif
 }

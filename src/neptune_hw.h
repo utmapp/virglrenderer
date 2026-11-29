@@ -38,7 +38,7 @@ struct virgl_renderer_capset_neptune {
  * D3D11 UMD folds them into its own cap answers.  TBDR is Metal on Apple
  * silicon either way, but D3DMetal presents itself as immediate-mode. */
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_TBDR                        (1u << 1)
-#define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_MSAA_RTV_FORCED_SC1         (1u << 2)
+/* Bit 2 is reserved. */
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_EXTENDED_RESOURCE_SHARING   (1u << 3)
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_MAP_DEFAULT_BUFFERS         (1u << 4)
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_SHADER_CACHE                (1u << 5)
@@ -52,5 +52,12 @@ struct virgl_renderer_capset_neptune {
  * of a DYNAMIC buffer (RESOURCE_BIND_D3D11_BUFFER_SHMEM), so a guest Map
  * writes the bytes the GPU reads with no host copy. */
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_EXTERNAL_BUFFERS      (1u << 7)
+
+/* The D3D11 backend rasterizes at a rasterizer state's ForcedSampleCount
+ * with single-sample targets (target-independent rasterization), so the
+ * guest passes the count through and may offer feature level 11.1 without
+ * the NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR patch.  A guest which sees
+ * neither that workaround bit nor this one offers 11.0. */
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_TIR                   (1u << 8)
 
 #endif /* NEPTUNE_HW_H */

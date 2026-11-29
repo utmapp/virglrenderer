@@ -21,17 +21,26 @@
 /* Host backend workaround flag bits, host side.  Derived at backend-library
  * load from the loaded backend's needs and written once -- ORed with
  * NPT_WA_FLAGS_PRESENT so the guest can tell the word was written -- into the
- * ring blob at npt_cmd_create_ring.workaround_offset.  Each bit names a
- * shader/cap patch the guest applies ONLY when the bit is set; a backend that
- * needs none leaves them all clear.  These compensate for a specific host
- * backend's defects, not general correctness.  The guest defines the same wire
- * values in its own npt_workaround.h; the two are matched by review, not by a
- * shared header. */
+ * ring blob at npt_cmd_create_ring.workaround_offset.  Each bit names
+ * something the guest does on top of plain translation ONLY when the bit is
+ * set.  The guest defines the same wire values in its own npt_workaround.h;
+ * the two are matched by review, not by a shared header.
+ *
+ * Bits 0 to 3 are set for the backends which need them.  Bits 4 and 5 are
+ * set for every backend (NPT_WA_EVERY_BACKEND).  NPT_WA_FLAGS_PRESENT is
+ * not a workaround bit: it marks the ring's word as written, and is not
+ * part of the flags the backend reports. */
 #define NPT_WA_FLAGS_PRESENT                     (1u << 31) /* host wrote the word */
 #define NPT_WA_WIDEN_SCALAR_VS_INPUT_MASK        (1u << 0)  /* scalar .x IA VS input -> .xy */
 #define NPT_WA_TYPE_VS_INPUT_FROM_VERTEX_FORMAT  (1u << 1)  /* VS ISGN comp type from bound format */
 #define NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT  (1u << 2)  /* dcl_input_ps noperspective -> linear */
-#define NPT_WA_SYNTHESIZE_IO_SIGNATURE_FROM_SHDR (1u << 3)  /* empty GS ISGN/OSGN from SHDR DCLs */
+#define NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR  (1u << 3)  /* PS vCoverage = the forced count's mask */
+#define NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS    (1u << 4)  /* sample mask ignored with no target bound */
+#define NPT_WA_STREAM_OUTPUT_GAPS                (1u << 5)  /* SO decl gaps refused; SO without a GS dropped */
+
+/* What every backend gets (see above). */
+#define NPT_WA_EVERY_BACKEND                                                 \
+   (NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS | NPT_WA_STREAM_OUTPUT_GAPS)
 
 /* Which backend a loaded library turned out to be, detected in
  * npt_library_init from the prefix of its embedder symbols.  The values

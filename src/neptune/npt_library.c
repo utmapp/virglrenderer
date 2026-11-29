@@ -349,17 +349,29 @@ npt_library_init(struct npt_d3d_library *lib)
       return false;
    }
 
+#endif
+
+   lib->workaround_flags = NPT_WA_EVERY_BACKEND;
    /* D3DMetal's DXBC->AIR/DXIL shader converter has several defects the guest
     * driver (Triton) patches around. Advertise exactly those patches -- each a
     * specific ISGN/OSGN edit -- so the guest applies them only against
-    * D3DMetal; DXMT reports none. */
+    * D3DMetal. */
    if (lib->backend == NPT_BACKEND_D3DMETAL && lib->d3d11_module)
-      lib->workaround_flags =
+      lib->workaround_flags |=
          NPT_WA_WIDEN_SCALAR_VS_INPUT_MASK |
          NPT_WA_TYPE_VS_INPUT_FROM_VERTEX_FORMAT |
-         NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT |
-         NPT_WA_SYNTHESIZE_IO_SIGNATURE_FROM_SHDR;
-#endif
+         NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT;
+   /* No backend here rasterizes at a forced sample count with
+    * single-sample targets: the Metal backends cannot, DXVK rasterizes at
+    * the targets' count (the forced one only with none bound, UAV-only
+    * rendering), and vkd3d-proton, which the same word reaches for D3D12,
+    * ignores ForcedSampleCount and rasterizes at the pipeline's sample
+    * count.  The guest fills in the coverage a pixel shader reads there.
+    * A backend which does it reports
+    * VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_TIR instead. */
+   if (lib->backend == NPT_BACKEND_D3DMETAL || lib->backend == NPT_BACKEND_DXMT ||
+       lib->backend == NPT_BACKEND_DXVK)
+      lib->workaround_flags |= NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR;
 
    /* The capset named the backends before any was loaded, from the
     * environment (npt_capset_backends).  Say so when it named another than

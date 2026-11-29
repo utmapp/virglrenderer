@@ -97,10 +97,11 @@ test_neptune_get_capset(void)
     * from a dlopen probe that varies by host, so it is masked out. */
    const uint32_t dxmt_bits =
       VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_TBDR |
-      VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_MSAA_RTV_FORCED_SC1 |
       VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_MAP_DEFAULT_BUFFERS |
       VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_SHADER_CACHE;
-   const uint32_t backend_bits = dxmt_bits |
+   /* Bit 2 is reserved and D3D11_TIR is no Metal backend's. */
+   const uint32_t backend_bits = dxmt_bits | (1u << 2) |
+      VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_TIR |
       VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_EXTENDED_RESOURCE_SHARING |
       VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_DXIL;
    EXPECT((caps.caps_flags & backend_bits) ==
