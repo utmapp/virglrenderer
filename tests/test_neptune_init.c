@@ -111,10 +111,37 @@ test_neptune_get_capset(void)
    EXPECT((caps.caps_flags & backend_bits) == dxmt_bits);
    unsetenv("NPT_BACKEND");
 
-   /* NPT_CAPSET_CAPS overrides the whole word. */
+   /* The D3D11 back end follows NPT_BACKEND and the platform; the D3D12
+    * one too where the D3D12 probe finds a library, and is unknown where
+    * it does not. */
+#if defined(__APPLE__)
+   const uint32_t default11 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_D3DMETAL;
+   const uint32_t default12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_D3DMETAL;
+#else
+   const uint32_t default11 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXVK;
+   const uint32_t default12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_VKD3D_PROTON;
+#endif
+   virgl_renderer_fill_caps(VIRTGPU_DRM_CAPSET_NEPTUNE, 0, &caps);
+   const bool has_d3d12 =
+      caps.caps_flags & VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D12;
+   EXPECT(caps.backend_d3d11 == default11);
+   EXPECT(caps.backend_d3d12 ==
+          (has_d3d12 ? default12
+                     : VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN));
+   for (unsigned i = 0; i < sizeof(caps.pad) / sizeof(caps.pad[0]); i++)
+      EXPECT(caps.pad[i] == 0);
+
+   setenv("NPT_BACKEND", "dxmt", 1);
+   virgl_renderer_fill_caps(VIRTGPU_DRM_CAPSET_NEPTUNE, 0, &caps);
+   EXPECT(caps.backend_d3d11 == VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXMT);
+   EXPECT(caps.backend_d3d12 == VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN);
+   unsetenv("NPT_BACKEND");
+
+   /* NPT_CAPSET_CAPS overrides the whole caps word, and that word only. */
    setenv("NPT_CAPSET_CAPS", "0x22", 1);
    virgl_renderer_fill_caps(VIRTGPU_DRM_CAPSET_NEPTUNE, 0, &caps);
    EXPECT(caps.caps_flags == 0x22u);
+   EXPECT(caps.backend_d3d11 == default11);
    unsetenv("NPT_CAPSET_CAPS");
 
    teardown();

@@ -141,6 +141,8 @@ npt_library_load_embedder_api(struct npt_d3d_library *lib)
          continue;
 
       lib->backend = candidates[i].kind;
+      if (lib->d3d12_module)
+         lib->backend_d3d12 = candidates[i].kind;
       if (!npt_library_check_abi(mod, prefix, "backend"))
          return false;
 
@@ -229,6 +231,7 @@ npt_library_init(struct npt_d3d_library *lib)
             lib->pfn_D3D11CreateDevice = NULL;
             lib->pfn_D3D11On12CreateDevice = NULL;
          } else {
+            lib->backend = NPT_BACKEND_DXVK;
             lib->pfn_d3d11_buffer_bind_external_fd =
                ((union { void *p; PFN_dxn_d3d11_buffer_bind_external_fd f; }){
                   .p = npt_library_embedder_sym_optional(
@@ -316,6 +319,7 @@ npt_library_init(struct npt_d3d_library *lib)
             lib->pfn_D3D12SerializeRootSignature = NULL;
             lib->pfn_D3D12SerializeVersionedRootSignature = NULL;
          } else {
+            lib->backend_d3d12 = NPT_BACKEND_VKD3D_PROTON;
             lib->pfn_vkd3d_open_existing_heap_from_dmabuf =
                ((union { void *p; PFN_dxn_open_existing_heap_from_dmabuf f; }){
                   .p = npt_library_embedder_sym_optional(
@@ -356,6 +360,23 @@ npt_library_init(struct npt_d3d_library *lib)
          NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT |
          NPT_WA_SYNTHESIZE_IO_SIGNATURE_FROM_SHDR;
 #endif
+
+   /* The capset named the backends before any was loaded, from the
+    * environment (npt_capset_backends).  Say so when it named another than
+    * the one which loaded: the guest acts on what the capset said.  A
+    * D3D12 back end the capset names as unknown is one the guest is not
+    * offered (DXMT's), so there is nothing to compare it with. */
+   {
+      uint32_t want11, want12;
+      npt_capset_backends(&want11, &want12);
+      if ((lib->d3d11_module && (uint32_t)lib->backend != want11) ||
+          (lib->d3d12_module &&
+           want12 != (uint32_t)NPT_BACKEND_UNKNOWN &&
+           (uint32_t)lib->backend_d3d12 != want12))
+         npt_log("loaded backends %u,%u are not the capset's %u,%u",
+                 (unsigned)lib->backend, (unsigned)lib->backend_d3d12,
+                 want11, want12);
+   }
 
    /* Debug/test override: NPT_WA_FLAGS forces the workaround-flags set (hex or
     * decimal), e.g. NPT_WA_FLAGS=0 disables every host workaround so the raw

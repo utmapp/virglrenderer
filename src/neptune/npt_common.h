@@ -86,6 +86,12 @@ npt_capset_d3d12_override(void);
 long
 npt_capset_caps_override(void);
 
+/* The back ends the render server will load, as the capset reports them
+ * (VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_*): from NPT_BACKEND and the
+ * platform, the choice render_worker.c makes its slice by. */
+void
+npt_capset_backends(uint32_t *d3d11, uint32_t *d3d12);
+
 void
 npt_log(const char *fmt, ...);
 

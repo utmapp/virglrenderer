@@ -14,8 +14,20 @@ struct virgl_renderer_capset_neptune {
     * field ignore it; hosts predating it zero the whole struct, so a
     * clear bit always means "not supported". */
    uint32_t caps_flags;
-   uint32_t pad[13]; /* reserved for future use */
+   /* VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_*: the D3D implementation
+    * behind each API.  0 means unknown. */
+   uint32_t backend_d3d11;
+   uint32_t backend_d3d12;
+   uint32_t pad[11]; /* reserved for future use */
 };
+
+/* Which implementation serves an API.  A guest keys what it does for one
+ * back end's sake on these, and treats unknown as any of them. */
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN      0u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_D3DMETAL     1u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXMT         2u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXVK         3u
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_VKD3D_PROTON 4u
 
 /* The host has a D3D12 backend, so D3D12CreateDevice can succeed.  A
  * clear bit means the guest must fail device creation locally rather

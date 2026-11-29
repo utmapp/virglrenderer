@@ -4,6 +4,10 @@
  */
 
 #include "npt_common.h"
+#include "neptune_hw.h"
+
+#include <stdlib.h>
+#include <string.h>
 
 #include <stdarg.h>
 #include <time.h>
@@ -46,6 +50,24 @@ long
 npt_capset_caps_override(void)
 {
    return debug_get_num_option("NPT_CAPSET_CAPS", -1);
+}
+
+void
+npt_capset_backends(uint32_t *d3d11, uint32_t *d3d12)
+{
+   const char *backend = getenv("NPT_BACKEND");
+   if (backend && !strcmp(backend, "dxmt")) {
+      *d3d11 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXMT;
+      *d3d12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN;
+   } else {
+#if defined(__APPLE__)
+      *d3d11 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_D3DMETAL;
+      *d3d12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_D3DMETAL;
+#else
+      *d3d11 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_DXVK;
+      *d3d12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_VKD3D_PROTON;
+#endif
+   }
 }
 
 void

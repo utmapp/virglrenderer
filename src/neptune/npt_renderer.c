@@ -124,11 +124,17 @@ npt_get_capset(void *capset, UNUSED uint32_t flags)
          c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D12;
       c->caps_flags |= npt_capset_backend_caps();
 
+      /* The D3D12 back end is unknown where there is none to load. */
+      npt_capset_backends(&c->backend_d3d11, &c->backend_d3d12);
+      if (d3d12_state != 2)
+         c->backend_d3d12 = VIRGL_RENDERER_CAPSET_NEPTUNE_BACKEND_UNKNOWN;
+
       const long override = npt_capset_caps_override();
       if (override >= 0)
          c->caps_flags = (uint32_t)override;
-      npt_log("capset: wire=%u caps=0x%08x", c->wire_format_version,
-              c->caps_flags);
+      npt_log("capset: wire=%u caps=0x%08x backends=%u,%u",
+              c->wire_format_version, c->caps_flags, c->backend_d3d11,
+              c->backend_d3d12);
    }
 
    return sizeof(struct virgl_renderer_capset_neptune);
