@@ -46,12 +46,16 @@ render_server_poll(UNUSED struct render_server *srv,
                    struct pollfd *poll_fds,
                    int poll_fd_count)
 {
+   int timeout_ms = -1;
+#ifdef RENDER_WORKER_HAS_NEPTUNE_CAPS
+   timeout_ms = render_worker_neptune_caps_timeout_ms();
+#endif
    int ret;
    do {
-      ret = poll(poll_fds, poll_fd_count, -1);
+      ret = poll(poll_fds, poll_fd_count, timeout_ms);
    } while (ret < 0 && (errno == EINTR || errno == EAGAIN));
 
-   if (ret <= 0) {
+   if (ret < 0) {
       render_log("failed to poll in the main loop");
       return false;
    }
@@ -83,6 +87,10 @@ render_server_run(struct render_server *srv)
          if (!render_worker_jail_reap_workers(srv->worker_jail))
             return false;
       }
+
+#ifdef RENDER_WORKER_HAS_NEPTUNE_CAPS
+      render_worker_neptune_caps_expire();
+#endif
    }
 
    return true;
@@ -113,6 +121,7 @@ render_server_parse_options(struct render_server *srv, int argc, char **argv)
       OPT_WORKER_CONTEXT_ID,
       OPT_WORKER_CONTEXT_NAME,
       OPT_WORKER_CONTEXT_FD,
+      OPT_WORKER_NEPTUNE_CAPS,
       OPT_COUNT,
    };
    static const struct option options[] = {
@@ -127,6 +136,7 @@ render_server_parse_options(struct render_server *srv, int argc, char **argv)
       { "worker-context-id", required_argument, NULL, OPT_WORKER_CONTEXT_ID },
       { "worker-context-name", required_argument, NULL, OPT_WORKER_CONTEXT_NAME },
       { "worker-context-fd", required_argument, NULL, OPT_WORKER_CONTEXT_FD },
+      { "worker-neptune-caps", no_argument, NULL, OPT_WORKER_NEPTUNE_CAPS },
       { NULL, 0, NULL, 0 }
    };
    static_assert(OPT_COUNT <= 'z', "");
@@ -161,6 +171,9 @@ render_server_parse_options(struct render_server *srv, int argc, char **argv)
          break;
       case OPT_WORKER_CONTEXT_FD:
          srv->context_args->ctx_fd = atoi(optarg);
+         break;
+      case OPT_WORKER_NEPTUNE_CAPS:
+         srv->context_args->neptune_caps = true;
          break;
       default:
          render_log("unknown option specified");

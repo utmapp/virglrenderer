@@ -30,8 +30,18 @@ struct npt_renderer_callbacks {
    npt_renderer_retire_fence_callback_type retire_fence;
 };
 
+/* The fixed capset header is followed by space for cached D3D features. */
 size_t
 npt_get_capset(void *capset, uint32_t flags);
+
+/* Cache the worker's feature list for subsequent capset requests. */
+void
+npt_capset_set_d3d_caps(const void *list, size_t size);
+
+/* Probe the backend in a dedicated worker. Return the encoded feature list
+ * size. */
+size_t
+npt_caps_worker_probe(void *out, size_t max);
 
 bool
 npt_renderer_init(uint32_t flags, const struct npt_renderer_callbacks *cbs);

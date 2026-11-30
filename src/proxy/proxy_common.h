@@ -36,6 +36,9 @@ struct proxy_renderer {
 
    struct proxy_server *server;
    struct proxy_client *client;
+
+   /* Record the first probe attempt even when it fails. */
+   bool neptune_caps_asked;
 };
 
 extern struct proxy_renderer proxy_renderer;

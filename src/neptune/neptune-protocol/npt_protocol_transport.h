@@ -656,4 +656,62 @@ struct npt_cmd_register_fence_feedback {
    uint32_t pad;
 };
 
+/* The host appends cached D3D feature queries to the fixed Neptune capset.
+ * The guest can answer capability queries before opening a device or ring.
+ *
+ * Each entry contains a header followed by size bytes. Align the next header
+ * to four bytes. For D3D11_FEATURE and D3D12_FEATURE IDs the payload is the
+ * corresponding API structure. Skip entries with unexpected sizes. The host
+ * omits failed queries. Private IDs starting at NPT_CAPSET_D3D_PRIVATE each
+ * carry one uint32_t. */
+#define NPT_CAPSET_D3D_API_D3D11 11u
+#define NPT_CAPSET_D3D_API_D3D12 12u
+
+#define NPT_CAPSET_D3D_PRIVATE                0x8000u
+/* Device feature level (D3D_FEATURE_LEVEL). */
+#define NPT_CAPSET_D3D_FEATURE_LEVEL          (NPT_CAPSET_D3D_PRIVATE + 0u)
+/* One bit per D3D12_COMMAND_LIST_TYPE supporting global realtime priority. */
+#define NPT_CAPSET_D3D_REALTIME_QUEUE_TYPES   (NPT_CAPSET_D3D_PRIVATE + 1u)
+/* Highest supported D3D_SHADER_MODEL. */
+#define NPT_CAPSET_D3D_HIGHEST_SHADER_MODEL   (NPT_CAPSET_D3D_PRIVATE + 2u)
+/* Nonzero if D3D12 supports row-major textures on CPU-visible heaps. */
+#define NPT_CAPSET_D3D_ROW_MAJOR_ON_CPU_HEAP  (NPT_CAPSET_D3D_PRIVATE + 3u)
+/* Backend workaround bits available before ring creation. Excludes
+ * NPT_WA_FLAGS_PRESENT. */
+#define NPT_CAPSET_D3D_WORKAROUND_FLAGS       (NPT_CAPSET_D3D_PRIVATE + 4u)
+
+struct npt_capset_d3d_entry {
+   uint16_t api;      /* NPT_CAPSET_D3D_API_* */
+   uint16_t feature;
+   uint32_t size;     /* of the bytes which follow, without the padding */
+};
+
+/* Start with e == NULL. Return the next complete entry before end, or NULL if
+ * none remains. */
+static inline const struct npt_capset_d3d_entry *
+npt_capset_d3d_next(const void *list, uint32_t list_size,
+                    const struct npt_capset_d3d_entry *e)
+{
+   const uint8_t *const base = (const uint8_t *)list;
+   uint64_t off = 0;
+   if (e) {
+      off = (uint64_t)((const uint8_t *)e - base) + sizeof(*e) +
+            (((uint64_t)e->size + 3u) & ~(uint64_t)3u);
+   }
+   if (off + sizeof(*e) > list_size)
+      return NULL;
+   const struct npt_capset_d3d_entry *next =
+      (const struct npt_capset_d3d_entry *)(base + off);
+   if ((uint64_t)next->size > list_size - off - sizeof(*e))
+      return NULL;
+   return next;
+}
+
+/* Payload of entry e. */
+static inline const void *
+npt_capset_d3d_data(const struct npt_capset_d3d_entry *e)
+{
+   return e + 1;
+}
+
 #endif /* NPT_PROTOCOL_TRANSPORT_H */

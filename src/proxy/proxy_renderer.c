@@ -8,6 +8,7 @@
 #include "virtgpu_drm.h"
 
 #include "proxy_client.h"
+#include "server/render_protocol.h"
 #include "proxy_renderer.h"
 #include "proxy_server.h"
 
@@ -16,6 +17,7 @@
 #endif
 
 #ifdef ENABLE_NEPTUNE
+#include "npt_caps.h"
 #include "npt_renderer.h"
 #endif
 
@@ -35,6 +37,13 @@ proxy_renderer_init(const struct proxy_renderer_cbs *cbs, uint32_t flags)
       proxy_client_create(proxy_renderer.server, proxy_renderer.flags);
    if (!proxy_renderer.client)
       goto fail;
+
+#ifdef ENABLE_NEPTUNE
+   /* Start loading the backend early so the first capset request blocks the
+    * device thread for less time. */
+   if (flags & VIRGL_RENDERER_NEPTUNE)
+      proxy_client_neptune_caps_start(proxy_renderer.client);
+#endif
 
    return 0;
 
@@ -71,6 +80,17 @@ proxy_get_capset(uint32_t set, void *caps)
 #endif
 #ifdef ENABLE_NEPTUNE
    case VIRTGPU_DRM_CAPSET_NEPTUNE:
+      /* Wait on the first capset read because the guest kernel caches that
+       * result. */
+      if (caps && proxy_renderer.client && !proxy_renderer.neptune_caps_asked) {
+         uint8_t list[NPT_CAPS_D3D_MAX];
+         static_assert(NPT_CAPS_D3D_MAX == RENDER_NEPTUNE_CAPS_MAX,
+                       "the room in the capset is one answer of the server");
+         proxy_renderer.neptune_caps_asked = true;
+         npt_capset_set_d3d_caps(
+            list, proxy_client_neptune_caps(proxy_renderer.client, list,
+                                            sizeof(list)));
+      }
       return npt_get_capset(caps, proxy_renderer.flags);
 #endif
    default:

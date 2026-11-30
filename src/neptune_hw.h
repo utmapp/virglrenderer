@@ -18,7 +18,9 @@ struct virgl_renderer_capset_neptune {
     * implementation. */
    uint32_t backend_d3d11;
    uint32_t backend_d3d12;
-   uint32_t pad[11]; /* reserved for future use */
+   /* Byte length of the feature list following this structure. */
+   uint32_t d3d_caps_size;
+   uint32_t pad[10]; /* reserved for future use */
 };
 
 /* Identify each implementation independently so the guest can select

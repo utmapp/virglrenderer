@@ -32,4 +32,14 @@ proxy_client_create_context(struct proxy_client *client,
 bool
 proxy_client_destroy_context(struct proxy_client *client, uint32_t ctx_id);
 
+/* Start the capability worker asynchronously during guest boot. */
+bool
+proxy_client_neptune_caps_start(struct proxy_client *client);
+
+/* Read D3D capabilities from the probe worker, waiting up to the server
+ * deadline. Return the number of bytes copied to out, or zero if unavailable.
+ */
+size_t
+proxy_client_neptune_caps(struct proxy_client *client, void *out, size_t max);
+
 #endif /* PROXY_CLIENT_H */

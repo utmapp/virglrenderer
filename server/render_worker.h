@@ -47,4 +47,22 @@ render_worker_destroy(struct render_worker_jail *jail, struct render_worker *wor
 bool
 render_worker_is_record(const struct render_worker *worker);
 
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+#define RENDER_WORKER_HAS_NEPTUNE_CAPS 1
+/* Start the caps worker, if it is not started yet. */
+void
+render_worker_neptune_caps_start(void);
+/* Start the worker if needed and consume its only reply. Return the number of
+ * bytes copied to out, or zero on failure. */
+size_t
+render_worker_neptune_caps(void *out, size_t max);
+/* How long the server may wait before render_worker_neptune_caps_expire
+ * is due, in ms; -1 for as long as it likes. */
+int
+render_worker_neptune_caps_timeout_ms(void);
+/* Kill the caps worker if it has outlived its grace after answering. */
+void
+render_worker_neptune_caps_expire(void);
+#endif
+
 #endif /* RENDER_WORKER_H */

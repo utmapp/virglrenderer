@@ -32,6 +32,9 @@
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <poll.h>
+#include <string.h>
+#include <sys/socket.h>
 #ifdef ENABLE_RENDER_SERVER_WORKER_THREAD
 #include "c11/threads.h"
 #endif
@@ -241,6 +244,117 @@ create_sigchld_fd(void)
 
 #endif /* !ENABLE_RENDER_SERVER_WORKER_THREAD */
 
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+
+#include <stdio.h>
+#include <time.h>
+
+static uint64_t
+render_worker_now_ns(void)
+{
+   struct timespec ts;
+   clock_gettime(CLOCK_MONOTONIC, &ts);
+   return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+/* The server thread alone reaps the capability worker. Clear the PID after
+ * reaping to avoid signaling a reused PID. Keep the socket open until the
+ * worker exits and the server receives the capability request. The worker can
+ * finish before the guest asks for the result. */
+static struct {
+   bool started;
+   bool asked;
+   bool killed;
+   pid_t pid;
+   int fd;
+   uint64_t deadline_ns;
+   uint64_t exit_deadline_ns;
+} render_worker_caps = { .pid = -1, .fd = -1 };
+
+/* Grace period for a capability worker to exit after sending its reply. */
+#define RENDER_WORKER_CAPS_EXIT_GRACE_NS (5ull * 1000000000ull)
+
+/* The caps worker has been reaped, with `siginfo` its waitid status. */
+static void
+render_worker_caps_reaped(const siginfo_t *siginfo)
+{
+   const pid_t pid = render_worker_caps.pid;
+   render_worker_caps.pid = -1;
+   if (render_worker_caps.asked && render_worker_caps.fd >= 0) {
+      close(render_worker_caps.fd);
+      render_worker_caps.fd = -1;
+   }
+
+   /* As for the jail's workers, quiet only for our own kill. */
+   if ((siginfo->si_code == CLD_KILLED && !render_worker_caps.killed) ||
+       siginfo->si_code == CLD_DUMPED)
+      render_log("Neptune capability worker %d terminated by signal %d%s", pid,
+                 siginfo->si_status,
+                 siginfo->si_code == CLD_DUMPED ? " (core dumped)" : "");
+   else if (siginfo->si_code == CLD_EXITED && siginfo->si_status != 0)
+      render_log("neptune caps worker %d exited with status %d", pid,
+                 siginfo->si_status);
+}
+
+/* Poll until the worker exits or deadline_ns expires. Return true if reaped.
+ */
+static bool
+render_worker_caps_wait_exit(uint64_t deadline_ns)
+{
+   while (render_worker_caps.pid >= 0) {
+      siginfo_t siginfo = { 0 };
+      const int ret = waitid(P_PID, (id_t)render_worker_caps.pid, &siginfo,
+                             WEXITED | WNOHANG);
+      if (ret < 0 && errno == EINTR)
+         continue;
+      if (ret < 0 || siginfo.si_pid == render_worker_caps.pid) {
+         render_worker_caps_reaped(&siginfo);
+         break;
+      }
+      if (render_worker_now_ns() >= deadline_ns)
+         return false;
+      usleep(10000);
+   }
+   return true;
+}
+
+/* Terminate and reap a capability worker that has not exited. */
+static void
+render_worker_caps_kill(void)
+{
+   if (render_worker_caps.pid < 0)
+      return;
+   render_log("neptune caps worker %d has not exited; killing it",
+              render_worker_caps.pid);
+   render_worker_caps.killed = true;
+   kill(render_worker_caps.pid, SIGKILL);
+   siginfo_t siginfo = { 0 };
+   while (waitid(P_PID, (id_t)render_worker_caps.pid, &siginfo, WEXITED) < 0 &&
+          errno == EINTR)
+      ;
+   render_worker_caps_reaped(&siginfo);
+}
+
+/* Allow the remaining exit grace period during shutdown. */
+static void
+render_worker_caps_fini(void)
+{
+   if (render_worker_caps.pid >= 0) {
+      uint64_t deadline_ns = render_worker_now_ns() + RENDER_WORKER_CAPS_EXIT_GRACE_NS;
+      if (render_worker_caps.exit_deadline_ns &&
+          render_worker_caps.exit_deadline_ns < deadline_ns)
+         deadline_ns = render_worker_caps.exit_deadline_ns;
+      if (!render_worker_caps_wait_exit(deadline_ns))
+         render_worker_caps_kill();
+   }
+   if (render_worker_caps.fd >= 0) {
+      close(render_worker_caps.fd);
+      render_worker_caps.fd = -1;
+   }
+}
+
+#endif /* ENABLE_RENDER_SERVER_WORKER_PROCESS */
+
 static void
 render_worker_jail_add_worker(struct render_worker_jail *jail,
                               struct render_worker *worker)
@@ -268,11 +382,24 @@ render_worker_jail_reap_any_worker(struct render_worker_jail *jail, bool block)
    return NULL;
 #else
    const int options = WEXITED | (block ? 0 : WNOHANG);
-   siginfo_t siginfo = { 0 };
-   const int ret = waitid(P_ALL, 0, &siginfo, options);
-   const pid_t pid = ret ? 0 : siginfo.si_pid;
-   if (!pid)
-      return NULL;
+   siginfo_t siginfo;
+   pid_t pid;
+   while (true) {
+      memset(&siginfo, 0, sizeof(siginfo));
+      const int ret = waitid(P_ALL, 0, &siginfo, options);
+      pid = ret ? 0 : siginfo.si_pid;
+      if (!pid)
+         return NULL;
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+      /* Continue reaping jail workers. Returning NULL for the capability
+       * worker would leave simultaneous exits unprocessed. */
+      if (render_worker_caps.pid >= 0 && pid == render_worker_caps.pid) {
+         render_worker_caps_reaped(&siginfo);
+         continue;
+      }
+#endif
+      break;
+   }
 
    struct render_worker *reaped = NULL;
    list_for_each_entry (struct render_worker, worker, &jail->workers, head) {
@@ -359,6 +486,11 @@ render_worker_jail_wait_workers(struct render_worker_jail *jail)
 void
 render_worker_jail_destroy(struct render_worker_jail *jail)
 {
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+   /* The capability worker runs outside the jail and needs separate cleanup.
+    */
+   render_worker_caps_fini();
+#endif
    render_worker_jail_wait_workers(jail);
 
 #if defined(ENABLE_RENDER_SERVER_WORKER_MINIJAIL)
@@ -497,6 +629,7 @@ render_worker_spawn(const struct render_context_args *ctx_args)
       flags_str,
       "--worker-context-name",
       (char *)ctx_args->ctx_name,
+      ctx_args->neptune_caps ? "--worker-neptune-caps" : NULL,
       NULL,
    };
 
@@ -549,6 +682,186 @@ render_worker_spawn(const struct render_context_args *ctx_args)
 }
 
 #endif /* ENABLE_RENDER_SERVER_WORKER_PROCESS && __APPLE__ */
+
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+
+#include "render_context.h"
+#include "virglrenderer.h"
+
+#ifndef __APPLE__
+#include <sys/syscall.h>
+#include <syslog.h>
+#include <unistd.h>
+
+/* In the forked worker, close inherited server descriptors except the reply
+ * socket. */
+static void
+render_worker_caps_close_inherited_fds(int keep)
+{
+   closelog();
+#ifdef SYS_close_range
+   if (!syscall(SYS_close_range, (unsigned)keep + 1, ~0u, 0u)) {
+      if (keep > 3)
+         syscall(SYS_close_range, 3u, (unsigned)keep - 1, 0u);
+      render_log_init();
+      return;
+   }
+#endif
+   long max = sysconf(_SC_OPEN_MAX);
+   if (max < 0)
+      max = 1024;
+   for (long fd = 3; fd < max; fd++) {
+      if (fd != keep)
+         close((int)fd);
+   }
+   render_log_init();
+}
+#endif /* !__APPLE__ */
+
+/* The longest the caps worker is given, from when it is started: loading
+ * the back end and making its devices takes about a second, and much more
+ * with a cold shader cache. */
+#define RENDER_WORKER_CAPS_DEADLINE_NS (60ull * 1000000000ull)
+
+/* Run the capability probe in a worker built for the backend's architecture.
+ * Send a uint32_t byte count followed by the data and exit. Starting the
+ * worker at boot overlaps library loading with guest startup. */
+void
+render_worker_neptune_caps_start(void)
+{
+   if (render_worker_caps.started)
+      return;
+   render_worker_caps.started = true;
+
+   int fds[2];
+   if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds))
+      return;
+
+   struct render_context_args args = {
+      .init_flags = VIRGL_RENDERER_NEPTUNE,
+      .ctx_fd = fds[1],
+      .neptune_caps = true,
+   };
+   snprintf(args.ctx_name, sizeof(args.ctx_name), "neptune-caps");
+#ifdef __APPLE__
+   const pid_t pid = render_worker_spawn(&args);
+#else
+   /* A forked child can answer directly and exit without returning to the
+    * server loop. */
+   const pid_t pid = fork();
+   if (pid == 0) {
+      render_worker_caps_close_inherited_fds(fds[1]);
+      _exit(render_neptune_caps_main(&args) ? 0 : 1);
+   }
+#endif
+   close(fds[1]);
+   if (pid < 0) {
+      close(fds[0]);
+      return;
+   }
+   render_worker_caps.pid = pid;
+   render_worker_caps.fd = fds[0];
+   render_worker_caps.deadline_ns =
+      render_worker_now_ns() + RENDER_WORKER_CAPS_DEADLINE_NS;
+}
+
+/* How long the rest of an answer which has begun to arrive is waited for,
+ * per read, whatever the deadline. */
+#define RENDER_WORKER_CAPS_READ_MS 2000
+
+/* The server blocks only until the reply deadline. Reap the worker on SIGCHLD
+ * and allow a grace period for backend teardown before terminating a stalled
+ * worker. */
+size_t
+render_worker_neptune_caps(void *out, size_t max)
+{
+   render_worker_neptune_caps_start();
+   if (render_worker_caps.asked || render_worker_caps.fd < 0)
+      return 0;
+   render_worker_caps.asked = true;
+
+   uint8_t buf[sizeof(uint32_t) + RENDER_NEPTUNE_CAPS_MAX];
+   size_t got = 0;
+   uint32_t size = 0;
+   bool ok = false;
+   while (true) {
+      /* The deadline covers the first byte. Accept a buffered reply even if
+       * the guest asks after the deadline, and finish reading a reply already
+       * in progress. */
+      int timeout_ms = RENDER_WORKER_CAPS_READ_MS;
+      if (!got) {
+         const uint64_t now = render_worker_now_ns();
+         timeout_ms = now < render_worker_caps.deadline_ns
+            ? (int)((render_worker_caps.deadline_ns - now + 999999) / 1000000)
+            : 0;
+      }
+      struct pollfd pfd = { .fd = render_worker_caps.fd, .events = POLLIN };
+      const int n = poll(&pfd, 1, timeout_ms);
+      if (n < 0 && errno == EINTR)
+         continue;
+      if (n < 0)
+         break;
+      if (n == 0) {
+         if (got) {
+            render_log("Neptune capabilities: incomplete worker reply");
+            break;
+         }
+         if (timeout_ms == 0) {
+            render_log("Neptune capabilities: no worker reply");
+            break;
+         }
+         continue;
+      }
+      const ssize_t r = read(render_worker_caps.fd, buf + got, sizeof(buf) - got);
+      if (r < 0 && errno == EINTR)
+         continue;
+      if (r <= 0)
+         break;
+      got += (size_t)r;
+      if (got >= sizeof(size)) {
+         memcpy(&size, buf, sizeof(size));
+         if (size > RENDER_NEPTUNE_CAPS_MAX)
+            break;
+         if (got >= sizeof(size) + size) {
+            ok = true;
+            break;
+         }
+      }
+   }
+   if (render_worker_caps.pid >= 0) {
+      render_worker_caps.exit_deadline_ns =
+         render_worker_now_ns() + RENDER_WORKER_CAPS_EXIT_GRACE_NS;
+   } else {
+      close(render_worker_caps.fd);
+      render_worker_caps.fd = -1;
+   }
+
+   if (!ok || size > max)
+      return 0;
+   memcpy(out, buf + sizeof(size), size);
+   return size;
+}
+
+int
+render_worker_neptune_caps_timeout_ms(void)
+{
+   if (render_worker_caps.pid < 0 || !render_worker_caps.exit_deadline_ns)
+      return -1;
+   const uint64_t now = render_worker_now_ns();
+   if (now >= render_worker_caps.exit_deadline_ns)
+      return 0;
+   return (int)((render_worker_caps.exit_deadline_ns - now + 999999) / 1000000);
+}
+
+void
+render_worker_neptune_caps_expire(void)
+{
+   if (render_worker_caps.pid >= 0 && render_worker_caps.exit_deadline_ns &&
+       render_worker_now_ns() >= render_worker_caps.exit_deadline_ns)
+      render_worker_caps_kill();
+}
+
+#endif /* ENABLE_RENDER_SERVER_WORKER_PROCESS */
 
 struct render_worker *
 render_worker_create(struct render_worker_jail *jail,

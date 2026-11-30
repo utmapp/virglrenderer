@@ -36,8 +36,10 @@ main(int argc, char **argv)
    bool ok = render_server_main(argc, argv, &ctx_args);
 
    /* this is a subprocess */
-   if (ok && ctx_args.valid)
-      ok = render_context_main(&ctx_args);
+   if (ok && ctx_args.valid) {
+      ok = ctx_args.neptune_caps ? render_neptune_caps_main(&ctx_args)
+                                 : render_context_main(&ctx_args);
+   }
 
    return ok ? 0 : -1;
 }
