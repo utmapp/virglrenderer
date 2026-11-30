@@ -36,6 +36,7 @@ struct npt_queue_sync {
     * GetCompletedValue(check_fence) >= check_value.  check_fence carries
     * an IUnknown reference released at retirement. */
    void *check_fence;
+   bool check_d3d11;
    uint64_t check_value;
    /* Out-of-order wakeup observed: switch to short-period polling so a
     * fire consumed by an earlier gate on the same ring can't stall this

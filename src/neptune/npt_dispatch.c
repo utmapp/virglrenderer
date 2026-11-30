@@ -268,14 +268,23 @@ npt_dispatch_gate_wait(struct npt_context *ctx,
    if (npt_cs_decoder_get_fatal(dec))
       return;
 
-   /* Type-checked rather than IUnknown-permissive (which matches any
-    * registered object): the gate calls this pointer through fixed
-    * ID3D12Fence vtable slots, so any other type would be an
-    * out-of-contract indirect call inside the shared render server. */
-   void *fence = npt_context_lookup_object(ctx, dec, cmd.fence_id,
-                                           NPT_OBJECT_TYPE_ID3D12FENCE);
+   /* D3D11 and D3D12 use different fence vtable slots. Resolve both types in
+    * one lookup so a pending Create incurs only one wait. Reject a known
+    * failed creation without killing the context. An unknown or mistyped ID
+    * is fatal. */
+   static const npt_object_type fence_types[] = {
+      NPT_OBJECT_TYPE_ID3D12FENCE,
+      NPT_OBJECT_TYPE_ID3D11FENCE,
+   };
+   unsigned which = 0;
+   void *fence = npt_context_lookup_object_any(
+      ctx, NULL, cmd.fence_id, fence_types, ARRAY_SIZE(fence_types), &which);
+   if (!fence && cmd.fence_id &&
+       !npt_context_object_failed(ctx, cmd.fence_id))
+      npt_cs_decoder_set_fatal(dec);
+   const bool d3d11 = fence && which == 1;
    bool ok = fence &&
-      npt_event_gate_wait(ctx, fence, cmd.value, cmd.ring_idx);
+      npt_event_gate_wait(ctx, fence, d3d11, cmd.value, cmd.ring_idx);
    if (!ok)
       npt_event_drain_parked_ring(ctx, cmd.ring_idx);
 
