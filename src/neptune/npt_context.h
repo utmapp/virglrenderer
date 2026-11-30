@@ -483,6 +483,11 @@ bool
 npt_context_object_is(struct npt_context *ctx, uint64_t id,
                       npt_object_type want);
 
+/* Whether `id` names an object whose Create failed on the host: the guest
+ * holds it, and the host drops its calls. */
+bool
+npt_context_object_failed(struct npt_context *ctx, uint64_t id);
+
 /* Returns the pointer when the registered type is compatible with
  * `expected` (exact match, or either is an ancestor of the other;
  * IUNKNOWN matches anything).  On miss / type-mismatch logs the
@@ -497,6 +502,18 @@ npt_context_lookup_object(struct npt_context *ctx,
                           struct npt_cs_decoder *dec,
                           uint64_t id,
                           npt_object_type expected);
+
+/* npt_context_lookup_object for an id which may name any of `n`
+ * interfaces: the pointer for the first of `expected` the object can be
+ * called as, and its index in *which.  One lookup, so an id whose create
+ * is pending is waited for once whatever `n`. */
+void *
+npt_context_lookup_object_any(struct npt_context *ctx,
+                              struct npt_cs_decoder *dec,
+                              uint64_t id,
+                              const npt_object_type *expected,
+                              unsigned n,
+                              unsigned *which);
 
 /* COM_RELEASE coordination: drop one registration of the id and the
  * host-library ref it holds via IUnknown::Release; on the last one also

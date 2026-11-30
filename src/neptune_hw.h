@@ -59,5 +59,8 @@ struct virgl_renderer_capset_neptune {
  * the NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR patch.  A guest which sees
  * neither that workaround bit nor this one offers 11.0. */
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_D3D11_TIR                   (1u << 8)
+/* A gate wait (npt_cmd_gate_wait) takes an ID3D11Fence as well as an
+ * ID3D12Fence. */
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_GATE_D3D11                  (1u << 9)
 
 #endif /* NEPTUNE_HW_H */

@@ -78,6 +78,7 @@ npt_queue_alloc_sync(uint32_t ring_idx,
    sync->fence_id = fence_id;
    sync->release_proxy = paired->release_proxy;
    sync->check_fence = paired->check_fence;
+   sync->check_d3d11 = paired->check_d3d11;
    sync->check_value = paired->check_value;
    sync->fast_poll = false;
    sync->deadline_ns = npt_profile_now_ns() +
@@ -224,7 +225,8 @@ npt_queue_thread(void *arg)
           * Check it before waiting, since this gate's fire may already
           * have been consumed and polling first would then wait out a
           * full period while the value sits complete. */
-         if (npt_d3d12_gate_reached(sync->check_fence, sync->check_value)) {
+         if (npt_gate_fence_reached(sync->check_fence, sync->check_d3d11,
+                                    sync->check_value)) {
             npt_queue_drain_wakeups(sync->sync_fd);
             mtx_lock(&queue->sync_thread.mutex);
             goto retire;
@@ -236,7 +238,8 @@ npt_queue_thread(void *arg)
 
          bool stale = false;
          if (rc > 0 && npt_queue_drain_wakeups(sync->sync_fd)) {
-            stale = !npt_d3d12_gate_reached(sync->check_fence,
+            stale = !npt_gate_fence_reached(sync->check_fence,
+                                            sync->check_d3d11,
                                             sync->check_value);
          }
 
@@ -253,7 +256,7 @@ npt_queue_thread(void *arg)
          const bool capped =
             expired && sync->gate_periods >= NPT_QUEUE_GATE_MAX_PERIODS;
          const bool removed = expired && !capped &&
-            npt_d3d12_gate_device_removed(sync->check_fence);
+            npt_gate_fence_device_removed(sync->check_fence, sync->check_d3d11);
 
          mtx_lock(&queue->sync_thread.mutex);
          if (stale) {

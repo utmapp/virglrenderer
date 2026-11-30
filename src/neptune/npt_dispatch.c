@@ -269,13 +269,27 @@ npt_dispatch_gate_wait(struct npt_context *ctx,
       return;
 
    /* Type-checked rather than IUnknown-permissive (which matches any
-    * registered object): the gate calls this pointer through fixed
-    * ID3D12Fence vtable slots, so any other type would be an
-    * out-of-contract indirect call inside the shared render server. */
-   void *fence = npt_context_lookup_object(ctx, dec, cmd.fence_id,
-                                           NPT_OBJECT_TYPE_ID3D12FENCE);
+    * registered object): the gate calls this pointer through the fixed
+    * vtable slots of ID3D12Fence or of ID3D11Fence, which differ, so any
+    * other type would be an out-of-contract indirect call inside the
+    * shared render server.  An id which is neither is fatal.  One lookup
+    * for both types: a lookup waits for a create another ring has yet to
+    * register, and an id which never comes must cost that wait once.  A
+    * fence whose Create failed on the host is the guest's still: the gate
+    * is refused, as a call on it is dropped, and the context goes on. */
+   static const npt_object_type fence_types[] = {
+      NPT_OBJECT_TYPE_ID3D12FENCE,
+      NPT_OBJECT_TYPE_ID3D11FENCE,
+   };
+   unsigned which = 0;
+   void *fence = npt_context_lookup_object_any(
+      ctx, NULL, cmd.fence_id, fence_types, ARRAY_SIZE(fence_types), &which);
+   if (!fence && cmd.fence_id &&
+       !npt_context_object_failed(ctx, cmd.fence_id))
+      npt_cs_decoder_set_fatal(dec);
+   const bool d3d11 = fence && which == 1;
    bool ok = fence &&
-      npt_event_gate_wait(ctx, fence, cmd.value, cmd.ring_idx);
+      npt_event_gate_wait(ctx, fence, d3d11, cmd.value, cmd.ring_idx);
    if (!ok)
       npt_event_drain_parked_ring(ctx, cmd.ring_idx);
 

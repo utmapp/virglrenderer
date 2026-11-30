@@ -106,6 +106,8 @@ test_neptune_get_capset(void)
       VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_DXIL;
    EXPECT((caps.caps_flags & backend_bits) ==
           VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_DXIL); /* default = d3dmetal */
+   /* Every back end's gate wait takes a D3D11 fence. */
+   EXPECT(caps.caps_flags & VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_GATE_D3D11);
 
    setenv("NPT_BACKEND", "dxmt", 1);
    virgl_renderer_fill_caps(VIRTGPU_DRM_CAPSET_NEPTUNE, 0, &caps);

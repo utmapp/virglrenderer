@@ -776,16 +776,34 @@ npt_context_object_is(struct npt_context *ctx, uint64_t id,
    return present && npt_object_type_is_compatible(actual, want);
 }
 
+bool
+npt_context_object_failed(struct npt_context *ctx, uint64_t id)
+{
+   if (!id)
+      return false;
+   mtx_lock(&ctx->object_mutex);
+   const struct hash_entry *entry =
+      _mesa_hash_table_search(ctx->object_table, &id);
+   const struct npt_object *obj =
+      npt_context_settle_locked(ctx, entry ? entry->data : NULL);
+   const bool failed = obj && !obj->host_ptr;
+   mtx_unlock(&ctx->object_mutex);
+   return failed;
+}
 
-/* On a non-permissive failure of a nonzero id, sets *miss and leaves
- * the error policy to the caller: npt_context_lookup_object goes
- * decoder-fatal, npt_cs_handle_lookup records a decoder-private miss
- * the generated dispatch may absorb. */
+/* The object `id` names as the first of the `n` types of `expected` it
+ * is compatible with, that type's index in *which.  On a non-permissive
+ * failure of a nonzero id, sets *miss and leaves the error policy to the
+ * caller: npt_context_lookup_object goes decoder-fatal,
+ * npt_cs_handle_lookup records a decoder-private miss the generated
+ * dispatch may absorb. */
 static void *
 npt_context_lookup_object_impl(struct npt_context *ctx,
                                struct npt_cs_decoder *dec,
                                uint64_t id,
-                               npt_object_type expected,
+                               const npt_object_type *expected,
+                               unsigned n,
+                               unsigned *which,
                                bool *miss)
 {
    if (!id)
@@ -803,18 +821,25 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
       gen = atomic_load_explicit(&ctx->object_gen[slot],
                                  memory_order_acquire);
       ce = &dec->lookup_cache[slot];
-      if (likely(ce->id == id && ce->gen == gen &&
-                 npt_object_type_is_compatible((npt_object_type)ce->type,
-                                               expected))) {
-         if (npt_profile_enabled())
-            npt_profile_record_lookup(0, false, 0);
-         return ce->host_ptr;
+      if (likely(ce->id == id && ce->gen == gen)) {
+         for (unsigned i = 0; i < n; i++) {
+            if (likely(npt_object_type_is_compatible(
+                          (npt_object_type)ce->type, expected[i]))) {
+               if (npt_profile_enabled())
+                  npt_profile_record_lookup(0, false, 0);
+               if (which)
+                  *which = i;
+               return ce->host_ptr;
+            }
+         }
       }
    }
 
    /* IUNKNOWN lookups are permissive: COM_RELEASE doesn't deref by type
     * and can legitimately race a Create that would register the id. */
-   const bool permissive = (expected == NPT_OBJECT_TYPE_IUNKNOWN);
+   bool permissive = false;
+   for (unsigned i = 0; i < n; i++)
+      permissive |= expected[i] == NPT_OBJECT_TYPE_IUNKNOWN;
 
    const uint64_t prof_t0 =
       npt_profile_enabled() ? npt_profile_now_ns() : 0;
@@ -833,6 +858,13 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
       obj = NULL;
    const npt_object_type actual = obj ? obj->type : (npt_object_type)0;
    void *host_ptr = obj ? obj->host_ptr : NULL;
+   /* Each type is tried in turn. */
+   bool ok = false;
+   for (unsigned i = 0; obj && !ok && i < n; i++) {
+      ok = npt_object_type_is_compatible(actual, expected[i]);
+      if (ok && which)
+         *which = i;
+   }
    mtx_unlock(&ctx->object_mutex);
    if (obj && ce) {
       /* Stamp the generation read before the table lookup: an unregister
@@ -844,24 +876,24 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
    }
    if (npt_profile_enabled()) {
       /* cmd_type=0: per-method attribution happens at the ring loop. */
-      npt_profile_record_lookup(npt_profile_now_ns() - prof_t0,
-                                !obj || !npt_object_type_is_compatible(
-                                          actual, expected),
-                                0);
+      npt_profile_record_lookup(npt_profile_now_ns() - prof_t0, !ok, 0);
    }
 
-   if (likely(obj && npt_object_type_is_compatible(actual, expected)))
+   if (likely(ok))
       return host_ptr;
 
+   char want[64] = "";
+   for (unsigned i = 0, len = 0; i < n && len < sizeof(want); i++)
+      len += snprintf(want + len, sizeof(want) - len, "%s%u",
+                      i ? " or " : "", (unsigned)expected[i]);
    if (obj) {
       npt_log("object table: id 0x%016" PRIx64 " type mismatch "
-              "(expected %u, registered %u)", id,
-              (unsigned)expected, (unsigned)actual);
+              "(expected %s, registered %u)", id, want, (unsigned)actual);
    } else if (failed_create) {
       /* Reported once, at registration. */
    } else if (!permissive) {
       npt_log("object table: unregistered id 0x%016" PRIx64
-              " (expected type %u)", id, (unsigned)expected);
+              " (expected type %s)", id, want);
    }
 
    *miss = !permissive;
@@ -875,7 +907,24 @@ npt_context_lookup_object(struct npt_context *ctx,
                           npt_object_type expected)
 {
    bool miss = false;
-   void *obj = npt_context_lookup_object_impl(ctx, dec, id, expected, &miss);
+   void *obj = npt_context_lookup_object_impl(ctx, dec, id, &expected, 1,
+                                              NULL, &miss);
+   if (miss && dec)
+      npt_cs_decoder_set_fatal(dec);
+   return obj;
+}
+
+void *
+npt_context_lookup_object_any(struct npt_context *ctx,
+                              struct npt_cs_decoder *dec,
+                              uint64_t id,
+                              const npt_object_type *expected,
+                              unsigned n,
+                              unsigned *which)
+{
+   bool miss = false;
+   void *obj = npt_context_lookup_object_impl(ctx, dec, id, expected, n,
+                                              which, &miss);
    if (miss && dec)
       npt_cs_decoder_set_fatal(dec);
    return obj;
@@ -983,7 +1032,7 @@ npt_cs_handle_lookup(struct npt_dispatch_context *dispatch,
    struct npt_context *ctx = npt_context_from_dispatch(dispatch);
    bool miss = false;
    void *obj = npt_context_lookup_object_impl(ctx, dispatch->decoder, id,
-                                              type, &miss);
+                                              &type, 1, NULL, &miss);
    if (miss)
       npt_cs_decoder_note_handle_miss(dispatch->decoder);
    return obj;

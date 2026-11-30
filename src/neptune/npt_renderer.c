@@ -127,6 +127,7 @@ npt_get_capset(void *capset, UNUSED uint32_t flags)
       memset(c, 0, sizeof(*c));
       c->wire_format_version = NPT_PROTOCOL_WIRE_VERSION;
       c->caps_flags |= npt_capset_backend_caps();
+      c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_GATE_D3D11;
 
       /* D3D12 is offered when there is a library for it and a back end
        * behind it the guest's driver works on.  DXMT is not one: built
