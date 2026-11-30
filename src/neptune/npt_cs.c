@@ -23,6 +23,15 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
       return;
    }
 
+   /* A resource without a mapping (one which is only an fd) has nothing
+    * to write a reply into. */
+   if (unlikely(!res->u.data)) {
+      npt_log("failed to set the reply stream: resource %u is not mapped",
+              res->res_id);
+      npt_cs_encoder_set_fatal(enc);
+      return;
+   }
+
    if (unlikely(size > res->size || offset > res->size - size)) {
       npt_log(
          "failed to set the reply stream: offset(%zu) + size(%zu) exceeds res size(%zu)",
@@ -35,7 +44,9 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
    enc->stream.offset = offset;
    enc->stream.size = size;
 
-   enc->end = res->u.data + res->size;
+   /* The window, not the resource: what follows it in the resource is
+    * somebody else's. */
+   enc->end = res->u.data + offset + size;
 
    npt_cs_encoder_seek_stream_locked(enc, 0);
 }

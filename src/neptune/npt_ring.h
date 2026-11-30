@@ -67,6 +67,13 @@ struct npt_ring {
     * this ring's CS pair.  `data` still points at npt_context. */
    struct npt_dispatch_context dispatch;
 
+   /* What a ring submission's command answers into: its own reply window,
+    * or none.  Apart from `encoder`, whose stream the guest set on the ring
+    * and may destroy while a submission runs, so that the destroy sees
+    * both streams.  Decoded with `decoder`, through `job_dispatch`. */
+   struct npt_cs_encoder job_encoder;
+   struct npt_dispatch_context job_dispatch;
+
    struct npt_context *context;
 
    uint64_t idle_timeout;
@@ -133,7 +140,51 @@ struct npt_ring {
    mtx_t watch_mutex;
    struct list_head watch;
    atomic_bool watch_pending;
+
+   /* Ring submissions (RING_SUBMIT) waiting for the head to reach their
+    * position, in the order they arrived; guarded by ring->mutex, which
+    * is also what the thread decides to wait under, so one which arrives
+    * while the ring is idle is not missed.  job_pending says there is
+    * one, and job_due_at is the lowest position at which one can run (the
+    * lowest of each timeline's first); both are written under the mutex
+    * whenever the list changes, so the decode loop reads them without it
+    * and takes it only once a job is due. */
+   struct list_head jobs;
+   uint32_t job_count;
+   atomic_bool job_pending;
+   atomic_uint job_due_at;
+   /* The thread has stopped running jobs: none is taken any more. */
+   bool jobs_closed;
 };
+
+/* A ring submission: when the ring's head is at or past `seqno`, the
+ * ring's thread runs the command (cmd_size bytes at cmd, none when 0)
+ * with the reply window as its reply stream, and gives the timeline entry
+ * up.  The resources are pinned by the caller and unpinned when the job
+ * is done; cmd_copy is freed. */
+struct npt_timeline_entry;
+struct npt_ring_job {
+   struct list_head head;
+   uint32_t seqno;
+   uint32_t ring_idx;
+   struct npt_timeline_entry *entry;
+   const uint8_t *cmd;
+   uint32_t cmd_size;
+   uint8_t *cmd_copy;
+   struct npt_resource *cmd_res;
+   struct npt_resource *reply_res;
+   uint32_t reply_offset;
+   uint32_t reply_size;
+};
+
+/* The most ring submissions a ring holds before it has run them. */
+#define NPT_RING_MAX_JOBS 1024u
+
+/* Takes the job (and frees it, done or refused).  False when the ring
+ * holds too many or is stopping; the job's timeline entry is given up
+ * either way. */
+bool
+npt_ring_submit_job(struct npt_ring *ring, struct npt_ring_job *job);
 
 /* One ring's share of a deferred release: settled once the ring's head
  * passes seqno (npt_context_deferred_release_settle). */
@@ -229,12 +280,12 @@ npt_ring_load_tail(const struct npt_ring *ring)
 }
 
 /* The ring whose thread is decoding `dispatch` (a copy of the context
- * dispatch rebound to that ring's CS pair). */
+ * dispatch rebound to that ring's decoder: `dispatch` or `job_dispatch`). */
 static inline struct npt_ring *
 npt_ring_from_dispatch(struct npt_dispatch_context *dispatch)
 {
-   return (struct npt_ring *)((uint8_t *)dispatch -
-                              offsetof(struct npt_ring, dispatch));
+   return (struct npt_ring *)((uint8_t *)dispatch->decoder -
+                              offsetof(struct npt_ring, decoder));
 }
 
 /* The ring whose decode thread this is, or NULL on the context

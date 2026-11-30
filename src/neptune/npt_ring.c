@@ -36,6 +36,15 @@
 #define NPT_RING_PARK_MIN_NS (1000ull * 1000)
 #define NPT_RING_PARK_MAX_NS (100ull * 1000 * 1000)
 
+/* How long a ring with nothing to decode keeps a ring submission for a
+ * position past its tail.  A guest publishes its stream before it submits
+ * for it, so the tail is short only for a moment, if at all; one still
+ * short after this names a position the ring will never reach, and the
+ * submission would hold its timeline, and every fence behind it, until
+ * the ring goes.  Well inside the guest's GPU timeout, as an object
+ * lookup waiting for its Create is. */
+#define NPT_RING_JOB_UNREACHED_NS (1000ull * 1000 * 1000)
+
 static _Thread_local struct npt_ring *npt_ring_thread_current;
 
 struct npt_ring *
@@ -133,6 +142,8 @@ npt_ring_init_dispatch(struct npt_ring *ring, struct npt_context *ctx)
    ring->dispatch = ctx->dispatch;
    ring->dispatch.encoder = &ring->encoder;
    ring->dispatch.decoder = &ring->decoder;
+   ring->job_dispatch = ring->dispatch;
+   ring->job_dispatch.encoder = &ring->job_encoder;
 }
 
 struct npt_ring *
@@ -162,6 +173,9 @@ npt_ring_create(const struct npt_ring_layout *layout,
    if (npt_cs_encoder_init(&ring->encoder, &ctx->cs_fatal_error))
       goto err_cs_encoder_init;
 
+   if (npt_cs_encoder_init(&ring->job_encoder, &ctx->cs_fatal_error))
+      goto err_job_encoder_init;
+
    npt_ring_init_dispatch(ring, ctx);
 
    ring->idle_timeout = idle_timeout;
@@ -182,6 +196,7 @@ npt_ring_create(const struct npt_ring_layout *layout,
    atomic_store_explicit(&ring->peer_pins, 0, memory_order_relaxed);
    list_inithead(&ring->peer_waits);
    list_inithead(&ring->watch);
+   list_inithead(&ring->jobs);
    atomic_store_explicit(&ring->watch_pending, false, memory_order_relaxed);
 
    /* Safe to call unconditionally; no-op when profiling is disabled. */
@@ -194,6 +209,8 @@ err_watch_mtx_init:
 err_cond_init:
    mtx_destroy(&ring->mutex);
 err_mtx_init:
+   npt_cs_encoder_fini(&ring->job_encoder);
+err_job_encoder_init:
    npt_cs_encoder_fini(&ring->encoder);
 err_cs_encoder_init:
    npt_cs_decoder_fini(&ring->decoder);
@@ -213,6 +230,7 @@ npt_ring_destroy(struct npt_ring *ring)
    assert(!ring->started);
    npt_profile_unregister_ring(ring);
    npt_cs_decoder_fini(&ring->decoder);
+   npt_cs_encoder_fini(&ring->job_encoder);
    npt_cs_encoder_fini(&ring->encoder);
    mtx_destroy(&ring->watch_mutex);
    mtx_destroy(&ring->mutex);
@@ -304,6 +322,178 @@ npt_ring_relax(uint32_t *iter)
 #endif
 }
 
+/* Give a job up: its fence goes when its turn comes, its resources are
+ * let go.  The guest takes a done fence for a done submission -- the
+ * command run, its window answered, the position reached -- unless the
+ * ring says FATAL then.  So a job which was not (or the context is fatal,
+ * and its command may have stopped short) marks the ring FATAL first. */
+static void
+npt_ring_job_finish(struct npt_ring *ring, struct npt_ring_job *job,
+                    bool done)
+{
+   struct npt_context *ctx = ring->context;
+   if (!done || npt_cs_decoder_get_fatal(&ring->decoder))
+      npt_ring_set_status_bits(ring, NPT_RING_STATUS_FATAL_BIT);
+   npt_context_timeline_done(ctx, job->ring_idx, job->entry);
+   if (job->cmd_res)
+      npt_context_unpin_resource(ctx, job->cmd_res);
+   if (job->reply_res)
+      npt_context_unpin_resource(ctx, job->reply_res);
+   free(job->cmd_copy);
+   free(job);
+}
+
+/* Run a job's command on this (the ring's) thread.  The ring's decoder
+ * may be in the middle of the ring's stream, at a command boundary: its
+ * position is saved and restored, as for a command stream executed from a
+ * resource, which is why a job's command cannot itself execute one.  It
+ * answers into its own window through the job encoder, so the ring's reply
+ * stream is neither used nor touched; with no window, a reply is fatal. */
+static void
+npt_ring_job_run(struct npt_ring *ring, struct npt_ring_job *job)
+{
+   struct npt_cs_decoder *dec = &ring->decoder;
+   struct npt_cs_encoder *enc = &ring->job_encoder;
+
+   if (!job->cmd_size || npt_cs_decoder_get_fatal(dec))
+      return;
+   if (npt_cs_decoder_has_saved_state(dec)) {
+      npt_log("ring %" PRIu64 ": a ring submission inside an executed "
+              "command stream", ring->id);
+      npt_cs_decoder_set_fatal(dec);
+      return;
+   }
+
+   /* The window is pinned until the job is finished. */
+   npt_cs_encoder_set_stream(enc, job->reply_res, job->reply_offset,
+                             job->reply_size);
+
+   npt_cs_decoder_save_state(dec);
+   npt_cs_decoder_set_buffer_stream(dec, job->cmd, job->cmd_size);
+   while (npt_cs_decoder_has_command(dec)) {
+      if (!npt_context_dispatch_one_command(ring->context, &ring->job_dispatch,
+                                            dec, enc))
+         break;
+   }
+   npt_cs_decoder_restore_state(dec);
+
+   npt_cs_encoder_set_stream(enc, NULL, 0, 0);
+}
+
+/* Publish whether there is a job and the lowest position at which one
+ * can run: a job waits behind an earlier one of its timeline, so only each
+ * timeline's first counts.  Caller holds ring->mutex. */
+static void
+npt_ring_update_job_due_locked(struct npt_ring *ring)
+{
+   bool blocked[NPT_EVENT_RING_BASE] = { false };
+   bool any = false;
+   uint32_t due_at = 0;
+   list_for_each_entry(struct npt_ring_job, job, &ring->jobs, head) {
+      if (blocked[job->ring_idx])
+         continue;
+      blocked[job->ring_idx] = true;
+      if (!any || !npt_seqno_ge(job->seqno, due_at))
+         due_at = job->seqno;
+      any = true;
+   }
+   atomic_store_explicit(&ring->job_due_at, due_at, memory_order_relaxed);
+   atomic_store_explicit(&ring->job_pending, any, memory_order_release);
+}
+
+/* Whether a job can run at `ring_head`.  Exact under ring->mutex; without
+ * it a job published a moment ago may be seen one command late, which the
+ * decode loop and the idle wait (which asks under the mutex) absorb. */
+static inline bool
+npt_ring_job_due(struct npt_ring *ring, uint32_t ring_head)
+{
+   return unlikely(atomic_load_explicit(&ring->job_pending,
+                                        memory_order_acquire)) &&
+          npt_seqno_ge(ring_head, atomic_load_explicit(&ring->job_due_at,
+                                                       memory_order_relaxed));
+}
+
+/* On the ring's thread: run every job the head has reached.  A job waits
+ * behind an earlier one of its timeline, so that a timeline's jobs are
+ * done in the order they came. */
+static void
+npt_ring_run_jobs(struct npt_ring *ring, uint32_t ring_head)
+{
+   while (true) {
+      struct npt_ring_job *due = NULL;
+      bool blocked[NPT_EVENT_RING_BASE] = { false };
+
+      mtx_lock(&ring->mutex);
+      list_for_each_entry(struct npt_ring_job, job, &ring->jobs, head) {
+         if (blocked[job->ring_idx])
+            continue;
+         if (npt_seqno_ge(ring_head, job->seqno)) {
+            due = job;
+            break;
+         }
+         blocked[job->ring_idx] = true;
+      }
+      if (due) {
+         list_del(&due->head);
+         ring->job_count--;
+      }
+      npt_ring_update_job_due_locked(ring);
+      mtx_unlock(&ring->mutex);
+
+      if (!due)
+         return;
+      npt_ring_job_run(ring, due);
+      npt_ring_job_finish(ring, due, true);
+   }
+}
+
+/* The ring is going: nothing more is run.  Every job is given up, in
+ * order, so that the guest's waits for their fences end.  Only one with
+ * no command, whose position the ring reached, is done: for any other the
+ * ring says FATAL, though a DESTROY_RING leaves the context as it was. */
+static void
+npt_ring_drain_jobs(struct npt_ring *ring)
+{
+   const uint32_t head = npt_ring_load_head(ring);
+   while (true) {
+      mtx_lock(&ring->mutex);
+      struct npt_ring_job *job =
+         list_is_empty(&ring->jobs)
+            ? NULL : list_first_entry(&ring->jobs, struct npt_ring_job, head);
+      if (job) {
+         list_del(&job->head);
+         ring->job_count--;
+      }
+      npt_ring_update_job_due_locked(ring);
+      mtx_unlock(&ring->mutex);
+      if (!job)
+         return;
+      npt_ring_job_finish(ring, job,
+                          !job->cmd_size && npt_seqno_ge(head, job->seqno));
+   }
+}
+
+bool
+npt_ring_submit_job(struct npt_ring *ring, struct npt_ring_job *job)
+{
+   mtx_lock(&ring->mutex);
+   const bool take = ring->started && !ring->jobs_closed &&
+                     ring->job_count < NPT_RING_MAX_JOBS;
+   if (take) {
+      list_addtail(&job->head, &ring->jobs);
+      ring->job_count++;
+      npt_ring_update_job_due_locked(ring);
+      /* As a notify: the thread is woken, or sees the job where it
+       * decides to wait. */
+      ring->pending_notify = true;
+      cnd_broadcast(&ring->cond);
+   }
+   mtx_unlock(&ring->mutex);
+   if (!take)
+      npt_ring_job_finish(ring, job, false);
+   return take;
+}
+
 static bool
 npt_ring_submit_cmd(struct npt_ring *ring,
                     const uint8_t *buffer,
@@ -364,6 +554,11 @@ npt_ring_submit_cmd(struct npt_ring *ring,
       if (unlikely(atomic_load_explicit(&ring->watch_pending,
                                         memory_order_relaxed)))
          npt_ring_settle_watches(ring, cur_ring_head);
+
+      /* A ring submission whose position this is runs here, between the
+       * command before it and the one after. */
+      if (npt_ring_job_due(ring, cur_ring_head))
+         npt_ring_run_jobs(ring, cur_ring_head);
 
       npt_context_on_ring_seqno_update(ring->context, ring->id, cur_ring_head);
 
@@ -442,6 +637,7 @@ npt_ring_thread(void *arg)
     * first sleep add microseconds to a millisecond timeout. */
    uint64_t idle_since = 0;
    bool idle_timed = false;
+   uint64_t unreached_since = 0;
    uint32_t relax_iter = 0;
    int ret = 0;
    while (ring->started) {
@@ -482,7 +678,10 @@ npt_ring_thread(void *arg)
           * between this decision and the wait.  IDLE is informational:
           * the guest no longer decides its doorbell from it. */
          npt_ring_set_status_bits(ring, NPT_RING_STATUS_IDLE_BIT);
-         const bool wait = ring->buffer.cur == npt_ring_load_tail(ring);
+         /* A ring submission moves no tail: it is looked for here, under
+          * the mutex it is added under. */
+         const bool wait = ring->buffer.cur == npt_ring_load_tail(ring) &&
+                           !npt_ring_job_due(ring, ring->buffer.cur);
          if (wait && ring->started) {
             if (poll_owed) {
                /* Sleep straight to the next poll deadline instead of
@@ -494,7 +693,8 @@ npt_ring_thread(void *arg)
                 * ring stays empty (NPT_RING_PARK_MIN_NS..MAX_NS). */
                npt_ring_cond_wait_ns(ring, ring->park_ns);
                if (!ring->pending_notify &&
-                   ring->buffer.cur == npt_ring_load_tail(ring)) {
+                   ring->buffer.cur == npt_ring_load_tail(ring) &&
+                   !npt_ring_job_due(ring, ring->buffer.cur)) {
                   parked_empty = true;
                   ring->park_ns = MIN2(ring->park_ns * 2, NPT_RING_PARK_MAX_NS);
                } else {
@@ -543,7 +743,34 @@ npt_ring_thread(void *arg)
 
          relax_iter = 0;
          idle_timed = false;
+         unreached_since = 0;
       } else {
+         /* Nothing to decode: a ring submission for where the ring already
+          * is runs now. */
+         if (npt_ring_job_due(ring, ring->buffer.cur))
+            npt_ring_run_jobs(ring, ring->buffer.cur);
+
+         /* What is left is for a position past the tail. */
+         if (unlikely(atomic_load_explicit(&ring->job_pending,
+                                           memory_order_acquire) &&
+                      !npt_ring_job_due(ring, ring->buffer.cur))) {
+            const uint64_t now = npt_ring_now();
+            if (!unreached_since) {
+               unreached_since = now;
+            } else if (now - unreached_since >= NPT_RING_JOB_UNREACHED_NS) {
+               npt_log("%s: ring %" PRIu64 ": a ring submission for %u, "
+                       "past the tail %u, was never reached", __func__,
+                       ring->id,
+                       atomic_load_explicit(&ring->job_due_at,
+                                            memory_order_relaxed),
+                       ring->buffer.cur);
+               ret = -EINVAL;
+               break;
+            }
+         } else {
+            unreached_since = 0;
+         }
+
          if (!idle_timed && relax_iter + 1 >= NPT_RING_RELAX_SLEEP_ITER) {
             idle_since = npt_ring_now();
             idle_timed = true;
@@ -598,6 +825,13 @@ npt_ring_thread(void *arg)
       npt_ring_set_status_bits(ring, NPT_RING_STATUS_FATAL_BIT);
       npt_context_on_ring_fatal(ring->context);
    }
+
+   /* No more is run on this ring.  Closed first, under the mutex a
+    * submission is added under, so that none is added behind the drain. */
+   mtx_lock(&ring->mutex);
+   ring->jobs_closed = true;
+   mtx_unlock(&ring->mutex);
+   npt_ring_drain_jobs(ring);
 
    return ret;
 }
