@@ -213,6 +213,12 @@ struct npt_context {
    mtx_t sync_queues_mutex;
    struct npt_queue *sync_queues[NPT_MAX_TIMELINES];
 
+   /* Pending entries in arrival order for timelines below
+    * NPT_EVENT_RING_BASE. */
+   mtx_t timeline_mutex;
+   struct list_head timelines[NPT_EVENT_RING_BASE];
+   uint32_t timeline_entries[NPT_EVENT_RING_BASE];
+
    /* Per-ring gate events for D3D12 monitored-fence gates, kept alive
     * until context teardown so the host D3D library's asynchronous
     * completion fires always land on a live object of the right ring.
@@ -317,6 +323,19 @@ npt_context_free_detached_resource(struct npt_resource *res);
  * npt_context_unpin_resource. */
 struct npt_resource *
 npt_context_pin_shm_resource(struct npt_context *ctx, uint32_t res_id);
+
+/* A ring submission's place on its timeline (ring_idx in
+ * [1, NPT_EVENT_RING_BASE)), taken when the submission is decoded; NULL
+ * when it cannot be had.  The next fence of the timeline is retired only
+ * once it is done. */
+struct npt_timeline_entry;
+struct npt_timeline_entry *
+npt_context_timeline_add(struct npt_context *ctx, uint32_t ring_idx);
+
+/* Retire eligible fences after execution or cancellation. */
+void
+npt_context_timeline_done(struct npt_context *ctx, uint32_t ring_idx,
+                          struct npt_timeline_entry *entry);
 
 /* Drop one pin, completing the free of a resource destroyed while
  * pinned. */

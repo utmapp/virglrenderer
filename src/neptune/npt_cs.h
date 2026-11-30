@@ -122,10 +122,10 @@ npt_cs_encoder_acquire(struct npt_cs_encoder *enc)
 {
    mtx_lock(&enc->mutex);
    if (unlikely(!enc->stream.resource)) {
-      /* Replying with no destination is a programming error.  Mark
-       * fatal so the context tears down — silently dropping the reply
-       * would spin the guest in get_command_reply. */
-      npt_log("encoder_acquire: no stream set -- missing SET_REPLY_STREAM");
+      /* No destination remains if the guest omitted or destroyed the reply
+       * window. */
+      npt_log("encoder_acquire: missing reply window or "
+              "released resource");
       npt_cs_encoder_set_fatal(enc);
       mtx_unlock(&enc->mutex);
       return false;

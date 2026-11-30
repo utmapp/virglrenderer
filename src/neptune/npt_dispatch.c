@@ -71,6 +71,15 @@ npt_dispatch_set_reply_stream(struct npt_context *ctx,
    if (npt_cs_decoder_get_fatal(dec))
       return;
 
+   /* Keep the submission's pinned reply window separate from the ring's reply
+    * stream. */
+   struct npt_ring *ring = npt_ring_current();
+   if (ring && enc == &ring->job_encoder) {
+      npt_log("set_reply_stream: inside a ring submission's command");
+      npt_cs_decoder_set_fatal(dec);
+      return;
+   }
+
    struct npt_resource *res = npt_context_get_resource(ctx, cmd.res_id);
    if (!res) {
       npt_log("set_reply_stream: invalid resource %u", cmd.res_id);
@@ -253,6 +262,100 @@ npt_dispatch_register_event(struct npt_context *ctx,
    if (npt_cs_decoder_get_fatal(dec))
       return;
    npt_event_register(ctx, cmd.event_token);
+}
+
+static void
+npt_dispatch_submit_ring(struct npt_context *ctx,
+                         struct npt_cs_decoder *dec,
+                         const struct npt_command_header *header)
+{
+   struct npt_cmd_submit_ring cmd;
+   cmd.header = *header;
+   npt_cs_decoder_read(dec, sizeof(cmd) - sizeof(cmd.header),
+                       &cmd.ring_id, sizeof(cmd) - sizeof(cmd.header));
+   if (npt_cs_decoder_get_fatal(dec))
+      return;
+
+   /* Only timelines using the ordered socket can associate the next fence
+    * with this submission. */
+   if (cmd.ring_idx == 0 || cmd.ring_idx >= NPT_EVENT_RING_BASE) {
+      npt_log("submit_ring: timeline %u cannot carry a ring submission",
+              cmd.ring_idx);
+      npt_cs_decoder_set_fatal(dec);
+      return;
+   }
+
+   struct npt_ring_job *job = calloc(1, sizeof(*job));
+   struct npt_ring *ring = npt_ring_find_by_id(ctx, cmd.ring_id);
+   bool ok = job && ring;
+
+   /* The command: inline after the structure, or in a resource. */
+   if (ok && cmd.cmd_size) {
+      if (cmd.res_id == 0) {
+         if (cmd.cmd_size > NPT_RING_SUBMIT_INLINE_MAX) {
+            ok = false;
+         } else {
+            job->cmd_copy = malloc(cmd.cmd_size);
+            if (job->cmd_copy) {
+               npt_cs_decoder_read(dec, cmd.cmd_size, job->cmd_copy,
+                                   cmd.cmd_size);
+               job->cmd = job->cmd_copy;
+            }
+            ok = job->cmd_copy && !npt_cs_decoder_get_fatal(dec);
+         }
+      } else {
+         job->cmd_res = npt_context_pin_shm_resource(ctx, cmd.res_id);
+         ok = job->cmd_res && cmd.cmd_size <= job->cmd_res->size &&
+              cmd.cmd_offset <= job->cmd_res->size - cmd.cmd_size;
+         if (ok)
+            job->cmd = job->cmd_res->u.data + cmd.cmd_offset;
+      }
+   }
+   if (ok && cmd.reply_size) {
+      job->reply_res = npt_context_pin_shm_resource(ctx, cmd.reply_res_id);
+      ok = job->reply_res && cmd.reply_size <= job->reply_res->size &&
+           cmd.reply_offset <= job->reply_res->size - cmd.reply_size;
+   }
+   if (!ok) {
+      npt_log("submit_ring: ring %" PRIu64 ": bad submission (cmd %u bytes "
+              "res %u, reply %u bytes res %u)", cmd.ring_id, cmd.cmd_size,
+              cmd.res_id, cmd.reply_size, cmd.reply_res_id);
+      if (job) {
+         if (job->cmd_res)
+            npt_context_unpin_resource(ctx, job->cmd_res);
+         if (job->reply_res)
+            npt_context_unpin_resource(ctx, job->reply_res);
+         free(job->cmd_copy);
+         free(job);
+      }
+      npt_cs_decoder_set_fatal(dec);
+      return;
+   }
+
+   job->seqno = cmd.seqno;
+   job->ring_idx = cmd.ring_idx;
+   job->cmd_size = cmd.cmd_size;
+   job->reply_offset = cmd.reply_offset;
+   job->reply_size = cmd.reply_size;
+   job->entry = npt_context_timeline_add(ctx, cmd.ring_idx);
+   if (!job->entry) {
+      if (job->cmd_res)
+         npt_context_unpin_resource(ctx, job->cmd_res);
+      if (job->reply_res)
+         npt_context_unpin_resource(ctx, job->reply_res);
+      free(job->cmd_copy);
+      free(job);
+      npt_cs_decoder_set_fatal(dec);
+      return;
+   }
+   /* A full or stopped ring drops the job and retires its fence without
+    * writing a reply. Mark the context fatal so the guest cannot mistake
+    * stale reply data for a result. */
+   if (!npt_ring_submit_job(ring, job)) {
+      npt_log("submit_ring: ring %" PRIu64 " rejected submission",
+              cmd.ring_id);
+      npt_cs_decoder_set_fatal(dec);
+   }
 }
 
 static void
@@ -660,6 +763,13 @@ npt_dispatch_subgroup_ring(struct npt_context *ctx,
          return true;
       }
       npt_dispatch_wait_virtqueue_seqno(ctx, dec, header);
+      return true;
+   case NPT_TRANSPORT_RING_SUBMIT:
+      /* Submit only on the context path because the guest kernel supplies the
+       * fence. */
+      if (!npt_require_context_origin(ctx, dispatch, dec, "RING_SUBMIT"))
+         return true;
+      npt_dispatch_submit_ring(ctx, dec, header);
       return true;
    case NPT_TRANSPORT_RING_WAIT_PEER:
       /* Ring-only: blocking the context thread stalls the whole guest. */

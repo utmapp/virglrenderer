@@ -94,6 +94,9 @@ npt_context_free_detached_resource(struct npt_resource *res)
    npt_resource_free(res);
 }
 
+static void
+npt_context_timeline_drain(struct npt_context *ctx);
+
 struct npt_resource *
 npt_context_pin_shm_resource(struct npt_context *ctx, uint32_t res_id)
 {
@@ -1211,6 +1214,10 @@ npt_context_create(uint32_t ctx_id,
 
    if (mtx_init(&ctx->sync_queues_mutex, mtx_plain) != thrd_success)
       goto err_sync_queues_mutex;
+   if (mtx_init(&ctx->timeline_mutex, mtx_plain) != thrd_success)
+      goto err_timeline_mutex;
+   for (uint32_t i = 0; i < NPT_EVENT_RING_BASE; i++)
+      list_inithead(&ctx->timelines[i]);
 
    if (!npt_event_init(ctx))
       goto err_event;
@@ -1272,6 +1279,8 @@ err_object_cond:
 err_object_mutex:
    npt_event_fini(ctx);
 err_event:
+   mtx_destroy(&ctx->timeline_mutex);
+err_timeline_mutex:
    mtx_destroy(&ctx->sync_queues_mutex);
 err_sync_queues_mutex:
    _mesa_hash_table_destroy(ctx->heap_import_table, NULL);
@@ -1322,6 +1331,9 @@ npt_context_destroy(struct npt_context *ctx)
       }
    }
    mtx_destroy(&ctx->sync_queues_mutex);
+
+   npt_context_timeline_drain(ctx);
+   mtx_destroy(&ctx->timeline_mutex);
 
    /* Retire fences still parked awaiting their ARM before the event
     * state (and its lists) go away, so guest waiters unblock. */
@@ -1637,13 +1649,9 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
 bool
 npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size)
 {
-   /* A fatal context decodes nothing more, but its submits must still
-    * succeed: the render server tears the whole context down on a failed
-    * op, and the fences the guest has in flight on it then never retire.
-    * Under WDDM a fence that never retires is a hung engine, and dxgkrnl
-    * resets the whole adapter -- every guest process loses its device for
-    * one process's bad command.  The guest learns of the failure from the
-    * ring's FATAL status instead. */
+   /* Report errors through the ring's FATAL bit while accepting submissions.
+    * Returning an operation error tears down the context before outstanding
+    * fences can retire. WDDM then resets the entire adapter. */
    if (ctx->cs_fatal_error)
       return true;
 
@@ -1654,13 +1662,155 @@ npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size)
       if (!npt_context_dispatch_one_command(ctx, &ctx->dispatch, dec,
                                             &ctx->encoder)) {
          npt_log("context %u: dispatch failed", ctx->ctx_id);
-         npt_cs_decoder_reset(dec);
-         return false;
+         /* Wake rings waiting for a sequence number this path can no longer
+          * submit. */
+         npt_context_on_ring_fatal(ctx);
+         break;
       }
    }
 
    npt_cs_decoder_reset(dec);
    return true;
+}
+
+/* Allow sixteen full rings of submissions plus their fence markers. */
+#define NPT_TIMELINE_MAX_ENTRIES (16u * 2u * 1024u)
+
+/* A timeline contains submissions and fence markers. A marker covers every
+ * preceding submission. */
+struct npt_timeline_entry {
+   struct list_head head;
+   bool has_fence;
+   uint64_t fence_id;
+   bool done;
+};
+
+/* Caller holds timeline_mutex. */
+static void
+npt_context_timeline_retire_locked(struct npt_context *ctx, uint32_t ring_idx)
+{
+   struct list_head *list = &ctx->timelines[ring_idx];
+   while (!list_is_empty(list)) {
+      struct npt_timeline_entry *e =
+         list_first_entry(list, struct npt_timeline_entry, head);
+      if (!e->done)
+         break;
+      list_del(&e->head);
+      ctx->timeline_entries[ring_idx]--;
+      if (e->has_fence)
+         ctx->retire_fence(ctx->ctx_id, ring_idx, e->fence_id);
+      free(e);
+   }
+}
+
+struct npt_timeline_entry *
+npt_context_timeline_add(struct npt_context *ctx, uint32_t ring_idx)
+{
+   if (ring_idx == 0 || ring_idx >= NPT_EVENT_RING_BASE)
+      return NULL;
+   struct npt_timeline_entry *e = calloc(1, sizeof(*e));
+   if (!e)
+      return NULL;
+   mtx_lock(&ctx->timeline_mutex);
+   if (ctx->timeline_entries[ring_idx] >= NPT_TIMELINE_MAX_ENTRIES) {
+      mtx_unlock(&ctx->timeline_mutex);
+      npt_log("timeline %u: exceeded %u pending entries", ring_idx,
+              NPT_TIMELINE_MAX_ENTRIES);
+      free(e);
+      return NULL;
+   }
+   list_addtail(&e->head, &ctx->timelines[ring_idx]);
+   ctx->timeline_entries[ring_idx]++;
+   mtx_unlock(&ctx->timeline_mutex);
+   return e;
+}
+
+void
+npt_context_timeline_done(struct npt_context *ctx, uint32_t ring_idx,
+                          struct npt_timeline_entry *entry)
+{
+   mtx_lock(&ctx->timeline_mutex);
+   entry->done = true;
+   npt_context_timeline_retire_locked(ctx, ring_idx);
+   mtx_unlock(&ctx->timeline_mutex);
+}
+
+static bool
+npt_context_timeline_fence(struct npt_context *ctx, uint32_t ring_idx,
+                           uint64_t fence_id)
+{
+   mtx_lock(&ctx->timeline_mutex);
+   struct list_head *list = &ctx->timelines[ring_idx];
+   if (list_is_empty(list)) {
+      mtx_unlock(&ctx->timeline_mutex);
+      ctx->retire_fence(ctx->ctx_id, ring_idx, fence_id);
+      return true;
+   }
+
+   /* On overflow fail the context and coalesce adjacent fences. A later fence
+    * covers the earlier one. Drain abandoned submissions in order. */
+   struct npt_timeline_entry *tail =
+      list_last_entry(list, struct npt_timeline_entry, head);
+   const bool full =
+      ctx->timeline_entries[ring_idx] >= NPT_TIMELINE_MAX_ENTRIES;
+   if (full) {
+      if (!ctx->cs_fatal_error)
+         npt_log("timeline %u: exceeded %u pending entries", ring_idx,
+                 NPT_TIMELINE_MAX_ENTRIES);
+      if (tail->has_fence) {
+         tail->fence_id = fence_id;
+         mtx_unlock(&ctx->timeline_mutex);
+         npt_context_on_ring_fatal(ctx);
+         return true;
+      }
+   }
+
+   struct npt_timeline_entry *e = calloc(1, sizeof(*e));
+   if (!e) {
+      mtx_unlock(&ctx->timeline_mutex);
+      if (full)
+         npt_context_on_ring_fatal(ctx);
+      return false;
+   }
+   e->has_fence = true;
+   e->fence_id = fence_id;
+   e->done = true;
+   list_addtail(&e->head, list);
+   ctx->timeline_entries[ring_idx]++;
+   mtx_unlock(&ctx->timeline_mutex);
+   /* Publish FATAL on the rings before waking waiters. */
+   if (full)
+      npt_context_on_ring_fatal(ctx);
+   return true;
+}
+
+static void
+npt_context_set_rings_fatal(struct npt_context *ctx)
+{
+   mtx_lock(&ctx->ring_mutex);
+   list_for_each_entry(struct npt_ring, r, &ctx->rings, head)
+      npt_ring_set_status_bits(r, NPT_RING_STATUS_FATAL_BIT);
+   mtx_unlock(&ctx->ring_mutex);
+}
+
+/* All rings have stopped. Complete any abandoned timeline entries. */
+static void
+npt_context_timeline_drain(struct npt_context *ctx)
+{
+   mtx_lock(&ctx->timeline_mutex);
+   for (uint32_t i = 1; i < NPT_EVENT_RING_BASE; i++) {
+      list_for_each_entry_safe(struct npt_timeline_entry, e,
+                               &ctx->timelines[i], head) {
+         list_del(&e->head);
+         if (e->has_fence)
+            ctx->retire_fence(ctx->ctx_id, i, e->fence_id);
+         /* An unfinished entry here belongs to a ring that exited without
+          * retiring it. */
+         if (e->done)
+            free(e);
+      }
+   }
+   mtx_unlock(&ctx->timeline_mutex);
 }
 
 bool
@@ -1679,11 +1829,14 @@ npt_context_submit_fence(struct npt_context *ctx,
       return false;
    }
 
-   /* Non-event rings (below NPT_EVENT_RING_BASE) carry no wait source;
-    * retire on the CPU timeline. */
+   /* Timelines below NPT_EVENT_RING_BASE retire fences after all preceding
+    * submissions. If decoding stops before a submission identifies its ring,
+    * mark every ring FATAL before retiring the fence so the guest can detect
+    * the missing work. */
    if (ring_idx < NPT_EVENT_RING_BASE) {
-      ctx->retire_fence(ctx->ctx_id, ring_idx, fence_id);
-      return true;
+      if (ctx->cs_fatal_error)
+         npt_context_set_rings_fatal(ctx);
+      return npt_context_timeline_fence(ctx, ring_idx, fence_id);
    }
 
    /* Event rings: the wait source comes from a pending ARM_EVENT_FENCE.
@@ -1978,6 +2131,8 @@ npt_context_destroy_resource(struct npt_context *ctx, uint32_t res_id)
    struct list_head doomed;
    list_inithead(&doomed);
 
+   /* A running job pins its own reply window independently of the ring's
+    * stream. */
    mtx_lock(&ctx->ring_mutex);
    list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
       if (ring->resource == res ||

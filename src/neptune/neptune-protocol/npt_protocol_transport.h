@@ -71,6 +71,7 @@ struct npt_cmd_set_reply_stream {
 #define NPT_TRANSPORT_RING_SUBMIT_VQ_SEQNO 5u
 #define NPT_TRANSPORT_RING_WAIT_VQ_SEQNO   6u
 #define NPT_TRANSPORT_RING_WAIT_PEER       7u
+#define NPT_TRANSPORT_RING_SUBMIT          8u
 
 /* Virtio timelines (ring_idx values) every Neptune context is created
  * with.  0 is the CPU timeline; Win32 event fences use the upper half,
@@ -188,6 +189,44 @@ struct npt_cmd_wait_virtqueue_seqno {
    uint32_t seqno;
    uint32_t pad;
 };
+
+/* A context submission wakes the ring and associates a fence on timeline
+ * ring_idx with position seqno. The ring thread must reach or pass seqno
+ * before executing the optional command and completing the submission.
+ * Without a command, reaching seqno is sufficient.
+ *
+ * For res_id == 0, cmd_size bytes follow this structure. Otherwise read them
+ * at cmd_offset in res_id. Write the reply to reply_size bytes at
+ * reply_offset in reply_res_id. Zero sizes omit the command or reply. Nested
+ * execution of another resource stream is invalid.
+ *
+ * Retire fences in arrival order on each timeline. A fence covers all
+ * preceding submissions on that timeline, even across rings, because the host
+ * can merge fence completions.
+ *
+ * The host advertises VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_RING_SUBMIT. A
+ * malformed submission, stopped ring or full submission queue makes the
+ * context fatal. In these cases the host skips the command and leaves the
+ * reply untouched. */
+#define NPT_RING_TIMELINE_SYNC  1u  /* complete: the command has run        */
+#define NPT_RING_TIMELINE_ASYNC 2u  /* complete: the ring got to the position */
+
+struct npt_cmd_submit_ring {
+   struct npt_command_header header;
+   uint64_t ring_id;
+   uint32_t seqno;
+   uint32_t ring_idx;
+   uint32_t res_id;
+   uint32_t cmd_offset;
+   uint32_t cmd_size;
+   uint32_t reply_res_id;
+   uint32_t reply_offset;
+   uint32_t reply_size;
+};
+
+/* Maximum inline command size for res_id == 0. Larger commands require a
+ * resource. */
+#define NPT_RING_SUBMIT_INLINE_MAX 4096u
 
 /* ====================================================================== */
 /* COM                                                                    */

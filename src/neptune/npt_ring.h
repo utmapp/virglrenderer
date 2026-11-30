@@ -67,6 +67,10 @@ struct npt_ring {
     * this ring's CS pair.  `data` still points at npt_context. */
    struct npt_dispatch_context dispatch;
 
+   /* Separate encoder for the current submission's reply window. */
+   struct npt_cs_encoder job_encoder;
+   struct npt_dispatch_context job_dispatch;
+
    struct npt_context *context;
 
    uint64_t idle_timeout;
@@ -133,7 +137,44 @@ struct npt_ring {
    mtx_t watch_mutex;
    struct list_head watch;
    atomic_bool watch_pending;
+
+   /* Keep submissions in arrival order under ring->mutex. The same lock
+    * protects the decision to sleep, preventing lost wakeups. Publish
+    * job_pending and the earliest runnable timeline head in job_due_at so the
+    * decode loop needs the lock only when a job is due. */
+   struct list_head jobs;
+   uint32_t job_count;
+   atomic_bool job_pending;
+   atomic_uint job_due_at;
+   /* Reject further submissions once the ring thread exits. */
+   bool jobs_closed;
 };
+
+/* At or after seqno the ring thread executes the optional command, writes the
+ * reply and completes the timeline entry. The caller pins the resources.
+ * Completion releases those pins and frees cmd_copy. */
+struct npt_timeline_entry;
+struct npt_ring_job {
+   struct list_head head;
+   uint32_t seqno;
+   uint32_t ring_idx;
+   struct npt_timeline_entry *entry;
+   const uint8_t *cmd;
+   uint32_t cmd_size;
+   uint8_t *cmd_copy;
+   struct npt_resource *cmd_res;
+   struct npt_resource *reply_res;
+   uint32_t reply_offset;
+   uint32_t reply_size;
+};
+
+/* Maximum queued submissions per ring. */
+#define NPT_RING_MAX_JOBS 1024u
+
+/* The ring takes ownership of the job even on failure. A stopped or full ring
+ * cancels the timeline entry and returns false. */
+bool
+npt_ring_submit_job(struct npt_ring *ring, struct npt_ring_job *job);
 
 /* One ring's share of a deferred release: settled once the ring's head
  * passes seqno (npt_context_deferred_release_settle). */
@@ -228,13 +269,12 @@ npt_ring_load_tail(const struct npt_ring *ring)
    return atomic_load_explicit(ring->control.tail, memory_order_acquire);
 }
 
-/* The ring whose thread is decoding `dispatch` (a copy of the context
- * dispatch rebound to that ring's CS pair). */
+/* Ring currently decoding this dispatch context. */
 static inline struct npt_ring *
 npt_ring_from_dispatch(struct npt_dispatch_context *dispatch)
 {
-   return (struct npt_ring *)((uint8_t *)dispatch -
-                              offsetof(struct npt_ring, dispatch));
+   return (struct npt_ring *)((uint8_t *)dispatch->decoder -
+                              offsetof(struct npt_ring, decoder));
 }
 
 /* The ring whose decode thread this is, or NULL on the context

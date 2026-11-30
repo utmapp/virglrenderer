@@ -1,0 +1,937 @@
+/*
+ * Copyright 2026 Turing Software LLC
+ * SPDX-License-Identifier: MIT
+ *
+ * Exercise ring submission ordering, fence retirement and teardown using
+ * shared memory and mock COM objects.
+ */
+
+#include "config.h"
+#include <assert.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+#include "neptune/npt_context.h"
+#include "neptune/npt_profile.h"
+#include "neptune/npt_ring.h"
+#include "neptune/neptune-protocol/npt_protocol_transport.h"
+
+static int tests_run, tests_failed;
+
+#define EXPECT(cond)                                                         \
+   do {                                                                      \
+      if (!(cond)) {                                                         \
+         fprintf(stderr, "    EXPECT failed: %s:%d: %s\n", __FILE__,         \
+                 __LINE__, #cond);                                           \
+         return 1;                                                           \
+      }                                                                      \
+   } while (0)
+
+#define RUN(fn)                                                              \
+   do {                                                                      \
+      tests_run++;                                                           \
+      fprintf(stderr, "  %-50s ", #fn);                                      \
+      if (fn()) {                                                            \
+         tests_failed++;                                                     \
+         fprintf(stderr, "FAIL\n");                                          \
+      } else {                                                               \
+         fprintf(stderr, "PASS\n");                                          \
+      }                                                                      \
+   } while (0)
+
+/* Record fence retirement order and the ring status visible at completion. */
+static pthread_mutex_t retired_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct { uint32_t ring_idx; uint64_t fence; uint32_t status; } retired[64];
+static int retired_count;
+static _Atomic uint32_t *retired_status_word;
+
+static void
+retire_fence(uint32_t ctx_id, uint32_t ring_idx, uint64_t fence_id)
+{
+   (void)ctx_id;
+   pthread_mutex_lock(&retired_lock);
+   if (retired_count < 64) {
+      retired[retired_count].ring_idx = ring_idx;
+      retired[retired_count].fence = fence_id;
+      retired[retired_count].status =
+         retired_status_word ? atomic_load(retired_status_word) : 0;
+      retired_count++;
+   }
+   pthread_mutex_unlock(&retired_lock);
+}
+
+static int
+count_retired(void)
+{
+   pthread_mutex_lock(&retired_lock);
+   const int n = retired_count;
+   pthread_mutex_unlock(&retired_lock);
+   return n;
+}
+
+/* Up to a second for `n` retirements. */
+static bool
+wait_retired(int n)
+{
+   for (int i = 0; i < 1000 && count_retired() < n; i++)
+      usleep(1000);
+   return count_retired() >= n;
+}
+
+static bool
+was_retired(int at, uint32_t ring_idx, uint64_t fence)
+{
+   pthread_mutex_lock(&retired_lock);
+   const bool ok = at < retired_count && retired[at].ring_idx == ring_idx &&
+                   retired[at].fence == fence;
+   pthread_mutex_unlock(&retired_lock);
+   return ok;
+}
+
+/* Check whether FATAL was visible at the specified fence completion. */
+static bool
+was_retired_fatal(int at)
+{
+   pthread_mutex_lock(&retired_lock);
+   const bool fatal = at < retired_count &&
+                      (retired[at].status & NPT_RING_STATUS_FATAL_BIT);
+   pthread_mutex_unlock(&retired_lock);
+   return fatal;
+}
+
+/* Lay out the rings and reply windows in one shared resource. */
+enum {
+   RES_ID = 1,
+   RES_SIZE = 65536,
+   RING_ID = 7,
+   HEAD_OFF = 0,
+   TAIL_OFF = 64,
+   STATUS_OFF = 128,
+   BUF_OFF = 4096,
+   BUF_SIZE = 4096,
+   /* A second ring, for a command which waits on it. */
+   PEER_RING_ID = 8,
+   PEER_HEAD_OFF = 192,
+   PEER_TAIL_OFF = 256,
+   PEER_STATUS_OFF = 320,
+   PEER_BUF_OFF = 8192,
+   REPLY_OFF = 32768,
+   REPLY_SIZE = 64,
+   /* The ring's own reply stream, when a test sets one. */
+   STREAM_OFF = 40960,
+   /* Dedicated storage for a reply stream destroyed during the test. */
+   RES2_ID = 2,
+   RES2_SIZE = 4096,
+};
+
+struct rig_ring {
+   uint64_t id;
+   uint32_t tail_off, status_off, buf_off;
+   uint32_t tail;
+};
+
+struct rig {
+   struct npt_context *ctx;
+   uint8_t *mem;
+   struct rig_ring ring, peer;
+};
+
+/* Create a shared memory file of size bytes and map it at *mem. Return its fd
+ * or -1 on failure. */
+static int
+rig_shm(size_t size, uint8_t **mem)
+{
+   char name[64];
+   snprintf(name, sizeof(name), "/npt-ring-submit-%d", (int)getpid());
+   shm_unlink(name);
+   const int fd = shm_open(name, O_CREAT | O_RDWR, 0600);
+   if (fd < 0)
+      return -1;
+   shm_unlink(name);
+   if (ftruncate(fd, (off_t)size) < 0) {
+      close(fd);
+      return -1;
+   }
+   *mem = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+   if (*mem == MAP_FAILED) {
+      close(fd);
+      return -1;
+   }
+   memset(*mem, 0, size);
+   return fd;
+}
+
+static bool
+rig_create_ring(struct rig *r, struct rig_ring *ring, uint64_t id,
+                uint32_t head_off, uint32_t tail_off, uint32_t status_off,
+                uint32_t buf_off)
+{
+   *ring = (struct rig_ring){ .id = id, .tail_off = tail_off,
+                              .status_off = status_off, .buf_off = buf_off };
+   struct npt_cmd_create_ring cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                NPT_TRANSPORT_RING_CREATE);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.ring_id = id;
+   cmd.res_id = RES_ID;
+   cmd.head_offset = head_off;
+   cmd.tail_offset = tail_off;
+   cmd.status_offset = status_off;
+   cmd.buffer_offset = buf_off;
+   cmd.buffer_size = BUF_SIZE;
+   return npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
+}
+
+static bool
+rig_init(struct rig *r)
+{
+   memset(r, 0, sizeof(*r));
+   pthread_mutex_lock(&retired_lock);
+   retired_count = 0;
+   pthread_mutex_unlock(&retired_lock);
+
+   const int fd = rig_shm(RES_SIZE, &r->mem);
+   if (fd < 0)
+      return false;
+   retired_status_word = (_Atomic uint32_t *)(void *)(r->mem + STATUS_OFF);
+
+   r->ctx = npt_context_create(1, retire_fence, 4, "test");
+   if (!r->ctx ||
+       !npt_context_import_resource(r->ctx, RES_ID, VIRGL_RESOURCE_FD_SHM, fd,
+                                    RES_SIZE))
+      return false;
+
+   return rig_create_ring(r, &r->ring, RING_ID, HEAD_OFF, TAIL_OFF,
+                          STATUS_OFF, BUF_OFF);
+}
+
+static void
+rig_fini(struct rig *r)
+{
+   if (r->ctx)
+      npt_context_destroy(r->ctx);
+   retired_status_word = NULL;
+   if (r->mem && r->mem != MAP_FAILED)
+      munmap(r->mem, RES_SIZE);
+}
+
+/* Record `size` bytes of commands into a ring and tell the host. */
+static bool
+rig_record(struct rig *r, struct rig_ring *ring, const void *cmds,
+           uint32_t size)
+{
+   for (uint32_t i = 0; i < size; i++)
+      r->mem[ring->buf_off + ((ring->tail + i) & (BUF_SIZE - 1))] =
+         ((const uint8_t *)cmds)[i];
+   ring->tail += size;
+   atomic_store((_Atomic uint32_t *)(void *)(r->mem + ring->tail_off),
+                ring->tail);
+
+   struct npt_cmd_notify_ring cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                NPT_TRANSPORT_RING_NOTIFY);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.ring_id = ring->id;
+   return npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
+}
+
+/* Record n no-ops. Each advances the ring head by 24 bytes. */
+static bool
+rig_advance_ring(struct rig *r, struct rig_ring *ring, unsigned n)
+{
+   for (unsigned i = 0; i < n; i++) {
+      struct npt_command_header h;
+      memset(&h, 0, sizeof(h));
+      h.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
+                                          NPT_TRANSPORT_COM_RELEASE);
+      h.object_id = 0x7fff0000u + i; /* unregistered ID, ignored */
+      h.cmd_size = sizeof(h);
+      if (!rig_record(r, ring, &h, sizeof(h)))
+         return false;
+   }
+   return true;
+}
+
+static bool
+rig_advance(struct rig *r, unsigned n)
+{
+   return rig_advance_ring(r, &r->ring, n);
+}
+
+/* Up to a second for the ring to have run all it was given. */
+static bool
+rig_drained(struct rig *r)
+{
+   for (int i = 0; i < 1000; i++) {
+      if (atomic_load((_Atomic uint32_t *)(void *)(r->mem + HEAD_OFF)) ==
+          r->ring.tail)
+         return true;
+      usleep(1000);
+   }
+   return false;
+}
+
+/* Up to a second for the context to go fatal. */
+static bool
+rig_fatal(struct rig *r)
+{
+   for (int i = 0; i < 1000 && !r->ctx->cs_fatal_error; i++)
+      usleep(1000);
+   return r->ctx->cs_fatal_error;
+}
+
+/* Set the ring's reply stream to `size` bytes at `offset` of `res_id`. */
+static bool
+rig_set_ring_stream(struct rig *r, uint32_t res_id, uint32_t offset,
+                    uint32_t size)
+{
+   struct npt_cmd_set_reply_stream cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_CORE, NPT_TRANSPORT_CORE_SET_REPLY_STREAM);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.res_id = res_id;
+   cmd.offset = offset;
+   cmd.size = size;
+   return rig_record(r, &r->ring, &cmd, sizeof(cmd)) && rig_drained(r);
+}
+
+/* A gate wait without a fence must fail. */
+static struct npt_cmd_gate_wait
+gate_wait_cmd(void)
+{
+   struct npt_cmd_gate_wait inner;
+   memset(&inner, 0, sizeof(inner));
+   inner.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_EVENT,
+                                                  NPT_TRANSPORT_EVENT_GATE_WAIT);
+   inner.header.cmd_flags = NPT_CMD_FLAG_REPLY;
+   inner.header.cmd_size = sizeof(inner);
+   inner.ring_idx = NPT_EVENT_RING_BASE;
+   return inner;
+}
+
+/* The reply window rig_submit names: REPLY_SIZE unless a test says less,
+ * in RES_ID unless a test names another resource. */
+static uint32_t rig_reply_size = REPLY_SIZE;
+static uint32_t rig_reply_res = RES_ID;
+static uint32_t rig_reply_off = REPLY_OFF;
+
+/* A submission without a command, or with `inner` inline and the reply
+ * window. */
+static bool
+rig_submit(struct rig *r, uint32_t seqno, uint32_t ring_idx,
+           const void *inner, uint32_t inner_size)
+{
+   uint8_t buf[sizeof(struct npt_cmd_submit_ring) + 128];
+   struct npt_cmd_submit_ring cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                NPT_TRANSPORT_RING_SUBMIT);
+   cmd.header.cmd_size = sizeof(cmd) + inner_size;
+   cmd.ring_id = RING_ID;
+   cmd.seqno = seqno;
+   cmd.ring_idx = ring_idx;
+   cmd.cmd_size = inner_size;
+   if (inner_size && rig_reply_size) {
+      cmd.reply_res_id = rig_reply_res;
+      cmd.reply_offset = rig_reply_off;
+      cmd.reply_size = rig_reply_size;
+   }
+   assert(inner_size <= 128);
+   memcpy(buf, &cmd, sizeof(cmd));
+   if (inner_size)
+      memcpy(buf + sizeof(cmd), inner, inner_size);
+   return npt_context_submit_cmd(r->ctx, buf, sizeof(cmd) + inner_size);
+}
+
+/* Submitting at the current head should retire the fence without more ring
+ * traffic. */
+static int
+test_idle_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   usleep(20000); /* let the ring's thread go to sleep */
+   EXPECT(rig_submit(&r, 0, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   rig_fini(&r);
+   return 0;
+}
+
+/* The fence comes first and waits for the ring to get there. */
+static int
+test_fence_waits_for_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_submit(&r, 48, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 2));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+   EXPECT(rig_advance(&r, 1));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+   EXPECT(rig_advance(&r, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 2));
+   rig_fini(&r);
+   return 0;
+}
+
+/* Two timelines on one ring: each is retired at its own position. */
+static int
+test_two_timelines(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_submit(&r, 96, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 3));
+   EXPECT(rig_submit(&r, 72, 2, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 2, 1));
+   EXPECT(rig_advance(&r, 3));
+   EXPECT(wait_retired(1));
+   usleep(50000);
+   EXPECT(count_retired() == 1);
+   EXPECT(was_retired(0, 2, 1));
+   EXPECT(rig_advance(&r, 1));
+   EXPECT(wait_retired(2));
+   EXPECT(was_retired(1, 1, 3));
+   rig_fini(&r);
+   return 0;
+}
+
+/* A standalone fence must still wait for preceding submissions. */
+static int
+test_fence_behind_parked(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_submit(&r, 24, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 4));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 5));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+   EXPECT(rig_advance(&r, 1));
+   EXPECT(wait_retired(2));
+   EXPECT(was_retired(0, 1, 4));
+   EXPECT(was_retired(1, 1, 5));
+   /* With no preceding work, the fence should retire immediately. */
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 6));
+   EXPECT(count_retired() == 3);
+   rig_fini(&r);
+   return 0;
+}
+
+/* The attached command must write into the submission's own reply window. */
+static int
+test_command_and_reply(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   memset(r.mem + REPLY_OFF, 0, REPLY_SIZE);
+   EXPECT(rig_submit(&r, 0, 1, &inner, sizeof(inner)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 7));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 7));
+   struct npt_cmd_gate_wait_reply reply;
+   memcpy(&reply, r.mem + REPLY_OFF, sizeof(reply));
+   EXPECT(reply.header.cmd_type == inner.header.cmd_type);
+   EXPECT(reply.header.cmd_return != 0);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Teardown must retire the fence even if the ring never reached the
+ * submission. */
+static int
+test_destroy_with_pending(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_submit(&r, 1u << 20, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 8));
+   usleep(20000);
+   EXPECT(count_retired() == 0);
+   rig_fini(&r);
+   EXPECT(count_retired() == 1);
+   EXPECT(was_retired(0, 1, 8));
+   return 0;
+}
+
+/* An omitted job window must never redirect a reply to the ring's usual
+ * stream. */
+static int
+test_command_without_window(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   memset(r.mem + STREAM_OFF, 0xa5, REPLY_SIZE);
+   EXPECT(rig_set_ring_stream(&r, RES_ID, STREAM_OFF, REPLY_SIZE));
+
+   const struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   rig_reply_size = 0;
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &inner, sizeof(inner)));
+   rig_reply_size = REPLY_SIZE;
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(rig_fatal(&r));
+   /* Publish FATAL before retiring the fence so the guest ignores the reply.
+    */
+   EXPECT(was_retired_fatal(0));
+   for (uint32_t i = 0; i < REPLY_SIZE; i++)
+      EXPECT(r.mem[STREAM_OFF + i] == 0xa5);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Destroy the ring's reply stream while a submission waits on another ring.
+ * The next ring reply must fail because its destination no longer exists. */
+static int
+test_ring_stream_destroyed_while_job_runs(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint8_t *mem2;
+   const int fd2 = rig_shm(RES2_SIZE, &mem2);
+   EXPECT(fd2 >= 0);
+   EXPECT(npt_context_import_resource(r.ctx, RES2_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd2, RES2_SIZE));
+   EXPECT(rig_set_ring_stream(&r, RES2_ID, 0, REPLY_SIZE));
+
+   struct npt_cmd_wait_peer_ring wait;
+   memset(&wait, 0, sizeof(wait));
+   wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                 NPT_TRANSPORT_RING_WAIT_PEER);
+   wait.header.cmd_size = sizeof(wait);
+   wait.ring_id = PEER_RING_ID;
+   wait.seqno = 24;
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &wait, sizeof(wait)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+
+   npt_context_destroy_resource(r.ctx, RES2_ID);
+   munmap(mem2, RES2_SIZE);
+   EXPECT(!r.ctx->cs_fatal_error);
+
+   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   /* The command ran and left the ring's stream alone. */
+   EXPECT(!r.ctx->cs_fatal_error);
+
+   const struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   EXPECT(rig_record(&r, &r.ring, &inner, sizeof(inner)));
+   EXPECT(rig_fatal(&r));
+   rig_fini(&r);
+   return 0;
+}
+
+/* Destroy the reply resource while the job waits on another ring. The job
+ * must retain its mapping until it writes the reply. */
+static int
+test_reply_window_destroyed_while_job_runs(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint8_t *mem2;
+   const int fd2 = rig_shm(RES2_SIZE, &mem2);
+   EXPECT(fd2 >= 0);
+   EXPECT(npt_context_import_resource(r.ctx, RES2_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd2, RES2_SIZE));
+
+   struct {
+      struct npt_cmd_wait_peer_ring wait;
+      struct npt_cmd_gate_wait gate;
+   } __attribute__((packed)) inner;
+   memset(&inner, 0, sizeof(inner));
+   inner.wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_WAIT_PEER);
+   inner.wait.header.cmd_size = sizeof(inner.wait);
+   inner.wait.ring_id = PEER_RING_ID;
+   inner.wait.seqno = 24;
+   inner.gate = gate_wait_cmd();
+   rig_reply_res = RES2_ID;
+   rig_reply_off = 0;
+   const bool submitted = rig_submit(&r, r.ring.tail, 1, &inner, sizeof(inner));
+   rig_reply_res = RES_ID;
+   rig_reply_off = REPLY_OFF;
+   EXPECT(submitted);
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+
+   npt_context_destroy_resource(r.ctx, RES2_ID);
+   EXPECT(!r.ctx->cs_fatal_error);
+
+   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(!was_retired_fatal(0));
+   EXPECT(!r.ctx->cs_fatal_error);
+   /* Inspect the reply through the test's surviving mapping. */
+   struct npt_cmd_gate_wait_reply reply;
+   memcpy(&reply, mem2, sizeof(reply));
+   EXPECT(reply.header.cmd_type == inner.gate.header.cmd_type);
+   munmap(mem2, RES2_SIZE);
+
+   /* The ring goes on. */
+   EXPECT(rig_advance(&r, 1));
+   EXPECT(rig_drained(&r));
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Exceeding the queue limit must fail the context. */
+static int
+test_too_many_submissions(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   for (unsigned i = 0; i < NPT_RING_MAX_JOBS; i++)
+      EXPECT(rig_submit(&r, 1u << 20, 1, NULL, 0));
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(rig_submit(&r, 1u << 20, 1, NULL, 0));
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A single fence covers all earlier submissions on the timeline. */
+static int
+test_fence_covers_submissions_ahead(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_submit(&r, 24, 1, NULL, 0));
+   EXPECT(rig_submit(&r, 48, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 9));
+   EXPECT(rig_advance(&r, 1));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+   EXPECT(rig_advance(&r, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 9));
+   /* A submission without a fence must leave the next fence usable. */
+   EXPECT(rig_submit(&r, 48, 1, NULL, 0));
+   usleep(20000);
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 10));
+   EXPECT(wait_retired(2));
+   EXPECT(was_retired(1, 1, 10));
+   rig_fini(&r);
+   return 0;
+}
+
+/* A RING_SUBMIT with every field given, followed by `extra` bytes. */
+static bool
+rig_submit_raw(struct rig *r, const struct npt_cmd_submit_ring *fields,
+               uint32_t header_size, const void *extra, uint32_t extra_size)
+{
+   static uint8_t buf[sizeof(struct npt_cmd_submit_ring) +
+                      NPT_RING_SUBMIT_INLINE_MAX + 64];
+   struct npt_cmd_submit_ring cmd = *fields;
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                NPT_TRANSPORT_RING_SUBMIT);
+   cmd.header.cmd_size = header_size;
+   assert(sizeof(cmd) + extra_size <= sizeof(buf));
+   memcpy(buf, &cmd, sizeof(cmd));
+   if (extra_size)
+      memcpy(buf + sizeof(cmd), extra, extra_size);
+   return npt_context_submit_cmd(r->ctx, buf, sizeof(cmd) + extra_size);
+}
+
+/* Reject malformed submissions without touching the reply window. */
+static int
+test_malformed_submissions(void)
+{
+   static const struct {
+      const char *what;
+      struct npt_cmd_submit_ring cmd;
+   } cases[] = {
+      { "timeline 0", { .ring_id = RING_ID, .ring_idx = 0 } },
+      { "an event timeline",
+        { .ring_id = RING_ID, .ring_idx = NPT_EVENT_RING_BASE } },
+      { "a timeline past the last",
+        { .ring_id = RING_ID, .ring_idx = NPT_MAX_TIMELINES } },
+      { "an unknown ring", { .ring_id = RING_ID + 100, .ring_idx = 1 } },
+      { "a command past its resource",
+        { .ring_id = RING_ID, .ring_idx = 1, .res_id = RES_ID,
+          .cmd_offset = RES_SIZE - 16, .cmd_size = 32 } },
+      { "a command larger than its resource",
+        { .ring_id = RING_ID, .ring_idx = 1, .res_id = RES_ID,
+          .cmd_offset = 0, .cmd_size = RES_SIZE + 1 } },
+      { "a command whose end wraps",
+        { .ring_id = RING_ID, .ring_idx = 1, .res_id = RES_ID,
+          .cmd_offset = 0xfffffff0u, .cmd_size = 0x20 } },
+      { "a command in an unknown resource",
+        { .ring_id = RING_ID, .ring_idx = 1, .res_id = 99,
+          .cmd_size = 24 } },
+      { "a window past its resource",
+        { .ring_id = RING_ID, .ring_idx = 1, .reply_res_id = RES_ID,
+          .reply_offset = RES_SIZE - 16, .reply_size = 32 } },
+      { "a window whose end wraps",
+        { .ring_id = RING_ID, .ring_idx = 1, .reply_res_id = RES_ID,
+          .reply_offset = 0xfffffff0u, .reply_size = 0x20 } },
+      { "a window in an unknown resource",
+        { .ring_id = RING_ID, .ring_idx = 1, .reply_res_id = 99,
+          .reply_size = 16 } },
+      { "an inline command above the limit",
+        { .ring_id = RING_ID, .ring_idx = 1,
+          .cmd_size = NPT_RING_SUBMIT_INLINE_MAX + 1 } },
+   };
+   static uint8_t inline_bytes[NPT_RING_SUBMIT_INLINE_MAX + 1];
+
+   for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+      struct rig r;
+      EXPECT(rig_init(&r));
+      const uint32_t extra = cases[i].cmd.res_id ? 0 : cases[i].cmd.cmd_size;
+      const bool ok =
+         rig_submit_raw(&r, &cases[i].cmd,
+                        (uint32_t)sizeof(struct npt_cmd_submit_ring) + extra,
+                        inline_bytes, extra);
+      if (!r.ctx->cs_fatal_error) {
+         fprintf(stderr, "    %s was taken\n", cases[i].what);
+         return 1;
+      }
+      EXPECT(ok);
+      EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+      EXPECT(wait_retired(1));
+      rig_fini(&r);
+   }
+
+   /* An inline command shorter than its size says. */
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct npt_cmd_submit_ring cut = {
+      .ring_id = RING_ID, .ring_idx = 1, .cmd_size = 64,
+   };
+   EXPECT(rig_submit_raw(&r, &cut, sizeof(cut) + 64, inline_bytes, 16));
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A context gone fatal decodes no more submissions, so the fence of one
+ * goes at once with its command not run: the ring says FATAL by then, or
+ * the guest would read the window as the command's answer. */
+static int
+test_submission_to_fatal_context(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct npt_cmd_submit_ring bad = { .ring_id = RING_ID, .ring_idx = 0 };
+   EXPECT(rig_submit_raw(&r, &bad, sizeof(bad), NULL, 0));
+   EXPECT(r.ctx->cs_fatal_error);
+
+   const struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &inner, sizeof(inner)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(was_retired_fatal(0));
+   rig_fini(&r);
+   return 0;
+}
+
+/* A command in a resource runs from there and answers into its window. */
+static int
+test_command_in_resource(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   const uint32_t cmd_off = 49152;
+   memcpy(r.mem + cmd_off, &inner, sizeof(inner));
+   memset(r.mem + REPLY_OFF, 0, REPLY_SIZE);
+   const struct npt_cmd_submit_ring cmd = {
+      .ring_id = RING_ID, .ring_idx = 1, .res_id = RES_ID,
+      .cmd_offset = cmd_off, .cmd_size = sizeof(inner),
+      .reply_res_id = RES_ID, .reply_offset = REPLY_OFF,
+      .reply_size = REPLY_SIZE,
+   };
+   EXPECT(rig_submit_raw(&r, &cmd, sizeof(cmd), NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 3));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 3));
+   struct npt_cmd_gate_wait_reply reply;
+   memcpy(&reply, r.mem + REPLY_OFF, sizeof(reply));
+   EXPECT(reply.header.cmd_type == inner.header.cmd_type);
+   EXPECT(reply.header.cmd_return != 0);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Destroying a ring must retire outstanding submissions even if they never
+ * ran. */
+static int
+test_submission_to_destroyed_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_submit(&r, 1u << 20, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 4));
+   usleep(20000);
+   EXPECT(count_retired() == 0);
+
+   struct npt_cmd_destroy_ring destroy;
+   memset(&destroy, 0, sizeof(destroy));
+   destroy.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_DESTROY);
+   destroy.header.cmd_size = sizeof(destroy);
+   destroy.ring_id = RING_ID;
+   EXPECT(npt_context_submit_cmd(r.ctx, &destroy, sizeof(destroy)));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 4));
+   /* The ring must report FATAL before the fence retires. */
+   EXPECT(was_retired_fatal(0));
+   EXPECT(!r.ctx->cs_fatal_error);
+
+   EXPECT(rig_submit(&r, 0, 1, NULL, 0));
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A submission for a position past the tail, which the guest never
+ * publishes, is fatal once the ring has sat empty for a second, rather
+ * than holding its timeline -- and every fence behind it -- until the ring
+ * goes.  Its fence goes then, with the ring saying FATAL. */
+static int
+test_submission_never_reached(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct timespec t0, t1;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   EXPECT(rig_submit(&r, r.ring.tail + 24, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   for (int i = 0; i < 3000 && !r.ctx->cs_fatal_error; i++)
+      usleep(1000);
+   clock_gettime(CLOCK_MONOTONIC, &t1);
+   EXPECT(r.ctx->cs_fatal_error);
+   const long ms = (t1.tv_sec - t0.tv_sec) * 1000 +
+                   (t1.tv_nsec - t0.tv_nsec) / 1000000;
+   fprintf(stderr, "(fatal after %ld ms) ", ms);
+   EXPECT(ms >= 900 && ms < 2000);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(was_retired_fatal(0));
+   rig_fini(&r);
+   return 0;
+}
+
+/* Wait once for a pending fence creation before rejecting an unknown ID. */
+static int
+test_gate_wait_unknown_fence(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   inner.fence_id = 0x5eed0000feedull;
+   struct timespec t0, t1;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   EXPECT(rig_submit(&r, 0, 1, &inner, sizeof(inner)));
+   for (int i = 0; i < 3000 && !r.ctx->cs_fatal_error; i++)
+      usleep(1000);
+   clock_gettime(CLOCK_MONOTONIC, &t1);
+   EXPECT(r.ctx->cs_fatal_error);
+   const long ms = (t1.tv_sec - t0.tv_sec) * 1000 +
+                   (t1.tv_nsec - t0.tv_nsec) / 1000000;
+   fprintf(stderr, "(fatal after %ld ms) ", ms);
+   /* The lookup gives a pending create one second. */
+   EXPECT(ms >= 900 && ms < 1800);
+   rig_fini(&r);
+   return 0;
+}
+
+/* If host fence creation failed, reject the wait and retire the gate fence
+ * without failing the context. */
+static int
+test_gate_wait_failed_fence(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const uint64_t fence_id = 0x5eed0000f00dull;
+   npt_context_register_failed_object(r.ctx, fence_id);
+   EXPECT(npt_context_submit_fence(r.ctx, NPT_EVENT_RING_BASE, 1));
+   struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   inner.header.cmd_flags = 0;
+   inner.fence_id = fence_id;
+   EXPECT(rig_record(&r, &r.ring, &inner, sizeof(inner)));
+   EXPECT(rig_drained(&r));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, NPT_EVENT_RING_BASE, 1));
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* The submitted command cannot replace its own reply stream. */
+static int
+test_submission_sets_no_reply_stream(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct npt_cmd_set_reply_stream set;
+   memset(&set, 0, sizeof(set));
+   set.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_CORE, NPT_TRANSPORT_CORE_SET_REPLY_STREAM);
+   set.header.cmd_size = sizeof(set);
+   set.res_id = RES_ID;
+   set.offset = STREAM_OFF;
+   set.size = 64;
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &set, sizeof(set)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 9));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 9));
+   EXPECT(was_retired_fatal(0));
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+int
+main(void)
+{
+   /* Initialize the renderer state needed for context creation. */
+   npt_profile_init();
+
+   RUN(test_idle_ring);
+   RUN(test_fence_waits_for_ring);
+   RUN(test_two_timelines);
+   RUN(test_fence_behind_parked);
+   RUN(test_command_and_reply);
+   RUN(test_destroy_with_pending);
+   RUN(test_command_without_window);
+   RUN(test_ring_stream_destroyed_while_job_runs);
+   RUN(test_reply_window_destroyed_while_job_runs);
+   RUN(test_too_many_submissions);
+   RUN(test_fence_covers_submissions_ahead);
+   RUN(test_malformed_submissions);
+   RUN(test_submission_to_fatal_context);
+   RUN(test_command_in_resource);
+   RUN(test_submission_to_destroyed_ring);
+   RUN(test_gate_wait_unknown_fence);
+   RUN(test_gate_wait_failed_fence);
+   RUN(test_submission_never_reached);
+   RUN(test_submission_sets_no_reply_stream);
+   fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
+   return tests_failed ? 1 : 0;
+}

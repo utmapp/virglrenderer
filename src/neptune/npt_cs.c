@@ -23,6 +23,14 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
       return;
    }
 
+   /* An fd alone provides no writable mapping. */
+   if (unlikely(!res->u.data)) {
+      npt_log("failed to set the reply stream: resource %u is not mapped",
+              res->res_id);
+      npt_cs_encoder_set_fatal(enc);
+      return;
+   }
+
    if (unlikely(size > res->size || offset > res->size - size)) {
       npt_log(
          "failed to set the reply stream: offset(%zu) + size(%zu) exceeds res size(%zu)",
@@ -35,7 +43,8 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
    enc->stream.offset = offset;
    enc->stream.size = size;
 
-   enc->end = res->u.data + res->size;
+   /* Limit writes to the window. Other replies may share the resource. */
+   enc->end = res->u.data + offset + size;
 
    npt_cs_encoder_seek_stream_locked(enc, 0);
 }

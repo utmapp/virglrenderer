@@ -154,7 +154,8 @@ npt_get_capset(void *capset, UNUSED uint32_t flags)
       memset(c, 0, sizeof(*c));
       c->wire_format_version = NPT_PROTOCOL_WIRE_VERSION;
       c->caps_flags |= npt_capset_backend_caps();
-      c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_GATE_D3D11;
+      c->caps_flags |= VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_GATE_D3D11 |
+                       VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_RING_SUBMIT;
 
       /* DXMT lacks the D3D12 interface version required by the guest. */
       npt_capset_backends(&c->backend_d3d11, &c->backend_d3d12);
