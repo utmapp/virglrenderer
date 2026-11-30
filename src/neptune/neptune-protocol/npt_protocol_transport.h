@@ -656,4 +656,72 @@ struct npt_cmd_register_fence_feedback {
    uint32_t pad;
 };
 
+/* ---- D3D capabilities a host publishes with its capset ----------------
+ *
+ * What a host's back end answers to the capability queries of each API,
+ * taken once by the host and published after the fixed part of the
+ * Neptune capset, so a guest driver can answer its own capability queries
+ * before it has a device.  This is not a command: nothing of it goes over
+ * a ring.
+ *
+ * The list is a run of entries, each a header and `size` bytes, the next
+ * one starting at the next multiple of four.  An entry is the answer to
+ * one query: `feature` is the API's own number for it (D3D11_FEATURE,
+ * D3D12_FEATURE) and the bytes are the API's structure for it, as the
+ * back end filled it.  A reader takes an entry only when `size` is the
+ * size it has for that structure, and treats any other as absent; a
+ * feature the back end refused has no entry.  The numbers from
+ * NPT_CAPSET_D3D_PRIVATE on are not the API's: each is one uint32_t. */
+#define NPT_CAPSET_D3D_API_D3D11 11u
+#define NPT_CAPSET_D3D_API_D3D12 12u
+
+#define NPT_CAPSET_D3D_PRIVATE                0x8000u
+/* The feature level the back end's device reached (D3D_FEATURE_LEVEL). */
+#define NPT_CAPSET_D3D_FEATURE_LEVEL          (NPT_CAPSET_D3D_PRIVATE + 0u)
+/* D3D12: the queue types which take the global realtime priority, a bit
+ * per D3D12_COMMAND_LIST_TYPE. */
+#define NPT_CAPSET_D3D_REALTIME_QUEUE_TYPES   (NPT_CAPSET_D3D_PRIVATE + 1u)
+/* D3D12: the highest shader model the back end takes (D3D_SHADER_MODEL). */
+#define NPT_CAPSET_D3D_HIGHEST_SHADER_MODEL   (NPT_CAPSET_D3D_PRIVATE + 2u)
+/* D3D12: nonzero when the back end creates a row-major texture on a
+ * CPU-visible heap. */
+#define NPT_CAPSET_D3D_ROW_MAJOR_ON_CPU_HEAP  (NPT_CAPSET_D3D_PRIVATE + 3u)
+/* The back end's workaround flags: the NPT_WA_* bits, without
+ * NPT_WA_FLAGS_PRESENT, for a guest which has no ring yet. */
+#define NPT_CAPSET_D3D_WORKAROUND_FLAGS       (NPT_CAPSET_D3D_PRIVATE + 4u)
+
+struct npt_capset_d3d_entry {
+   uint16_t api;      /* NPT_CAPSET_D3D_API_* */
+   uint16_t feature;
+   uint32_t size;     /* of the bytes which follow, without the padding */
+};
+
+/* The entry after `e` in a list of `end - (const uint8_t *)list` bytes,
+ * or NULL when `e` is the last whole one.  `e` NULL gives the first. */
+static inline const struct npt_capset_d3d_entry *
+npt_capset_d3d_next(const void *list, uint32_t list_size,
+                    const struct npt_capset_d3d_entry *e)
+{
+   const uint8_t *const base = (const uint8_t *)list;
+   uint64_t off = 0;
+   if (e) {
+      off = (uint64_t)((const uint8_t *)e - base) + sizeof(*e) +
+            (((uint64_t)e->size + 3u) & ~(uint64_t)3u);
+   }
+   if (off + sizeof(*e) > list_size)
+      return NULL;
+   const struct npt_capset_d3d_entry *next =
+      (const struct npt_capset_d3d_entry *)(base + off);
+   if ((uint64_t)next->size > list_size - off - sizeof(*e))
+      return NULL;
+   return next;
+}
+
+/* The bytes of entry `e`. */
+static inline const void *
+npt_capset_d3d_data(const struct npt_capset_d3d_entry *e)
+{
+   return e + 1;
+}
+
 #endif /* NPT_PROTOCOL_TRANSPORT_H */

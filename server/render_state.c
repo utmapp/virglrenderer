@@ -6,12 +6,16 @@
 #include "render_state.h"
 
 #include <inttypes.h>
+#include <errno.h>
+#include <string.h>
+#include <unistd.h>
 
 #ifdef ENABLE_RENDER_SERVER_WORKER_THREAD
 #include "c11/threads.h"
 #endif
 
 #include "render_context.h"
+#include "render_protocol.h"
 #include "virgl_fence.h"
 #include "virtgpu_drm.h"
 
@@ -438,3 +442,36 @@ render_state_destroy_resource(uint32_t ctx_id, uint32_t res_id)
       break;
    }
 }
+
+#ifdef ENABLE_NEPTUNE
+/* The worker of RENDER_CLIENT_OP_NEPTUNE_CAPS (render_worker_neptune_caps):
+ * a uint32_t size and that many bytes on the socket, then the process
+ * ends. */
+bool
+render_neptune_caps_main(const struct render_context_args *args)
+{
+   static uint8_t buf[sizeof(uint32_t) + RENDER_NEPTUNE_CAPS_MAX];
+   const uint32_t size = (uint32_t)npt_caps_worker_probe(
+      buf + sizeof(uint32_t), RENDER_NEPTUNE_CAPS_MAX);
+   memcpy(buf, &size, sizeof(size));
+
+   size_t sent = 0;
+   while (sent < sizeof(size) + size) {
+      const ssize_t n = write(args->ctx_fd, buf + sent, sizeof(size) + size - sent);
+      if (n < 0 && errno == EINTR)
+         continue;
+      if (n <= 0)
+         break;
+      sent += (size_t)n;
+   }
+   close(args->ctx_fd);
+   return sent == sizeof(size) + size;
+}
+#else
+bool
+render_neptune_caps_main(const struct render_context_args *args)
+{
+   close(args->ctx_fd);
+   return false;
+}
+#endif

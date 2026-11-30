@@ -56,7 +56,14 @@ struct render_context_args {
 
    /* render_context_main always takes ownership even on errors */
    int ctx_fd;
+
+   /* Not a context: the worker answers RENDER_CLIENT_OP_NEPTUNE_CAPS on
+    * ctx_fd and exits (render_neptune_caps_main). */
+   bool neptune_caps;
 };
+
+bool
+render_neptune_caps_main(const struct render_context_args *args);
 
 bool
 render_context_main(const struct render_context_args *args);

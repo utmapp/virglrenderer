@@ -67,6 +67,31 @@ proxy_client_create_context(struct proxy_client *client,
 }
 
 bool
+proxy_client_neptune_caps_start(struct proxy_client *client)
+{
+   const struct render_client_op_neptune_caps_start_request req = {
+      .header.op = RENDER_CLIENT_OP_NEPTUNE_CAPS_START,
+   };
+   return proxy_socket_send_request(&client->socket, &req, sizeof(req));
+}
+
+size_t
+proxy_client_neptune_caps(struct proxy_client *client, void *out, size_t max)
+{
+   const struct render_client_op_neptune_caps_request req = {
+      .header.op = RENDER_CLIENT_OP_NEPTUNE_CAPS,
+   };
+   struct render_client_op_neptune_caps_reply reply;
+   if (!proxy_socket_send_request(&client->socket, &req, sizeof(req)) ||
+       !proxy_socket_receive_reply(&client->socket, &reply, sizeof(reply)))
+      return 0;
+   if (reply.size > sizeof(reply.data) || reply.size > max)
+      return 0;
+   memcpy(out, reply.data, reply.size);
+   return reply.size;
+}
+
+bool
 proxy_client_reset(struct proxy_client *client)
 {
    const struct render_client_op_reset_request req = {

@@ -18,7 +18,12 @@ struct virgl_renderer_capset_neptune {
     * behind each API.  0 means unknown. */
    uint32_t backend_d3d11;
    uint32_t backend_d3d12;
-   uint32_t pad[11]; /* reserved for future use */
+   /* The bytes of the list of D3D capabilities which follows this
+    * structure in the capset: npt_capset_d3d_entry, in the transport header
+    * of the Neptune protocol.  The capset is always the size of the
+    * structure and the room kept for the list.  0: no list. */
+   uint32_t d3d_caps_size;
+   uint32_t pad[10]; /* reserved for future use */
 };
 
 /* Which implementation serves an API.  A guest keys what it does for one

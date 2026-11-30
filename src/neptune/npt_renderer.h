@@ -30,8 +30,23 @@ struct npt_renderer_callbacks {
    npt_renderer_retire_fence_callback_type retire_fence;
 };
 
+/* The capset: the structure in neptune_hw.h and, after it, room for the
+ * list of D3D capabilities (NPT_CAPS_D3D_MAX in npt_caps.h).  Returns that
+ * whole size, with or without a buffer: it is asked for before a back end
+ * can be. */
 size_t
 npt_get_capset(void *capset, uint32_t flags);
+
+/* The list to publish with the capset from now on, as a worker answered it
+ * (npt_caps_worker_probe); copied.  In the process which answers for the
+ * capset. */
+void
+npt_capset_set_d3d_caps(const void *list, size_t size);
+
+/* In a worker made for the question: load the back end, ask it, unload.
+ * Returns the bytes of the list written to out. */
+size_t
+npt_caps_worker_probe(void *out, size_t max);
 
 bool
 npt_renderer_init(uint32_t flags, const struct npt_renderer_callbacks *cbs);

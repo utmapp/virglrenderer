@@ -32,4 +32,16 @@ proxy_client_create_context(struct proxy_client *client,
 bool
 proxy_client_destroy_context(struct proxy_client *client, uint32_t ctx_id);
 
+/* Have the server make the worker which answers proxy_client_neptune_caps
+ * now, without waiting for it. */
+bool
+proxy_client_neptune_caps_start(struct proxy_client *client);
+
+/* The Neptune back end's D3D capabilities, asked of a worker made for it;
+ * the bytes written to out, 0 for none.  Takes as long as the rest of
+ * loading the back end and making its devices does, within the server's
+ * deadline. */
+size_t
+proxy_client_neptune_caps(struct proxy_client *client, void *out, size_t max);
+
 #endif /* PROXY_CLIENT_H */

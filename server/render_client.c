@@ -260,6 +260,33 @@ render_client_dispatch_nop(UNUSED struct render_client *client,
    return true;
 }
 
+static bool
+render_client_dispatch_neptune_caps(struct render_client *client,
+                                    UNUSED const union render_client_op_request *req)
+{
+   struct render_client_op_neptune_caps_reply reply;
+   memset(&reply, 0, sizeof(reply));
+#if defined(RENDER_WORKER_HAS_NEPTUNE_CAPS) && defined(ENABLE_NEPTUNE)
+   if (client->init_flags & VIRGL_RENDERER_NEPTUNE) {
+      reply.size =
+         (uint32_t)render_worker_neptune_caps(reply.data, sizeof(reply.data));
+   }
+#endif
+   return render_socket_send_reply(&client->socket, &reply, sizeof(reply));
+}
+
+static bool
+render_client_dispatch_neptune_caps_start(
+   UNUSED struct render_client *client,
+   UNUSED const union render_client_op_request *req)
+{
+#if defined(RENDER_WORKER_HAS_NEPTUNE_CAPS) && defined(ENABLE_NEPTUNE)
+   if (client->init_flags & VIRGL_RENDERER_NEPTUNE)
+      render_worker_neptune_caps_start();
+#endif
+   return true;
+}
+
 struct render_client_dispatch_entry {
    size_t expect_size;
    bool (*dispatch)(struct render_client *client,
@@ -277,6 +304,8 @@ static const struct render_client_dispatch_entry
       RENDER_CLIENT_DISPATCH(RESET, reset),
       RENDER_CLIENT_DISPATCH(CREATE_CONTEXT, create_context),
       RENDER_CLIENT_DISPATCH(DESTROY_CONTEXT, destroy_context),
+      RENDER_CLIENT_DISPATCH(NEPTUNE_CAPS, neptune_caps),
+      RENDER_CLIENT_DISPATCH(NEPTUNE_CAPS_START, neptune_caps_start),
 #undef RENDER_CLIENT_DISPATCH
    };
 

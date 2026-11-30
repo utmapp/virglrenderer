@@ -24,6 +24,8 @@ enum render_client_op {
    RENDER_CLIENT_OP_RESET,
    RENDER_CLIENT_OP_CREATE_CONTEXT,
    RENDER_CLIENT_OP_DESTROY_CONTEXT,
+   RENDER_CLIENT_OP_NEPTUNE_CAPS,
+   RENDER_CLIENT_OP_NEPTUNE_CAPS_START,
 
    RENDER_CLIENT_OP_COUNT,
 };
@@ -99,6 +101,32 @@ struct render_client_op_destroy_context_request {
    uint32_t ctx_id;
 };
 
+/* Ask the Neptune back end for the D3D capabilities a guest driver needs
+ * before it has a device.
+ *
+ * No context is involved and none is left behind: a worker is made for the
+ * question, loads the back end, answers and exits.  The answer is a list of
+ * npt_capset_d3d_entry, which the proxy publishes with the Neptune capset.
+ * NEPTUNE_CAPS_START (no reply) makes the worker ahead of the question, so
+ * that NEPTUNE_CAPS finds the answer ready or nearly; NEPTUNE_CAPS alone
+ * makes it then.  Either way the answer is waited for at most a fixed time
+ * from when the worker was made, and the question is answered once.
+ */
+#define RENDER_NEPTUNE_CAPS_MAX 3072
+struct render_client_op_neptune_caps_request {
+   struct render_client_op_header header;
+};
+
+struct render_client_op_neptune_caps_start_request {
+   struct render_client_op_header header;
+};
+
+struct render_client_op_neptune_caps_reply {
+   /* 0 when the back end could not be asked */
+   uint32_t size;
+   uint8_t data[RENDER_NEPTUNE_CAPS_MAX];
+};
+
 union render_client_op_request {
    struct render_client_op_header header;
    struct render_client_op_nop_request nop;
@@ -106,6 +134,8 @@ union render_client_op_request {
    struct render_client_op_reset_request reset;
    struct render_client_op_create_context_request create_context;
    struct render_client_op_destroy_context_request destroy_context;
+   struct render_client_op_neptune_caps_request neptune_caps;
+   struct render_client_op_neptune_caps_start_request neptune_caps_start;
 };
 
 struct render_context_op_header {

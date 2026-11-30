@@ -6,6 +6,7 @@
 #include "npt_common.h"
 
 #include <stdlib.h>
+#include <string.h>
 #include <strings.h>
 
 #ifdef HAVE_DLFCN_H
@@ -16,6 +17,7 @@
 #include "neptune-protocol/npt_protocol_defs.h"
 #include "neptune_hw.h"
 #include "npt_context.h"
+#include "npt_caps.h"
 #include "npt_library.h"
 #include "npt_profile.h"
 
@@ -114,6 +116,30 @@ npt_capset_backend_caps(void)
 #endif
 }
 
+static uint8_t npt_capset_d3d_caps[NPT_CAPS_D3D_MAX];
+static size_t npt_capset_d3d_caps_size;
+
+void
+npt_capset_set_d3d_caps(const void *list, size_t size)
+{
+   if (size > sizeof(npt_capset_d3d_caps))
+      size = 0;
+   memcpy(npt_capset_d3d_caps, list, size);
+   npt_capset_d3d_caps_size = size;
+}
+
+size_t
+npt_caps_worker_probe(void *out, size_t max)
+{
+   struct npt_d3d_library lib;
+   memset(&lib, 0, sizeof(lib));
+   if (!npt_library_init(&lib))
+      return 0;
+   const size_t size = npt_caps_probe(&lib, out, max);
+   npt_library_fini(&lib);
+   return size;
+}
+
 size_t
 npt_get_capset(void *capset, UNUSED uint32_t flags)
 {
@@ -148,7 +174,15 @@ npt_get_capset(void *capset, UNUSED uint32_t flags)
               c->backend_d3d12);
    }
 
-   return sizeof(struct virgl_renderer_capset_neptune);
+   if (c) {
+      /* The list after the structure, and zeroes to the end of the room. */
+      uint8_t *list = (uint8_t *)capset + sizeof(*c);
+      memset(list, 0, NPT_CAPS_D3D_MAX);
+      memcpy(list, npt_capset_d3d_caps, npt_capset_d3d_caps_size);
+      c->d3d_caps_size = (uint32_t)npt_capset_d3d_caps_size;
+   }
+
+   return sizeof(struct virgl_renderer_capset_neptune) + NPT_CAPS_D3D_MAX;
 }
 
 bool

@@ -8,6 +8,7 @@
 #include "virtgpu_drm.h"
 
 #include "proxy_client.h"
+#include "server/render_protocol.h"
 #include "proxy_renderer.h"
 #include "proxy_server.h"
 
@@ -16,6 +17,7 @@
 #endif
 
 #ifdef ENABLE_NEPTUNE
+#include "npt_caps.h"
 #include "npt_renderer.h"
 #endif
 
@@ -35,6 +37,13 @@ proxy_renderer_init(const struct proxy_renderer_cbs *cbs, uint32_t flags)
       proxy_client_create(proxy_renderer.server, proxy_renderer.flags);
    if (!proxy_renderer.client)
       goto fail;
+
+#ifdef ENABLE_NEPTUNE
+   /* The first capset fetch runs on the VMM's device thread and waits for
+    * the back end to load: have it load now, while the guest boots. */
+   if (flags & VIRGL_RENDERER_NEPTUNE)
+      proxy_client_neptune_caps_start(proxy_renderer.client);
+#endif
 
    return 0;
 
@@ -71,6 +80,25 @@ proxy_get_capset(uint32_t set, void *caps)
 #endif
 #ifdef ENABLE_NEPTUNE
    case VIRTGPU_DRM_CAPSET_NEPTUNE:
+      /* The first time the capset itself is asked for, which a guest does
+       * and device realization (the size alone, before there is a server)
+       * does not: collect what the back end can do, once.  Its worker was
+       * started at init (proxy_renderer_init), so the answer is normally
+       * in already and is not waited for.  Waited for here, synchronously
+       * on the VMM's thread, rather than published later: the guest's
+       * kernel driver takes the D3D caps from its first fetch only, and
+       * without them caps the feature level and refuses D3D12.  The price
+       * is that a back end still loading with a cold shader cache stalls
+       * the VMM, up to the server's 60 s bound, once. */
+      if (caps && proxy_renderer.client && !proxy_renderer.neptune_caps_asked) {
+         uint8_t list[NPT_CAPS_D3D_MAX];
+         static_assert(NPT_CAPS_D3D_MAX == RENDER_NEPTUNE_CAPS_MAX,
+                       "the room in the capset is one answer of the server");
+         proxy_renderer.neptune_caps_asked = true;
+         npt_capset_set_d3d_caps(
+            list, proxy_client_neptune_caps(proxy_renderer.client, list,
+                                            sizeof(list)));
+      }
       return npt_get_capset(caps, proxy_renderer.flags);
 #endif
    default:

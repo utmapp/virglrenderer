@@ -36,6 +36,10 @@ struct proxy_renderer {
 
    struct proxy_server *server;
    struct proxy_client *client;
+
+   /* The Neptune back end was asked for its D3D capabilities, whatever
+    * came of it (proxy_get_capset). */
+   bool neptune_caps_asked;
 };
 
 extern struct proxy_renderer proxy_renderer;
