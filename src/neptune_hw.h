@@ -67,5 +67,9 @@ struct virgl_renderer_capset_neptune {
 /* A gate wait (npt_cmd_gate_wait) takes an ID3D11Fence as well as an
  * ID3D12Fence. */
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_GATE_D3D11                  (1u << 9)
+/* The host takes a ring submission (NPT_TRANSPORT_RING_SUBMIT) and retires
+ * the fences of the timelines below the event rings in the order they
+ * came. */
+#define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_RING_SUBMIT                 (1u << 10)
 
 #endif /* NEPTUNE_HW_H */
