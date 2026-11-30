@@ -71,6 +71,7 @@ struct npt_cmd_set_reply_stream {
 #define NPT_TRANSPORT_RING_SUBMIT_VQ_SEQNO 5u
 #define NPT_TRANSPORT_RING_WAIT_VQ_SEQNO   6u
 #define NPT_TRANSPORT_RING_WAIT_PEER       7u
+#define NPT_TRANSPORT_RING_SUBMIT          8u
 
 /* Virtio timelines (ring_idx values) every Neptune context is created
  * with.  0 is the CPU timeline; Win32 event fences use the upper half,
@@ -188,6 +189,57 @@ struct npt_cmd_wait_virtqueue_seqno {
    uint32_t seqno;
    uint32_t pad;
 };
+
+/* A submission of a ring's stream, with a completion the guest's kernel
+ * can wait for.  Context-only: it arrives with a fence on timeline
+ * `ring_idx`, as a command of the guest's kernel driver does.
+ *
+ * It wakes the ring.  When the ring's head is at or past `seqno` -- the
+ * host has run everything the guest had recorded when it submitted -- the
+ * ring's own thread runs the command which comes with it, if there is
+ * one, with the reply window as its reply stream, and then retires the
+ * next fence of `ring_idx`.  So a command submitted this way runs in the
+ * ring's order, on the ring's thread, and the submission is complete when
+ * the command has run; one without a command is complete when the ring
+ * has got as far as `seqno`.
+ *
+ * The command: `cmd_size` bytes which follow this structure when
+ * `res_id` is 0, or `cmd_size` bytes at `cmd_offset` of resource `res_id`
+ * otherwise; none when `cmd_size` is 0.  The reply window: `reply_size`
+ * bytes at `reply_offset` of `reply_res_id`, none when `reply_size` is 0.
+ *
+ * A fence of a timeline covers every submission which arrived before it
+ * on that timeline, however many: it is retired once they are all
+ * complete.  The fences of a timeline are retired strictly in the order
+ * they arrive: a host may merge fences, and a later one retired first
+ * would complete an earlier one with it.  The timelines a guest's driver
+ * uses are the two below; a submission's command is decoded where the
+ * ring's own stream is, so it cannot itself execute a command stream from
+ * a resource.  A submission the host cannot take -- its ring is stopped,
+ * or holds as many as the host keeps -- makes the context fatal, as a
+ * malformed one does: its command does not run and its window is not
+ * written.  A host says it takes the command in its capset
+ * (VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_RING_SUBMIT). */
+#define NPT_RING_TIMELINE_SYNC  1u  /* complete: the command has run        */
+#define NPT_RING_TIMELINE_ASYNC 2u  /* complete: the ring got to the position */
+
+struct npt_cmd_submit_ring {
+   struct npt_command_header header;
+   uint64_t ring_id;
+   uint32_t seqno;
+   uint32_t ring_idx;
+   uint32_t res_id;
+   uint32_t cmd_offset;
+   uint32_t cmd_size;
+   uint32_t reply_res_id;
+   uint32_t reply_offset;
+   uint32_t reply_size;
+};
+
+/* The most bytes of command a submission carries inline (res_id 0); a
+ * larger command goes in a resource.  A host refuses an inline one above
+ * it as malformed. */
+#define NPT_RING_SUBMIT_INLINE_MAX 4096u
 
 /* ====================================================================== */
 /* COM                                                                    */
