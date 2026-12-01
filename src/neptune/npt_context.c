@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include "npt_library.h"
 #include "npt_context.h"
 
 #include <fcntl.h>
@@ -152,6 +153,8 @@ npt_context_init_dispatch(struct npt_context *ctx)
    d->id3d11device1_dispatch_overrides = &npt_id3d11device1_overrides;
    d->id3d11device5_dispatch_overrides = &npt_id3d11device5_overrides;
    d->id3d11fence_dispatch_overrides = &npt_id3d11fence_overrides;
+   d->id3d11neptuneextcontext_dispatch_overrides =
+      &npt_id3d11neptuneextcontext_overrides;
    d->id3d12device_dispatch_overrides = &npt_id3d12device_overrides;
    d->id3d12device2_dispatch_overrides = &npt_id3d12device2_overrides;
    d->id3d12device5_dispatch_overrides = &npt_id3d12device5_overrides;
@@ -1045,6 +1048,7 @@ npt_context_query_interface(struct npt_context *ctx,
     * has not reached the Create yet, so wait for it explicitly. */
    void *src = NULL;
    void *identity = NULL;
+   npt_object_type src_type = NPT_OBJECT_TYPE_INVALID;
    mtx_lock(&ctx->object_mutex);
    struct hash_entry *entry =
       _mesa_hash_table_search(ctx->object_table, &src_guest_id);
@@ -1055,13 +1059,46 @@ npt_context_query_interface(struct npt_context *ctx,
    if (obj) {
       src = obj->host_ptr;
       identity = obj->identity;
+      src_type = obj->type;
    }
+   /* Held until the source has answered: the calls below are made without
+    * the lock, and a COM_RELEASE of the id decoded meanwhile on another
+    * ring would otherwise free it under them. */
+   if (src && new_guest_id)
+      npt_com_add_ref(src);
    mtx_unlock(&ctx->object_mutex);
    if (!src || !new_guest_id)
       return NPT_E_NOINTERFACE;
 
+   /* The extension wraps the immediate context. The backend implements the
+    * blit as a separate entry point. */
+   if (!memcmp(riid, &NPT_IID_ID3D11NeptuneExtContext, sizeof(GUID))) {
+      const struct npt_d3d_library *lib = npt_renderer_get_library();
+      if (!lib || !lib->pfn_d3d11_context_blt ||
+          (src_type != NPT_OBJECT_TYPE_ID3D11DEVICECONTEXT &&
+           !npt_object_type_has_ancestor(src_type,
+                                         NPT_OBJECT_TYPE_ID3D11DEVICECONTEXT))) {
+         npt_com_release(src);
+         return NPT_E_NOINTERFACE;
+      }
+      typedef uint32_t (NPT_STDMETHODCALLTYPE *PFN_GetType)(void *self);
+      PFN_GetType get_type =
+         NPT_COM_VTBL_FUNC(PFN_GetType, npt_com_vtable(src),
+                           NPT_VTBL_ID3D11DeviceContext_GetType);
+      if (get_type(src) != 0 /* D3D11_DEVICE_CONTEXT_IMMEDIATE */) {
+         npt_com_release(src);
+         return NPT_E_NOINTERFACE;
+      }
+      /* The registration takes the hold's ref. */
+      npt_context_register_canonical_as(
+         ctx, new_guest_id, src, identity,
+         NPT_OBJECT_TYPE_ID3D11NEPTUNEEXTCONTEXT, ref);
+      return NPT_S_OK;
+   }
+
    void *out = NULL;
    HRESULT hr = npt_com_query_interface(src, riid, &out);
+   npt_com_release(src);
    /* An interface QueryInterface hands out belongs to the object it was
     * asked of, by COM's rule, so the result joins the source's identity
     * whatever the backend's own IUnknown says (a backend whose DXGI view

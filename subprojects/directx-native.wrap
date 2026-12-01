@@ -1,6 +1,6 @@
 [wrap-git]
 url = https://github.com/osy/directx-native.git
-revision = 942bd55dc51c06ec6b905bbf64ebab8e913aed43
+revision = 0bf8d1e5f2d65572524688511de43891f5c1b273
 depth = 1
 
 [provide]
