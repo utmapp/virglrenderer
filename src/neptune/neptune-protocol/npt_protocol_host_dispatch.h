@@ -36,6 +36,7 @@
 #include "npt_protocol_host_id3d11hullshader.h"
 #include "npt_protocol_host_id3d11inputlayout.h"
 #include "npt_protocol_host_id3d11multithread.h"
+#include "npt_protocol_host_id3d11neptuneextcontext.h"
 #include "npt_protocol_host_id3d11on12device.h"
 #include "npt_protocol_host_id3d11pixelshader.h"
 #include "npt_protocol_host_id3d11predicate.h"
@@ -4772,6 +4773,22 @@ npt_dispatch_ID3D12GraphicsCommandList10_method(struct npt_dispatch_context *ctx
     }
 }
 
+static inline void
+npt_dispatch_ID3D11NeptuneExtContext_method(struct npt_dispatch_context *ctx,
+                                            uint8_t method_index,
+                                            uint32_t cmd_flags,
+                                            uint64_t object_id)
+{
+    switch (method_index) {
+    case 0:
+        npt_dispatch_ID3D11NeptuneExtContext_Blt(ctx, cmd_flags, object_id);
+        break;
+    default:
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        break;
+    }
+}
+
 
 /* ================================================================== */
 /* COM dispatch (direct switch on pinned interface_id)                 */
@@ -5316,6 +5333,9 @@ npt_dispatch_com_call(struct npt_dispatch_context *ctx,
         return;
     case NPT_IFACE_ID_ID3D12GraphicsCommandList10:
         npt_dispatch_ID3D12GraphicsCommandList10_method(ctx, method_index, cmd_flags, object_id);
+        return;
+    case NPT_IFACE_ID_ID3D11NeptuneExtContext:
+        npt_dispatch_ID3D11NeptuneExtContext_method(ctx, method_index, cmd_flags, object_id);
         return;
     default:
         break;

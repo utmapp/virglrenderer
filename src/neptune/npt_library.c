@@ -178,6 +178,10 @@ npt_library_load_embedder_api(struct npt_d3d_library *lib)
          ((union { void *p; PFN_dxn_d3d11_buffer_external_cookie f; }){
             .p = npt_library_embedder_sym_optional(
                mod, prefix, DXN_SYM_D3D11_BUFFER_EXTERNAL_COOKIE) }).f;
+      lib->pfn_d3d11_context_blt =
+         ((union { void *p; PFN_dxn_d3d11_context_blt f; }){
+            .p = npt_library_embedder_sym_optional(
+               mod, prefix, DXN_SYM_D3D11_CONTEXT_BLT) }).f;
       lib->pfn_set_executable_path =
          ((union { void *p; PFN_dxn_set_executable_path f; }){
             .p = npt_library_embedder_sym_optional(
@@ -242,6 +246,11 @@ npt_library_init(struct npt_d3d_library *lib)
                   .p = npt_library_embedder_sym_optional(
                      lib->d3d11_module, "dxvk_",
                      DXN_SYM_D3D11_BUFFER_EXTERNAL_COOKIE) }).f;
+            lib->pfn_d3d11_context_blt =
+               ((union { void *p; PFN_dxn_d3d11_context_blt f; }){
+                  .p = npt_library_embedder_sym_optional(
+                     lib->d3d11_module, "dxvk_",
+                     DXN_SYM_D3D11_CONTEXT_BLT) }).f;
          }
 #endif
       }

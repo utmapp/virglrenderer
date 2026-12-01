@@ -106,6 +106,9 @@ struct npt_d3d_library {
     * E_NOTIMPL. */
    PFN_dxn_d3d11_buffer_bind_external_fd pfn_d3d11_buffer_bind_external_fd;
    PFN_dxn_d3d11_buffer_external_cookie pfn_d3d11_buffer_external_cookie;
+   /* Optional: a blit on the immediate context which leaves its D3D11
+    * state alone (ID3D11NeptuneExtContext). */
+   PFN_dxn_d3d11_context_blt pfn_d3d11_context_blt;
    /* Optional: names the guest program for the backend's per-application
     * profiles.  NULL => the backend sees virgl_render_server. */
    PFN_dxn_set_executable_path pfn_set_executable_path;

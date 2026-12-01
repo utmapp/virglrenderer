@@ -810,6 +810,7 @@ struct npt_command_ID3D12GraphicsCommandList9_RSSetDepthBias;
 struct npt_command_ID3D12GraphicsCommandList9_IASetIndexBufferStripCutValue;
 struct npt_command_ID3D12GraphicsCommandList10_SetProgram;
 struct npt_command_ID3D12GraphicsCommandList10_DispatchGraph;
+struct npt_command_ID3D11NeptuneExtContext_Blt;
 struct npt_command_CreateDXGIFactory;
 struct npt_command_CreateDXGIFactory1;
 struct npt_command_CreateDXGIFactory2;
@@ -1618,6 +1619,7 @@ typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D12GraphicsCommandList9_RSSetDepthBi
 typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D12GraphicsCommandList9_IASetIndexBufferStripCutValue)(void *, D3D12_INDEX_BUFFER_STRIP_CUT_VALUE);
 typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D12GraphicsCommandList10_SetProgram)(void *, const D3D12_SET_PROGRAM_DESC *);
 typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D12GraphicsCommandList10_DispatchGraph)(void *, const D3D12_DISPATCH_GRAPH_DESC *);
+typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D11NeptuneExtContext_Blt)(void *, ID3D11Resource *, UINT, const RECT *, ID3D11Resource *, UINT, const RECT *, UINT, DXGI_MODE_ROTATION);
 
 /* ================================================================== */
 /* Top-level function pointer typedefs                                 */
@@ -4538,6 +4540,12 @@ struct npt_dispatch_id3d12graphicscommandlist10_overrides {
                                   PFN_ID3D12GraphicsCommandList10_DispatchGraph original);
 };
 
+struct npt_dispatch_id3d11neptuneextcontext_overrides {
+    void (*Blt)(struct npt_dispatch_context *ctx,
+              struct npt_command_ID3D11NeptuneExtContext_Blt *args,
+              PFN_ID3D11NeptuneExtContext_Blt original);
+};
+
 
 /* ================================================================== */
 /* Top-level function dispatch overrides                               */
@@ -4761,6 +4769,7 @@ struct npt_dispatch_context {
     struct npt_dispatch_id3d12graphicscommandlist8_overrides *id3d12graphicscommandlist8_dispatch_overrides;
     struct npt_dispatch_id3d12graphicscommandlist9_overrides *id3d12graphicscommandlist9_dispatch_overrides;
     struct npt_dispatch_id3d12graphicscommandlist10_overrides *id3d12graphicscommandlist10_dispatch_overrides;
+    struct npt_dispatch_id3d11neptuneextcontext_overrides *id3d11neptuneextcontext_dispatch_overrides;
     struct npt_dispatch_toplevel_overrides *toplevel_dispatch_overrides;
 };
 

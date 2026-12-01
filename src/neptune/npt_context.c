@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include "npt_library.h"
 #include "npt_context.h"
 
 #include <fcntl.h>
@@ -152,6 +153,8 @@ npt_context_init_dispatch(struct npt_context *ctx)
    d->id3d11device1_dispatch_overrides = &npt_id3d11device1_overrides;
    d->id3d11device5_dispatch_overrides = &npt_id3d11device5_overrides;
    d->id3d11fence_dispatch_overrides = &npt_id3d11fence_overrides;
+   d->id3d11neptuneextcontext_dispatch_overrides =
+      &npt_id3d11neptuneextcontext_overrides;
    d->id3d12device_dispatch_overrides = &npt_id3d12device_overrides;
    d->id3d12device2_dispatch_overrides = &npt_id3d12device2_overrides;
    d->id3d12device5_dispatch_overrides = &npt_id3d12device5_overrides;
@@ -1048,6 +1051,7 @@ npt_context_query_interface(struct npt_context *ctx,
     * has not reached the Create yet, so wait for it explicitly. */
    void *src = NULL;
    void *identity = NULL;
+   npt_object_type src_type = NPT_OBJECT_TYPE_INVALID;
    mtx_lock(&ctx->object_mutex);
    struct hash_entry *entry =
       _mesa_hash_table_search(ctx->object_table, &src_guest_id);
@@ -1058,10 +1062,40 @@ npt_context_query_interface(struct npt_context *ctx,
    if (obj) {
       src = obj->host_ptr;
       identity = obj->identity;
+      src_type = obj->type;
    }
    mtx_unlock(&ctx->object_mutex);
    if (!src || !new_guest_id)
       return NPT_E_NOINTERFACE;
+
+   /* The context extension is no interface of the backend's: it is the
+    * immediate context itself, registered again as the extension's family,
+    * whose one method the backend's embedder export serves
+    * (npt_overrides_d3d11_ext.c).  A backend without the export, or any
+    * other object, has no such interface.  The source must be registered
+    * as a device context exactly (or a later one of the family), not as
+    * anything compatible with one: an object registered only as IUnknown
+    * would pass that, and the ID3D11DeviceContext vtable slot called below
+    * could then be past the end of its vtable. */
+   if (!memcmp(riid, &NPT_IID_ID3D11NeptuneExtContext, sizeof(GUID))) {
+      const struct npt_d3d_library *lib = npt_renderer_get_library();
+      if (!lib || !lib->pfn_d3d11_context_blt ||
+          (src_type != NPT_OBJECT_TYPE_ID3D11DEVICECONTEXT &&
+           !npt_object_type_has_ancestor(src_type,
+                                         NPT_OBJECT_TYPE_ID3D11DEVICECONTEXT)))
+         return NPT_E_NOINTERFACE;
+      typedef uint32_t (NPT_STDMETHODCALLTYPE *PFN_GetType)(void *self);
+      PFN_GetType get_type =
+         NPT_COM_VTBL_FUNC(PFN_GetType, npt_com_vtable(src),
+                           NPT_VTBL_ID3D11DeviceContext_GetType);
+      if (get_type(src) != 0 /* D3D11_DEVICE_CONTEXT_IMMEDIATE */)
+         return NPT_E_NOINTERFACE;
+      npt_com_add_ref(src);
+      npt_context_register_canonical_as(
+         ctx, new_guest_id, src, identity,
+         NPT_OBJECT_TYPE_ID3D11NEPTUNEEXTCONTEXT, ref);
+      return NPT_S_OK;
+   }
 
    void *out = NULL;
    HRESULT hr = npt_com_query_interface(src, riid, &out);

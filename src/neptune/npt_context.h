@@ -113,6 +113,9 @@ struct npt_context {
    uint32_t destroyed_ring_cap;
    /* Set once a second ring registers: the guest runs a multi-ring model. */
    atomic_bool multi_ring;
+   /* A context blit (ID3D11NeptuneExtContext::Blt) was refused and said
+    * so: one refused, the same will be every present after it. */
+   atomic_bool ext_blt_refusal_logged;
 
    /* Watchdog-reporter thread, lazily started by CREATE_RING.  OR-sets
     * NPT_RING_STATUS_ALIVE_BIT on every monitored ring at a period
