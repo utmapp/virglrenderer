@@ -20,6 +20,7 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
       memset(&enc->stream, 0, sizeof(enc->stream));
       enc->cur = NULL;
       enc->end = NULL;
+      enc->reply_start = NULL;
       return;
    }
 
@@ -61,6 +62,42 @@ npt_cs_encoder_seek_stream_locked(struct npt_cs_encoder *enc, size_t pos)
    }
 
    enc->cur = enc->stream.resource->u.data + enc->stream.offset + pos;
+   enc->truncated = false;
+   enc->reply_start = NULL;
+}
+
+/* Logs a reply cut at its window, once per encoder for each kind of
+ * command (the first few kinds), with the window's size and how much more
+ * the reply had.  The kind is the reply's own header: in the window when
+ * it was written, else the write being cut is the header. */
+void
+npt_cs_encoder_note_truncated(struct npt_cs_encoder *enc, size_t size,
+                              const void *val, size_t val_size)
+{
+   uint32_t cmd_type = 0;
+   const uint8_t *start = enc->reply_start;
+   const size_t in_reply = start ? (size_t)(enc->cur - start) : 0;
+   if (start && in_reply >= sizeof(cmd_type))
+      memcpy(&cmd_type, start, sizeof(cmd_type));
+   else if (!in_reply && val && val != enc->cur &&
+            val_size >= sizeof(cmd_type))
+      memcpy(&cmd_type, val, sizeof(cmd_type));
+
+   bool first =
+      enc->truncated_logged_count < ARRAY_SIZE(enc->truncated_logged);
+   for (uint32_t i = 0; first && i < enc->truncated_logged_count; i++)
+      first = enc->truncated_logged[i] != cmd_type;
+   if (!first)
+      return;
+   enc->truncated_logged[enc->truncated_logged_count++] = cmd_type;
+
+   const uint8_t *window = enc->stream.resource
+                              ? enc->stream.resource->u.data + enc->stream.offset
+                              : NULL;
+   npt_log("reply of cmd_type 0x%08x is larger than its window of %zu bytes "
+           "(%zu written, %zu more asked for); the rest is dropped",
+           cmd_type, enc->stream.size,
+           window ? (size_t)(enc->cur - window) : 0, size);
 }
 
 int

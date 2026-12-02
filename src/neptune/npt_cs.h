@@ -50,6 +50,17 @@ struct npt_cs_encoder {
 
    uint8_t *cur;
    const uint8_t *end;
+   /* The reply being written did not fit its window: the rest of it is
+    * dropped (npt_cs_encoder_write).  Cleared when the stream is set and
+    * when a reply begins, so that a reply after a cut one in the same
+    * window is written, or cut, on its own. */
+   bool truncated;
+   /* Where the reply being written starts (npt_cs_encoder_acquire), and
+    * the kinds of command whose cut reply this encoder has logged: one
+    * thread writes an encoder's replies, so no lock. */
+   const uint8_t *reply_start;
+   uint32_t truncated_logged[8];
+   uint32_t truncated_logged_count;
 };
 
 static inline int
@@ -81,6 +92,10 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
 
 void
 npt_cs_encoder_seek_stream_locked(struct npt_cs_encoder *enc, size_t pos);
+
+void
+npt_cs_encoder_note_truncated(struct npt_cs_encoder *enc, size_t size,
+                              const void *val, size_t val_size);
 
 static inline void
 npt_cs_encoder_set_stream(struct npt_cs_encoder *enc,
@@ -133,6 +148,8 @@ npt_cs_encoder_acquire(struct npt_cs_encoder *enc)
       return false;
    }
    enc->stream.busy = true;
+   enc->reply_start = enc->cur;
+   enc->truncated = false;
    mtx_unlock(&enc->mutex);
    return true;
 }
@@ -154,9 +171,15 @@ npt_cs_encoder_write(struct npt_cs_encoder *enc,
 {
    assert(val_size <= size);
 
+   /* A reply larger than the window the guest gave it is cut at the
+    * window: the guest reads no further than its window, and what follows
+    * the window is not this reply's.  The guest's decoder finds the reply
+    * short; the ring goes on. */
+   if (unlikely(enc->truncated))
+      return;
    if (unlikely(size > (size_t)(enc->end - enc->cur))) {
-      npt_log("failed to write the reply stream");
-      npt_cs_encoder_set_fatal(enc);
+      npt_cs_encoder_note_truncated(enc, size, val, val_size);
+      enc->truncated = true;
       return;
    }
 

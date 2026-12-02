@@ -189,6 +189,9 @@ rig_advance(struct rig *r, unsigned n)
    return npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
 }
 
+/* The reply window rig_submit names: REPLY_SIZE unless a test says less. */
+static uint32_t rig_reply_size = REPLY_SIZE;
+
 /* A submission without a command, or with `inner` inline and the reply
  * window. */
 static bool
@@ -208,7 +211,7 @@ rig_submit(struct rig *r, uint32_t seqno, uint32_t ring_idx,
    if (inner_size) {
       cmd.reply_res_id = RES_ID;
       cmd.reply_offset = REPLY_OFF;
-      cmd.reply_size = REPLY_SIZE;
+      cmd.reply_size = rig_reply_size;
    }
    assert(inner_size <= 128);
    memcpy(buf, &cmd, sizeof(cmd));
@@ -326,6 +329,46 @@ test_command_and_reply(void)
    return 0;
 }
 
+/* A reply larger than the window the guest gave it is cut at the window,
+ * and the ring goes on: the next command answers into its own window. */
+static int
+test_reply_larger_than_window(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct npt_cmd_gate_wait inner;
+   memset(&inner, 0, sizeof(inner));
+   inner.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_EVENT,
+                                                  NPT_TRANSPORT_EVENT_GATE_WAIT);
+   inner.header.cmd_flags = NPT_CMD_FLAG_REPLY;
+   inner.header.cmd_size = sizeof(inner);
+   inner.ring_idx = NPT_EVENT_RING_BASE;
+
+   /* Half a reply header: nothing of the reply fits. */
+   memset(r.mem + REPLY_OFF, 0xa5, REPLY_SIZE);
+   rig_reply_size = 4;
+   EXPECT(rig_submit(&r, 0, 1, &inner, sizeof(inner)));
+   rig_reply_size = REPLY_SIZE;
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 7));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 7));
+   /* Nothing was written past the window. */
+   for (uint32_t i = 4; i < REPLY_SIZE; i++)
+      EXPECT(r.mem[REPLY_OFF + i] == 0xa5);
+
+   memset(r.mem + REPLY_OFF, 0, REPLY_SIZE);
+   EXPECT(rig_submit(&r, 0, 1, &inner, sizeof(inner)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 8));
+   EXPECT(wait_retired(2));
+   EXPECT(was_retired(1, 1, 8));
+   struct npt_cmd_gate_wait_reply reply;
+   memcpy(&reply, r.mem + REPLY_OFF, sizeof(reply));
+   EXPECT(reply.header.cmd_type == inner.header.cmd_type);
+   EXPECT(reply.header.cmd_return != 0);
+   rig_fini(&r);
+   return 0;
+}
+
 /* A context which goes with a submission the ring never got to: its fence
  * is retired, so nothing in the guest waits for ever. */
 static int
@@ -354,6 +397,7 @@ main(void)
    RUN(test_two_timelines);
    RUN(test_fence_behind_parked);
    RUN(test_command_and_reply);
+   RUN(test_reply_larger_than_window);
    RUN(test_destroy_with_pending);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
