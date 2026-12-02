@@ -968,6 +968,58 @@ test_gate_wait_failed_fence(void)
    return 0;
 }
 
+/* A command stream a ring executes from a resource which the guest
+ * destroys while the stream runs (its first command waits on another
+ * ring): the rest of the stream is still read from a live mapping. */
+static int
+test_command_stream_resource_destroyed_while_it_runs(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint8_t *mem2;
+   const int fd2 = rig_shm(RES2_SIZE, &mem2);
+   EXPECT(fd2 >= 0);
+   EXPECT(npt_context_import_resource(r.ctx, RES2_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd2, RES2_SIZE));
+
+   struct npt_cmd_wait_peer_ring wait;
+   memset(&wait, 0, sizeof(wait));
+   wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                 NPT_TRANSPORT_RING_WAIT_PEER);
+   wait.header.cmd_size = sizeof(wait);
+   wait.ring_id = PEER_RING_ID;
+   wait.seqno = 24;
+   struct npt_command_header nop;
+   memset(&nop, 0, sizeof(nop));
+   nop.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
+                                         NPT_TRANSPORT_COM_RELEASE);
+   nop.object_id = 0x7fff0000u;
+   nop.cmd_size = sizeof(nop);
+   memcpy(mem2, &wait, sizeof(wait));
+   memcpy(mem2 + sizeof(wait), &nop, sizeof(nop));
+
+   struct npt_cmd_execute_command_stream exec;
+   memset(&exec, 0, sizeof(exec));
+   exec.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RESOURCE,
+      NPT_TRANSPORT_RESOURCE_EXECUTE_CMD_STREAM);
+   exec.header.cmd_size = sizeof(exec);
+   exec.res_id = RES2_ID;
+   exec.size = sizeof(wait) + sizeof(nop);
+   EXPECT(rig_record(&r, &r.ring, &exec, sizeof(exec)));
+   usleep(50000);
+
+   npt_context_destroy_resource(r.ctx, RES2_ID);
+   munmap(mem2, RES2_SIZE);
+   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(rig_drained(&r));
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
 /* A stand-in IDXGIOutput whose TakeOwnership counts its calls. */
 static int take_calls;
 static void *take_device;
@@ -1163,6 +1215,7 @@ main(void)
    RUN(test_submission_to_destroyed_ring);
    RUN(test_gate_wait_unknown_fence);
    RUN(test_gate_wait_failed_fence);
+   RUN(test_command_stream_resource_destroyed_while_it_runs);
    RUN(test_required_iunknown_argument_waits_for_create);
    RUN(test_update_of_unknown_resource_waits_once);
    RUN(test_deeply_nested_state_subobject);
