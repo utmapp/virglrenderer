@@ -47,10 +47,13 @@ static int tests_run, tests_failed;
       }                                                                      \
    } while (0)
 
-/* What was retired, in the order it was. */
+/* What was retired, in the order it was, and the status word of the
+ * submissions' ring when it was: a guest which finds a fence done reads
+ * its submission's outcome from that word. */
 static pthread_mutex_t retired_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct { uint32_t ring_idx; uint64_t fence; } retired[64];
+static struct { uint32_t ring_idx; uint64_t fence; uint32_t status; } retired[64];
 static int retired_count;
+static _Atomic uint32_t *retired_status_word;
 
 static void
 retire_fence(uint32_t ctx_id, uint32_t ring_idx, uint64_t fence_id)
@@ -60,6 +63,8 @@ retire_fence(uint32_t ctx_id, uint32_t ring_idx, uint64_t fence_id)
    if (retired_count < 64) {
       retired[retired_count].ring_idx = ring_idx;
       retired[retired_count].fence = fence_id;
+      retired[retired_count].status =
+         retired_status_word ? atomic_load(retired_status_word) : 0;
       retired_count++;
    }
    pthread_mutex_unlock(&retired_lock);
@@ -91,6 +96,17 @@ was_retired(int at, uint32_t ring_idx, uint64_t fence)
                    retired[at].fence == fence;
    pthread_mutex_unlock(&retired_lock);
    return ok;
+}
+
+/* Whether the ring said FATAL when the `at`th fence was retired. */
+static bool
+was_retired_fatal(int at)
+{
+   pthread_mutex_lock(&retired_lock);
+   const bool fatal = at < retired_count &&
+                      (retired[at].status & NPT_RING_STATUS_FATAL_BIT);
+   pthread_mutex_unlock(&retired_lock);
+   return fatal;
 }
 
 /* One resource holds the rings and, further up, reply windows. */
@@ -187,6 +203,7 @@ rig_init(struct rig *r)
    const int fd = rig_shm(RES_SIZE, &r->mem);
    if (fd < 0)
       return false;
+   retired_status_word = (_Atomic uint32_t *)(void *)(r->mem + STATUS_OFF);
 
    r->ctx = npt_context_create(1, retire_fence, 4, "test");
    if (!r->ctx ||
@@ -203,6 +220,7 @@ rig_fini(struct rig *r)
 {
    if (r->ctx)
       npt_context_destroy(r->ctx);
+   retired_status_word = NULL;
    if (r->mem && r->mem != MAP_FAILED)
       munmap(r->mem, RES_SIZE);
 }
@@ -304,8 +322,11 @@ gate_wait_cmd(void)
    return inner;
 }
 
-/* The reply window rig_submit names: REPLY_SIZE unless a test says less. */
+/* The reply window rig_submit names: REPLY_SIZE unless a test says less,
+ * in RES_ID unless a test names another resource. */
 static uint32_t rig_reply_size = REPLY_SIZE;
+static uint32_t rig_reply_res = RES_ID;
+static uint32_t rig_reply_off = REPLY_OFF;
 
 /* A submission without a command, or with `inner` inline and the reply
  * window. */
@@ -324,8 +345,8 @@ rig_submit(struct rig *r, uint32_t seqno, uint32_t ring_idx,
    cmd.ring_idx = ring_idx;
    cmd.cmd_size = inner_size;
    if (inner_size && rig_reply_size) {
-      cmd.reply_res_id = RES_ID;
-      cmd.reply_offset = REPLY_OFF;
+      cmd.reply_res_id = rig_reply_res;
+      cmd.reply_offset = rig_reply_off;
       cmd.reply_size = rig_reply_size;
    }
    assert(inner_size <= 128);
@@ -506,6 +527,8 @@ test_command_without_window(void)
    EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
    EXPECT(wait_retired(1));
    EXPECT(rig_fatal(&r));
+   /* The ring said so before the fence went: the guest reads no reply. */
+   EXPECT(was_retired_fatal(0));
    for (uint32_t i = 0; i < REPLY_SIZE; i++)
       EXPECT(r.mem[STREAM_OFF + i] == 0xa5);
    rig_fini(&r);
@@ -555,6 +578,68 @@ test_ring_stream_destroyed_while_job_runs(void)
    const struct npt_cmd_gate_wait inner = gate_wait_cmd();
    EXPECT(rig_record(&r, &r.ring, &inner, sizeof(inner)));
    EXPECT(rig_fatal(&r));
+   rig_fini(&r);
+   return 0;
+}
+
+/* A submission's reply window is in a resource the guest destroys while
+ * the submission's command runs (it waits on another ring, then answers):
+ * a guest process which dies inside a call.  The job pins the window, so
+ * the answer goes into it, a zombie until the job is done, and the context
+ * is not made fatal for it. */
+static int
+test_reply_window_destroyed_while_job_runs(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint8_t *mem2;
+   const int fd2 = rig_shm(RES2_SIZE, &mem2);
+   EXPECT(fd2 >= 0);
+   EXPECT(npt_context_import_resource(r.ctx, RES2_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd2, RES2_SIZE));
+
+   struct {
+      struct npt_cmd_wait_peer_ring wait;
+      struct npt_cmd_gate_wait gate;
+   } __attribute__((packed)) inner;
+   memset(&inner, 0, sizeof(inner));
+   inner.wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_WAIT_PEER);
+   inner.wait.header.cmd_size = sizeof(inner.wait);
+   inner.wait.ring_id = PEER_RING_ID;
+   inner.wait.seqno = 24;
+   inner.gate = gate_wait_cmd();
+   rig_reply_res = RES2_ID;
+   rig_reply_off = 0;
+   const bool submitted = rig_submit(&r, r.ring.tail, 1, &inner, sizeof(inner));
+   rig_reply_res = RES_ID;
+   rig_reply_off = REPLY_OFF;
+   EXPECT(submitted);
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+
+   npt_context_destroy_resource(r.ctx, RES2_ID);
+   EXPECT(!r.ctx->cs_fatal_error);
+
+   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(!was_retired_fatal(0));
+   EXPECT(!r.ctx->cs_fatal_error);
+   /* The answer went into the window (the test's mapping of it is still
+    * the same memory). */
+   struct npt_cmd_gate_wait_reply reply;
+   memcpy(&reply, mem2, sizeof(reply));
+   EXPECT(reply.header.cmd_type == inner.gate.header.cmd_type);
+   munmap(mem2, RES2_SIZE);
+
+   /* The ring goes on. */
+   EXPECT(rig_advance(&r, 1));
+   EXPECT(rig_drained(&r));
+   EXPECT(!r.ctx->cs_fatal_error);
    rig_fini(&r);
    return 0;
 }
@@ -696,6 +781,28 @@ test_malformed_submissions(void)
    return 0;
 }
 
+/* A context gone fatal decodes no more submissions, so the fence of one
+ * goes at once with its command not run: the ring says FATAL by then, or
+ * the guest would read the window as the command's answer. */
+static int
+test_submission_to_fatal_context(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct npt_cmd_submit_ring bad = { .ring_id = RING_ID, .ring_idx = 0 };
+   EXPECT(rig_submit_raw(&r, &bad, sizeof(bad), NULL, 0));
+   EXPECT(r.ctx->cs_fatal_error);
+
+   const struct npt_cmd_gate_wait inner = gate_wait_cmd();
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &inner, sizeof(inner)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(was_retired_fatal(0));
+   rig_fini(&r);
+   return 0;
+}
+
 /* A command in a resource runs from there and answers into its window. */
 static int
 test_command_in_resource(void)
@@ -746,6 +853,8 @@ test_submission_to_destroyed_ring(void)
    EXPECT(npt_context_submit_cmd(r.ctx, &destroy, sizeof(destroy)));
    EXPECT(wait_retired(1));
    EXPECT(was_retired(0, 1, 4));
+   /* Not reached: the ring said FATAL before the fence went. */
+   EXPECT(was_retired_fatal(0));
    EXPECT(!r.ctx->cs_fatal_error);
 
    EXPECT(rig_submit(&r, 0, 1, NULL, 0));
@@ -818,9 +927,11 @@ main(void)
    RUN(test_destroy_with_pending);
    RUN(test_command_without_window);
    RUN(test_ring_stream_destroyed_while_job_runs);
+   RUN(test_reply_window_destroyed_while_job_runs);
    RUN(test_too_many_submissions);
    RUN(test_fence_covers_submissions_ahead);
    RUN(test_malformed_submissions);
+   RUN(test_submission_to_fatal_context);
    RUN(test_command_in_resource);
    RUN(test_submission_to_destroyed_ring);
    RUN(test_gate_wait_unknown_fence);
