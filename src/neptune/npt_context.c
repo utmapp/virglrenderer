@@ -1318,10 +1318,14 @@ npt_context_destroy(struct npt_context *ctx)
     * mid-teardown. */
    npt_context_ring_monitor_fini(ctx);
 
-   /* Context destruction is single-threaded; no ring_mutex needed. */
+   /* Stop without ring_mutex because the ring thread can take it on exit.
+    * Reacquire it to unlink the ring while other threads may traverse the
+    * list. */
    list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
       npt_ring_stop(ring);
+      mtx_lock(&ctx->ring_mutex);
       npt_ring_destroy(ring);
+      mtx_unlock(&ctx->ring_mutex);
    }
 
    for (uint32_t i = 0; i < ARRAY_SIZE(ctx->sync_queues); i++) {
@@ -1472,9 +1476,19 @@ npt_context_notify_rings_feedback(struct npt_context *ctx)
 }
 
 void
+npt_context_set_rings_fatal(struct npt_context *ctx)
+{
+   mtx_lock(&ctx->ring_mutex);
+   list_for_each_entry(struct npt_ring, r, &ctx->rings, head)
+      npt_ring_set_status_bits(r, NPT_RING_STATUS_FATAL_BIT);
+   mtx_unlock(&ctx->ring_mutex);
+}
+
+void
 npt_context_on_ring_fatal(struct npt_context *ctx)
 {
    ctx->cs_fatal_error = true;
+   npt_context_set_rings_fatal(ctx);
 
    mtx_lock(&ctx->wait_ring.mutex);
    cnd_signal(&ctx->wait_ring.cond);
@@ -1483,6 +1497,9 @@ npt_context_on_ring_fatal(struct npt_context *ctx)
    /* Wake any ring thread parked in WAIT_VIRTQUEUE_SEQNO or idle so
     * it observes the fatal flag (both waits share ring->mutex/cond). */
    npt_context_wake_rings(ctx, npt_ring_wake);
+
+   /* A stopped decoder cannot arm a pending event fence. */
+   npt_event_drain_parked_fences(ctx);
 }
 
 /* Ring monitor (ALIVE-bit reporter) */
@@ -1784,15 +1801,6 @@ npt_context_timeline_fence(struct npt_context *ctx, uint32_t ring_idx,
    return true;
 }
 
-static void
-npt_context_set_rings_fatal(struct npt_context *ctx)
-{
-   mtx_lock(&ctx->ring_mutex);
-   list_for_each_entry(struct npt_ring, r, &ctx->rings, head)
-      npt_ring_set_status_bits(r, NPT_RING_STATUS_FATAL_BIT);
-   mtx_unlock(&ctx->ring_mutex);
-}
-
 /* All rings have stopped. Complete any abandoned timeline entries. */
 static void
 npt_context_timeline_drain(struct npt_context *ctx)
@@ -1847,8 +1855,15 @@ npt_context_submit_fence(struct npt_context *ctx,
    struct npt_event_paired paired;
    int sync_fd = npt_event_pop_arm_or_park_fence(ctx, ring_idx, fence_id,
                                                  &paired);
-   if (sync_fd == NPT_EVENT_FENCE_PARKED)
+   if (sync_fd == NPT_EVENT_FENCE_PARKED) {
+      /* Recheck fatal status after parking so a concurrent failure cannot
+       * strand this fence. */
+      if (ctx->cs_fatal_error) {
+         npt_context_set_rings_fatal(ctx);
+         npt_event_drain_parked_ring(ctx, ring_idx);
+      }
       return true;
+   }
    if (sync_fd < 0) {
       /* Allocation failure: retiring early is still wrong, but wedging
        * the guest is worse.  Loud. */

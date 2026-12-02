@@ -724,6 +724,12 @@ npt_ring_thread(void *arg)
          idle_timed = false;
          unreached_since = 0;
       } else {
+         /* Stop decoding if another thread has failed the context. */
+         if (unlikely(npt_cs_decoder_get_fatal(&ring->decoder))) {
+            ret = -EINVAL;
+            break;
+         }
+
          /* Run jobs at the current head even when the stream is empty. */
          if (npt_ring_job_due(ring, ring->buffer.cur))
             npt_ring_run_jobs(ring, ring->buffer.cur);

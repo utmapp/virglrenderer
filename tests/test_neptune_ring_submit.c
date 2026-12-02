@@ -749,6 +749,31 @@ test_submission_to_fatal_context(void)
    return 0;
 }
 
+/* An event fence queued before its arm must retire on context failure. */
+static int
+test_event_fence_on_fatal_context(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(npt_context_submit_fence(r.ctx, NPT_EVENT_RING_BASE, 1));
+   usleep(20000);
+   EXPECT(count_retired() == 0);
+
+   const struct npt_cmd_submit_ring bad = { .ring_id = RING_ID, .ring_idx = 0 };
+   EXPECT(rig_submit_raw(&r, &bad, sizeof(bad), NULL, 0));
+   EXPECT(r.ctx->cs_fatal_error);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, NPT_EVENT_RING_BASE, 1));
+   EXPECT(was_retired_fatal(0));
+
+   EXPECT(npt_context_submit_fence(r.ctx, NPT_EVENT_RING_BASE, 2));
+   EXPECT(wait_retired(2));
+   EXPECT(was_retired(1, NPT_EVENT_RING_BASE, 2));
+   EXPECT(was_retired_fatal(1));
+   rig_fini(&r);
+   return 0;
+}
+
 /* A command in a resource runs from there and answers into its window. */
 static int
 test_command_in_resource(void)
@@ -926,6 +951,7 @@ main(void)
    RUN(test_fence_covers_submissions_ahead);
    RUN(test_malformed_submissions);
    RUN(test_submission_to_fatal_context);
+   RUN(test_event_fence_on_fatal_context);
    RUN(test_command_in_resource);
    RUN(test_submission_to_destroyed_ring);
    RUN(test_gate_wait_unknown_fence);

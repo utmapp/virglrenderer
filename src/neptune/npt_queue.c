@@ -243,6 +243,20 @@ npt_queue_thread(void *arg)
                                             sync->check_value);
          }
 
+         /* A fatal context can no longer execute the signal this gate needs.
+          */
+         if (ctx->cs_fatal_error &&
+             !npt_gate_fence_reached(sync->check_fence, sync->check_d3d11,
+                                     sync->check_value)) {
+            npt_context_set_rings_fatal(ctx);
+            npt_log("queue %u fence_id=%" PRIu64 ": gate value %" PRIu64
+                    " retired unmet: the context that signals it stopped "
+                    "on an error", queue->ring_idx, sync->fence_id,
+                    sync->check_value);
+            mtx_lock(&queue->sync_thread.mutex);
+            goto retire;
+         }
+
          /* A slow GPU can outlive a wait interval. Check device status before
           * retiring a gate with an unmet value. */
          const bool expired = npt_profile_now_ns() >= sync->deadline_ns;

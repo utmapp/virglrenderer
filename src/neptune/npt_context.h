@@ -396,9 +396,14 @@ npt_context_on_ring_seqno_update(struct npt_context *ctx,
 void
 npt_context_notify_rings_feedback(struct npt_context *ctx);
 
-/* Mark the context fatal and wake any wait_ring waiter. */
+/* Mark every ring fatal, wake ring waiters and retire event fences whose arm
+ * commands can no longer run. */
 void
 npt_context_on_ring_fatal(struct npt_context *ctx);
+
+/* Publish FATAL on all rings before reporting completion to the guest. */
+void
+npt_context_set_rings_fatal(struct npt_context *ctx);
 
 /* Idempotent.  Tightens the reporting rate when called with a shorter
  * period than the current one.  Returns false if the thread can't start. */
