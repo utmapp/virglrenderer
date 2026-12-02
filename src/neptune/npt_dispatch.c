@@ -566,11 +566,14 @@ npt_dispatch_execute_command_stream(struct npt_context *ctx,
       return;
    }
 
-   struct npt_resource *res = npt_context_get_resource(ctx, cmd.res_id);
-   if (!res || res->fd_type != VIRGL_RESOURCE_FD_SHM ||
-       cmd.size > res->size || cmd.offset > res->size - cmd.size) {
+   /* Hold the mapping until decoding finishes. The guest can detach the
+    * resource concurrently. */
+   struct npt_resource *res = npt_context_pin_shm_resource(ctx, cmd.res_id);
+   if (!res || cmd.size > res->size || cmd.offset > res->size - cmd.size) {
       npt_log("execute_command_stream: invalid resource/range "
               "res=%u offset=%u size=%u", cmd.res_id, cmd.offset, cmd.size);
+      if (res)
+         npt_context_unpin_resource(ctx, res);
       npt_cs_decoder_set_fatal(dec);
       return;
    }
@@ -586,6 +589,7 @@ npt_dispatch_execute_command_stream(struct npt_context *ctx,
    }
 
    npt_cs_decoder_restore_state(dec);
+   npt_context_unpin_resource(ctx, res);
 }
 
 static void
