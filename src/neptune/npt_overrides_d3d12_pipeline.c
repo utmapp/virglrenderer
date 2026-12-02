@@ -278,6 +278,14 @@ npt_override_ID3D12Device_CreateGraphicsPipelineState(
    struct npt_command_ID3D12Device_CreateGraphicsPipelineState *args,
    PFN_ID3D12Device_CreateGraphicsPipelineState original)
 {
+   if (args->pDesc && !npt_so_decl_d3d12_is_valid(&args->pDesc->StreamOutput)) {
+      npt_log("CreateGraphicsPipelineState: an invalid stream-output "
+              "declaration is refused");
+      if (args->ppPipelineState)
+         *args->ppPipelineState = NULL;
+      args->ret = NPT_E_INVALIDARG;
+      return args->ret;
+   }
    if (args->ppPipelineState && args->_guest_id_ppPipelineState) {
       struct npt_pso_job *job =
          pso_job_new(NPT_PSO_GRAPHICS, args->_self, args->riid,
@@ -342,6 +350,14 @@ npt_override_ID3D12Device2_CreatePipelineState(
    struct npt_command_ID3D12Device2_CreatePipelineState *args,
    PFN_ID3D12Device2_CreatePipelineState original)
 {
+   if (args->pDesc && !npt_so_decl_stream_is_valid(args->pDesc)) {
+      npt_log("CreatePipelineState: an invalid stream-output declaration "
+              "is refused");
+      if (args->ppPipelineState)
+         *args->ppPipelineState = NULL;
+      args->ret = NPT_E_INVALIDARG;
+      return args->ret;
+   }
    if (args->ppPipelineState && args->_guest_id_ppPipelineState) {
       struct npt_pso_job *job =
          pso_job_new(NPT_PSO_STREAM, args->_self, args->riid,

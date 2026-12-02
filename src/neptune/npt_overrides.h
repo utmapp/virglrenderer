@@ -39,6 +39,31 @@ npt_override_ID3D12Device_CreateComputePipelineState(
    struct npt_command_ID3D12Device_CreateComputePipelineState *args,
    PFN_ID3D12Device_CreateComputePipelineState original);
 
+/* Stream-output declarations with a gap (no SemanticName), or outside
+ * the API's range, are refused before a back end sees them
+ * (npt_overrides_stream_output.c). */
+bool
+npt_so_decl_d3d11_is_valid(const D3D11_SO_DECLARATION_ENTRY *entries,
+                           UINT count, const UINT *strides, UINT num_strides,
+                           UINT rasterized);
+bool
+npt_so_decl_d3d12_is_valid(const D3D12_STREAM_OUTPUT_DESC *so);
+bool
+npt_so_decl_stream_is_valid(const D3D12_PIPELINE_STATE_STREAM_DESC *sd);
+bool
+npt_so_decl_state_object_is_valid(const D3D12_STATE_OBJECT_DESC *desc);
+extern struct npt_dispatch_id3d12device5_overrides npt_id3d12device5_overrides;
+extern struct npt_dispatch_id3d12device7_overrides npt_id3d12device7_overrides;
+HRESULT
+npt_override_ID3D11Device_CreateGeometryShaderWithStreamOutput(
+   struct npt_dispatch_context *ctx,
+   struct npt_command_ID3D11Device_CreateGeometryShaderWithStreamOutput *args,
+   PFN_ID3D11Device_CreateGeometryShaderWithStreamOutput original);
+extern struct npt_dispatch_id3d12pipelinelibrary_overrides
+   npt_id3d12pipelinelibrary_overrides;
+extern struct npt_dispatch_id3d12pipelinelibrary1_overrides
+   npt_id3d12pipelinelibrary1_overrides;
+
 /* Hooks Begin/End on the immediate context to maintain the per-query
  * pending list. */
 extern struct npt_dispatch_id3d11devicecontext_overrides
