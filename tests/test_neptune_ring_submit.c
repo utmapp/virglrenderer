@@ -18,9 +18,12 @@
 #include <time.h>
 #include <unistd.h>
 #include "neptune/npt_context.h"
+#include "neptune/npt_overrides.h"
+#include "neptune/npt_renderer.h"
 #include "neptune/npt_profile.h"
 #include "neptune/npt_ring.h"
 #include "neptune/neptune-protocol/npt_protocol_transport.h"
+#include "virgl_util.h"
 
 static int tests_run, tests_failed;
 
@@ -128,12 +131,20 @@ enum {
    /* Dedicated storage for a reply stream destroyed during the test. */
    RES2_ID = 2,
    RES2_SIZE = 4096,
+   /* Use separate storage so the test can free one ring independently. */
+   RES3_ID = 3,
+   RES3_SIZE = 16384,
+   OWN_RING_ID = 9,
 };
 
 struct rig_ring {
    uint64_t id;
    uint32_t tail_off, status_off, buf_off;
    uint32_t tail;
+   /* The memory the ring is in when not the rig's (RES_ID). */
+   uint8_t *mem;
+   /* The last virtqueue seqno a hold on the ring waits for. */
+   uint32_t vq;
 };
 
 struct rig {
@@ -168,9 +179,9 @@ rig_shm(size_t size, uint8_t **mem)
 }
 
 static bool
-rig_create_ring(struct rig *r, struct rig_ring *ring, uint64_t id,
-                uint32_t head_off, uint32_t tail_off, uint32_t status_off,
-                uint32_t buf_off)
+rig_create_ring_in(struct rig *r, struct rig_ring *ring, uint64_t id,
+                   uint32_t res_id, uint32_t head_off, uint32_t tail_off,
+                   uint32_t status_off, uint32_t buf_off)
 {
    *ring = (struct rig_ring){ .id = id, .tail_off = tail_off,
                               .status_off = status_off, .buf_off = buf_off };
@@ -180,13 +191,22 @@ rig_create_ring(struct rig *r, struct rig_ring *ring, uint64_t id,
                                                 NPT_TRANSPORT_RING_CREATE);
    cmd.header.cmd_size = sizeof(cmd);
    cmd.ring_id = id;
-   cmd.res_id = RES_ID;
+   cmd.res_id = res_id;
    cmd.head_offset = head_off;
    cmd.tail_offset = tail_off;
    cmd.status_offset = status_off;
    cmd.buffer_offset = buf_off;
    cmd.buffer_size = BUF_SIZE;
    return npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
+}
+
+static bool
+rig_create_ring(struct rig *r, struct rig_ring *ring, uint64_t id,
+                uint32_t head_off, uint32_t tail_off, uint32_t status_off,
+                uint32_t buf_off)
+{
+   return rig_create_ring_in(r, ring, id, RES_ID, head_off, tail_off,
+                             status_off, buf_off);
 }
 
 static bool
@@ -227,11 +247,12 @@ static bool
 rig_record(struct rig *r, struct rig_ring *ring, const void *cmds,
            uint32_t size)
 {
+   uint8_t *mem = ring->mem ? ring->mem : r->mem;
    for (uint32_t i = 0; i < size; i++)
-      r->mem[ring->buf_off + ((ring->tail + i) & (BUF_SIZE - 1))] =
+      mem[ring->buf_off + ((ring->tail + i) & (BUF_SIZE - 1))] =
          ((const uint8_t *)cmds)[i];
    ring->tail += size;
-   atomic_store((_Atomic uint32_t *)(void *)(r->mem + ring->tail_off),
+   atomic_store((_Atomic uint32_t *)(void *)(mem + ring->tail_off),
                 ring->tail);
 
    struct npt_cmd_notify_ring cmd;
@@ -258,6 +279,42 @@ rig_advance_ring(struct rig *r, struct rig_ring *ring, unsigned n)
          return false;
    }
    return true;
+}
+
+/* Hold `ring`, as a ring busy with long work is held: it is given a
+ * WAIT_VQ_SEQNO for a virtqueue seqno the context path has not submitted,
+ * then one command, all published.  *end is the position past both,
+ * which the ring reaches once rig_release_ring lets it go -- within
+ * NPT_RING_VIRTQUEUE_WAIT_NS, after which the ring gives up and the
+ * context is fatal. */
+static bool
+rig_hold_ring(struct rig *r, struct rig_ring *ring, uint32_t *end)
+{
+   struct npt_cmd_wait_virtqueue_seqno wait;
+   memset(&wait, 0, sizeof(wait));
+   wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_WAIT_VQ_SEQNO);
+   wait.header.cmd_size = sizeof(wait);
+   wait.ring_id = ring->id;
+   wait.seqno = ++ring->vq;
+   if (!rig_record(r, ring, &wait, sizeof(wait)) ||
+       !rig_advance_ring(r, ring, 1))
+      return false;
+   *end = ring->tail;
+   return true;
+}
+
+static bool
+rig_release_ring(struct rig *r, struct rig_ring *ring)
+{
+   struct npt_cmd_submit_virtqueue_seqno cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_SUBMIT_VQ_SEQNO);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.ring_id = ring->id;
+   cmd.seqno = ring->vq;
+   return npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
 }
 
 static bool
@@ -517,7 +574,7 @@ test_ring_stream_destroyed_while_job_runs(void)
                                                  NPT_TRANSPORT_RING_WAIT_PEER);
    wait.header.cmd_size = sizeof(wait);
    wait.ring_id = PEER_RING_ID;
-   wait.seqno = 24;
+   EXPECT(rig_hold_ring(&r, &r.peer, &wait.seqno));
    EXPECT(rig_submit(&r, r.ring.tail, 1, &wait, sizeof(wait)));
    EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
    usleep(50000);
@@ -527,7 +584,7 @@ test_ring_stream_destroyed_while_job_runs(void)
    munmap(mem2, RES2_SIZE);
    EXPECT(!r.ctx->cs_fatal_error);
 
-   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(rig_release_ring(&r, &r.peer));
    EXPECT(wait_retired(1));
    EXPECT(was_retired(0, 1, 1));
    /* The command ran and left the ring's stream alone. */
@@ -564,7 +621,9 @@ test_reply_window_destroyed_while_job_runs(void)
       NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_WAIT_PEER);
    inner.wait.header.cmd_size = sizeof(inner.wait);
    inner.wait.ring_id = PEER_RING_ID;
-   inner.wait.seqno = 24;
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.peer, &held_at));
+   inner.wait.seqno = held_at;
    inner.gate = gate_wait_cmd();
    rig_reply_res = RES2_ID;
    rig_reply_off = 0;
@@ -579,7 +638,7 @@ test_reply_window_destroyed_while_job_runs(void)
    npt_context_destroy_resource(r.ctx, RES2_ID);
    EXPECT(!r.ctx->cs_fatal_error);
 
-   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(rig_release_ring(&r, &r.peer));
    EXPECT(wait_retired(1));
    EXPECT(was_retired(0, 1, 1));
    EXPECT(!was_retired_fatal(0));
@@ -908,6 +967,85 @@ test_gate_wait_failed_fence(void)
    return 0;
 }
 
+/* A missing resource ID should incur only one wait for creation. */
+static int
+test_update_of_unknown_resource_waits_once(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct npt_cmd_resource_update cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RESOURCE, NPT_TRANSPORT_RESOURCE_UPDATE);
+   cmd.header.cmd_size = sizeof(cmd) + 8;
+   cmd.header.object_id = 0x5eed0000beefull;
+   cmd.byte_size = 8;
+   uint8_t buf[sizeof(cmd) + 8];
+   memset(buf, 0, sizeof(buf));
+   memcpy(buf, &cmd, sizeof(cmd));
+   struct timespec t0, t1;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   EXPECT(rig_record(&r, &r.ring, buf, sizeof(buf)));
+   for (int i = 0; i < 3000; i++) {
+      if (atomic_load((_Atomic uint32_t *)(void *)(r.mem + HEAD_OFF)) ==
+          r.ring.tail)
+         break;
+      usleep(1000);
+   }
+   clock_gettime(CLOCK_MONOTONIC, &t1);
+   const long ms = (t1.tv_sec - t0.tv_sec) * 1000 +
+                   (t1.tv_nsec - t0.tv_nsec) / 1000000;
+   fprintf(stderr, "(ran after %ld ms) ", ms);
+   EXPECT(rig_drained(&r));
+   EXPECT(ms >= 900 && ms < 1800);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+static void *fence_vtbl[64];
+static struct { void **vtbl; } fence_obj = { fence_vtbl };
+
+/* Track waits by COM identity across interface pointers. */
+static void *alias_vtbl[64];
+static struct { void **vtbl; } alias_obj = { alias_vtbl };
+
+/* An ID for which the guest never sends a create. */
+enum { NEVER_RING_ID = 4242 };
+
+/* A resource of its own for rings the bound tests make: each ring's words
+ * and buffer in a slot of their own, since a running ring writes its
+ * status word and a ring made on words not zero is refused. */
+enum {
+   RES4_ID = 4,
+   RES4_SLOT = 8192,
+   RES4_SLOTS = 16,
+   RES4_SIZE = RES4_SLOT * RES4_SLOTS,
+};
+
+/* Drain published commands on DESTROY_RING */
+
+static void *drain_vtbl[64];
+static struct { void **vtbl; } drain_output = { drain_vtbl },
+                               drain_device = { drain_vtbl };
+
+static void *block_vtbl[64];
+static struct { void **vtbl; } block_output = { block_vtbl };
+
+enum { DRAIN_OUTPUT_ID = 0x600, DRAIN_DEVICE_ID = 0x601,
+       BLOCK_OUTPUT_ID = 0x602 };
+
+static void *counted_vtbl[8];
+static struct { void **vtbl; } counted_obj = { counted_vtbl };
+
+enum { COUNTED_ID = 0x500 };
+
+/* Release the guest's object while a ring is using it in a backend call. The
+ * host must retain the last reference until that call returns. */
+static void *held_vtbl[64];
+static struct { void **vtbl; } held_output = { held_vtbl };
+enum { HELD_OUTPUT_ID = 0x604 };
+
 /* The submitted command cannot replace its own reply stream. */
 static int
 test_submission_sets_no_reply_stream(void)
@@ -931,6 +1069,10 @@ test_submission_sets_no_reply_stream(void)
    rig_fini(&r);
    return 0;
 }
+
+/* Reusing a live ID for a different object must fail the context. */
+static void *other_vtbl[8];
+static struct { void **vtbl; } other_obj = { other_vtbl };
 
 int
 main(void)
@@ -956,6 +1098,7 @@ main(void)
    RUN(test_submission_to_destroyed_ring);
    RUN(test_gate_wait_unknown_fence);
    RUN(test_gate_wait_failed_fence);
+   RUN(test_update_of_unknown_resource_waits_once);
    RUN(test_submission_never_reached);
    RUN(test_submission_sets_no_reply_stream);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);

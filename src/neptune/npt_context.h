@@ -512,20 +512,35 @@ npt_context_object_is(struct npt_context *ctx, uint64_t id,
 bool
 npt_context_object_failed(struct npt_context *ctx, uint64_t id);
 
-/* Returns the pointer when the registered type is compatible with
- * `expected` (exact match, or either is an ancestor of the other;
- * IUNKNOWN matches anything).  On miss / type-mismatch logs the
- * violation and returns NULL; non-permissive lookups also mark the
- * decoder fatal so the ring tears down.  (The generated dispatch goes
- * through npt_cs_handle_lookup instead, which records a decoder-private
- * miss it may absorb.)  IUNKNOWN-expected lookups are permissive: a
- * missing id returns NULL silently to accommodate the
- * COM_RELEASE-vs-Create race. */
+/* npt_context_try_lookup_object without a decoder: the object `id` names,
+ * for a raw call into the vtable of `want`, or NULL with nothing recorded
+ * or logged. */
+void *
+npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
+                             npt_object_type want);
+
+/* Try the requested interfaces in order and return the matching index in
+ * *which. A single lookup waits for a pending Create at most once. */
+void *
+npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
+                                 const npt_object_type *want, unsigned n,
+                                 unsigned *which);
+
+/* Return an interface pointer suitable for calls through the expected vtable.
+ */
 void *
 npt_context_lookup_object(struct npt_context *ctx,
                           struct npt_cs_decoder *dec,
                           uint64_t id,
                           npt_object_type expected);
+
+/* The same, with a miss (no such id, or one of another type) left to the
+ * caller: NULL and the decoder as it was. */
+void *
+npt_context_try_lookup_object(struct npt_context *ctx,
+                              struct npt_cs_decoder *dec,
+                              uint64_t id,
+                              npt_object_type expected);
 
 /* npt_context_lookup_object for an id which may name any of `n`
  * interfaces: the pointer for the first of `expected` the object can be

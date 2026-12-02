@@ -745,11 +745,9 @@ npt_context_unregister_object(struct npt_context *ctx, uint64_t id)
 
 /* Accept on exact match, downcast (registered is a descendant of
  * expected), upcast (expected is a descendant of registered), or
- * IUnknown either way.  Upcast is defensive: Create paths can return
- * a base-interface pointer whose host implementation is most-derived
- * in the chain.  D3D/DXGI single-inheritance ABI places the derived
- * vtable at the same physical pointer as the base, so dispatch is
- * still well defined; unrelated chains still fail. */
+ * IUnknown either way.  For npt_context_object_is, which picks an API
+ * family; a lookup whose result has slots called on it uses
+ * npt_object_type_has_slots_of instead. */
 static bool
 npt_object_type_is_compatible(npt_object_type actual,
                               npt_object_type expected)
@@ -800,10 +798,16 @@ npt_context_object_failed(struct npt_context *ctx, uint64_t id)
    return failed;
 }
 
-/* Look up id once and return the first compatible interface in expected.
- * Store its index in *which. For a nonzero ID that fails a strict lookup, set
- * *miss. The caller decides whether to fail decoding or let generated
- * dispatch handle the missing object. */
+/* A registration must supply every vtable slot of the requested interface. */
+static bool
+npt_object_type_has_slots_of(npt_object_type type, npt_object_type want)
+{
+   return type == want || npt_object_type_has_ancestor(type, want);
+}
+
+/* Select the first callable interface in expected and store its index in
+ * *which. Report strict lookup failures for nonzero IDs through *miss. The
+ * caller decides whether the miss is fatal. */
 static void *
 npt_context_lookup_object_impl(struct npt_context *ctx,
                                struct npt_cs_decoder *dec,
@@ -830,7 +834,8 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
       ce = &dec->lookup_cache[slot];
       if (likely(ce->id == id && ce->gen == gen)) {
          for (unsigned i = 0; i < n; i++) {
-            if (likely(npt_object_type_is_compatible(
+            if (likely(expected[i] == NPT_OBJECT_TYPE_IUNKNOWN ||
+                       npt_object_type_has_slots_of(
                           (npt_object_type)ce->type, expected[i]))) {
                if (npt_profile_enabled())
                   npt_profile_record_lookup(0, false, 0);
@@ -865,15 +870,30 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
       obj = NULL;
    const npt_object_type actual = obj ? obj->type : (npt_object_type)0;
    void *host_ptr = obj ? obj->host_ptr : NULL;
-   /* Each type is tried in turn. */
+   /* The generated caller invokes methods through the requested interface.
+    * Return a pointer from a compatible registration. */
    bool ok = false;
+   bool resolved = false;
+   struct npt_identity *ident = NULL;
    for (unsigned i = 0; obj && !ok && i < n; i++) {
-      ok = npt_object_type_is_compatible(actual, expected[i]);
+      if (expected[i] == NPT_OBJECT_TYPE_IUNKNOWN ||
+          npt_object_type_has_slots_of(actual, expected[i])) {
+         ok = true;
+      } else {
+         if (!ident)
+            ident = npt_identity_find_locked(ctx, obj->identity);
+         const struct npt_object *as =
+            ident ? npt_identity_pick_locked(ctx, ident, expected[i]) : NULL;
+         if (as && npt_object_type_has_slots_of(as->type, expected[i])) {
+            host_ptr = as->host_ptr;
+            ok = resolved = true;
+         }
+      }
       if (ok && which)
          *which = i;
    }
    mtx_unlock(&ctx->object_mutex);
-   if (obj && ce) {
+   if (obj && ce && !resolved) {
       /* Stamp the generation read before the table lookup: an unregister
        * that raced it bumps past this value and the entry reads stale. */
       ce->id = id;
@@ -888,6 +908,10 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
 
    if (likely(ok))
       return host_ptr;
+
+   /* An omitted miss output denotes a silent probe. */
+   if (!miss)
+      return NULL;
 
    char want[64] = "";
    for (unsigned i = 0, len = 0; i < n && len < sizeof(want); i++)
@@ -935,6 +959,31 @@ npt_context_lookup_object_any(struct npt_context *ctx,
    if (miss && dec)
       npt_cs_decoder_set_fatal(dec);
    return obj;
+}
+
+void *
+npt_context_try_lookup_object(struct npt_context *ctx,
+                              struct npt_cs_decoder *dec,
+                              uint64_t id,
+                              npt_object_type expected)
+{
+   return npt_context_lookup_object_impl(ctx, dec, id, &expected, 1, NULL,
+                                         NULL);
+}
+
+void *
+npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
+                             npt_object_type want)
+{
+   return npt_context_lookup_object_impl(ctx, NULL, id, &want, 1, NULL, NULL);
+}
+
+void *
+npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
+                                 const npt_object_type *want, unsigned n,
+                                 unsigned *which)
+{
+   return npt_context_lookup_object_impl(ctx, NULL, id, want, n, which, NULL);
 }
 
 void

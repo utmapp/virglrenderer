@@ -261,17 +261,18 @@ npt_shared_open_res(struct npt_context *ctx, uint64_t device_id,
     * producer exports opens in a D3D12 consumer and the reverse -- but the
     * entry point is per-family: a D3D12 device has no
     * ID3D11Device::OpenSharedResource, and its vtable holds an unrelated
-    * method at that slot.  Pick the family from the object table, keeping
-    * a typed lookup in each branch so a non-device id reaches neither
-    * call.  Only a definitely-D3D12 device takes the D3D12 branch: a
-    * device registered under no precise type answers to both queries, and
-    * D3D11 is the default family. */
-   const bool is_d3d12 =
-      npt_context_object_is(ctx, device_id, NPT_OBJECT_TYPE_ID3D12DEVICE) &&
-      !npt_context_object_is(ctx, device_id, NPT_OBJECT_TYPE_ID3D11DEVICE);
-   void *device = npt_context_lookup_object(
-      ctx, NULL, device_id,
-      is_d3d12 ? NPT_OBJECT_TYPE_ID3D12DEVICE : NPT_OBJECT_TYPE_ID3D11DEVICE);
+    * method at that slot.  So the device is taken only as a device of the
+    * family whose slot is called (npt_context_lookup_object_as_any, one
+    * lookup for both), D3D11 first, the default family; an id which is
+    * neither -- one known only as IUnknown included -- reaches no call. */
+   static const npt_object_type device_types[] = {
+      NPT_OBJECT_TYPE_ID3D11DEVICE,
+      NPT_OBJECT_TYPE_ID3D12DEVICE,
+   };
+   unsigned which = 0;
+   void *device = npt_context_lookup_object_as_any(
+      ctx, device_id, device_types, ARRAY_SIZE(device_types), &which);
+   const bool is_d3d12 = device && which == 1;
    if (!device) {
       npt_log("shared: open: device id 0x%016" PRIx64 " not found", device_id);
       return NPT_E_INVALIDARG;
