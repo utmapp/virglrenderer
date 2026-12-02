@@ -982,6 +982,16 @@ npt_context_lookup_object_any(struct npt_context *ctx,
 }
 
 void *
+npt_context_try_lookup_object(struct npt_context *ctx,
+                              struct npt_cs_decoder *dec,
+                              uint64_t id,
+                              npt_object_type expected)
+{
+   return npt_context_lookup_object_impl(ctx, dec, id, &expected, 1, NULL,
+                                         NULL, false);
+}
+
+void *
 npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
                              npt_object_type want)
 {

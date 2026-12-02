@@ -168,11 +168,13 @@ npt_heap12_create_from_shmem(struct npt_context *ctx,
       goto err_unpin;
    }
 
-   void *device = npt_context_lookup_object(ctx, dec, device_id,
-                                            NPT_OBJECT_TYPE_IUNKNOWN);
+   /* The back end takes it as an ID3D12Device: an object registered as
+    * anything else (IUnknown included) is refused, not handed over. */
+   void *device = npt_context_try_lookup_object(ctx, dec, device_id,
+                                                NPT_OBJECT_TYPE_ID3D12DEVICE);
    if (!device) {
-      npt_log("create_heap_from_shmem: device id 0x%016" PRIx64
-              " not registered", device_id);
+      npt_log("create_heap_from_shmem: id 0x%016" PRIx64
+              " is no ID3D12Device", device_id);
       hr = NPT_E_INVALIDARG;
       goto err_unpin;
    }

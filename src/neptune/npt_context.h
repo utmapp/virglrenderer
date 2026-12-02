@@ -527,9 +527,9 @@ npt_context_object_is(struct npt_context *ctx, uint64_t id,
 bool
 npt_context_object_failed(struct npt_context *ctx, uint64_t id);
 
-/* The lookup of npt_context_lookup_object without a decoder: the object
- * `id` names, for a raw call into the vtable of `want`, or NULL with
- * nothing recorded or logged. */
+/* npt_context_try_lookup_object without a decoder: the object `id` names,
+ * for a raw call into the vtable of `want`, or NULL with nothing recorded
+ * or logged. */
 void *
 npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
                              npt_object_type want);
@@ -559,6 +559,14 @@ npt_context_lookup_object(struct npt_context *ctx,
                           struct npt_cs_decoder *dec,
                           uint64_t id,
                           npt_object_type expected);
+
+/* The same, with a miss (no such id, or one of another type) left to the
+ * caller: NULL and the decoder as it was. */
+void *
+npt_context_try_lookup_object(struct npt_context *ctx,
+                              struct npt_cs_decoder *dec,
+                              uint64_t id,
+                              npt_object_type expected);
 
 /* npt_context_lookup_object for an id which may name any of `n`
  * interfaces: the pointer for the first of `expected` the object can be
