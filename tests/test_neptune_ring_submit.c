@@ -940,6 +940,44 @@ test_gate_wait_failed_fence(void)
    return 0;
 }
 
+/* A resource update naming an id nothing registers waits once for a
+ * Create that never comes -- not once for each API it tries the id as --
+ * so the ring stalls well inside the guest's GPU timeout. */
+static int
+test_update_of_unknown_resource_waits_once(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct npt_cmd_resource_update cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RESOURCE, NPT_TRANSPORT_RESOURCE_UPDATE);
+   cmd.header.cmd_size = sizeof(cmd) + 8;
+   cmd.header.object_id = 0x5eed0000beefull;
+   cmd.byte_size = 8;
+   uint8_t buf[sizeof(cmd) + 8];
+   memset(buf, 0, sizeof(buf));
+   memcpy(buf, &cmd, sizeof(cmd));
+   struct timespec t0, t1;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   EXPECT(rig_record(&r, &r.ring, buf, sizeof(buf)));
+   for (int i = 0; i < 3000; i++) {
+      if (atomic_load((_Atomic uint32_t *)(void *)(r.mem + HEAD_OFF)) ==
+          r.ring.tail)
+         break;
+      usleep(1000);
+   }
+   clock_gettime(CLOCK_MONOTONIC, &t1);
+   const long ms = (t1.tv_sec - t0.tv_sec) * 1000 +
+                   (t1.tv_nsec - t0.tv_nsec) / 1000000;
+   fprintf(stderr, "(ran after %ld ms) ", ms);
+   EXPECT(rig_drained(&r));
+   EXPECT(ms >= 900 && ms < 1800);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
 int
 main(void)
 {
@@ -964,6 +1002,7 @@ main(void)
    RUN(test_submission_to_destroyed_ring);
    RUN(test_gate_wait_unknown_fence);
    RUN(test_gate_wait_failed_fence);
+   RUN(test_update_of_unknown_resource_waits_once);
    RUN(test_submission_never_reached);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;

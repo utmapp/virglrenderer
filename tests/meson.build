@@ -130,6 +130,7 @@ if with_neptune
       ['test_neptune_async_create', 'test_neptune_async_create.c'],
       ['test_neptune_ring_submit', 'test_neptune_ring_submit.c'],
       ['test_neptune_stream_output', 'test_neptune_stream_output.c'],
+      ['test_neptune_slot_types', 'test_neptune_slot_types.c'],
    ]
 
    # Neptune init forks the render server, so point at the in-tree

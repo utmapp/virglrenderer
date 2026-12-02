@@ -517,6 +517,24 @@ npt_context_object_is(struct npt_context *ctx, uint64_t id,
 bool
 npt_context_object_failed(struct npt_context *ctx, uint64_t id);
 
+/* The object `id` names, for a raw call into the vtable of `want`: only
+ * when it is registered as `want` or an interface derived from it, either
+ * under `id` or, when `id` is registered as IUnknown or a base interface,
+ * under another id of the same object.  NULL otherwise, with no miss
+ * recorded or logged: npt_context_lookup_object's compatibility check
+ * accepts an IUnknown entry, whose vtable may not have the slot. */
+void *
+npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
+                             npt_object_type want);
+
+/* npt_context_lookup_object_as for the first of the `n` types of `want`
+ * the object can be called as (its index in *which), in one lookup: an id
+ * nothing registers waits for its Create once, not once per type. */
+void *
+npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
+                                 const npt_object_type *want, unsigned n,
+                                 unsigned *which);
+
 /* Returns the pointer when the registered type is compatible with
  * `expected` (exact match, or either is an ancestor of the other;
  * IUNKNOWN matches anything).  On miss / type-mismatch logs the

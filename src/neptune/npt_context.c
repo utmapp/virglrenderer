@@ -800,6 +800,62 @@ npt_context_object_failed(struct npt_context *ctx, uint64_t id)
    return failed;
 }
 
+/* Whether an object registered as `type` has every vtable slot of `want`:
+ * the same interface or one derived from it.  Unlike
+ * npt_object_type_is_compatible, neither IUnknown nor a base interface
+ * qualifies. */
+static bool
+npt_object_type_has_slots_of(npt_object_type type, npt_object_type want)
+{
+   return type == want || npt_object_type_has_ancestor(type, want);
+}
+
+void *
+npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
+                                 const npt_object_type *want, unsigned n,
+                                 unsigned *which)
+{
+   if (!id)
+      return NULL;
+   mtx_lock(&ctx->object_mutex);
+   const struct hash_entry *entry =
+      _mesa_hash_table_search(ctx->object_table, &id);
+   struct npt_object *obj = entry ? entry->data : NULL;
+   if (!obj && npt_ring_current())
+      obj = npt_context_await_object_locked(ctx, id);
+   obj = npt_context_settle_locked(ctx, obj);
+   void *host_ptr = NULL;
+   struct npt_identity *ident = NULL;
+   for (unsigned i = 0; obj && obj->host_ptr && !host_ptr && i < n; i++) {
+      const struct npt_object *as = obj;
+      if (!npt_object_type_has_slots_of(obj->type, want[i])) {
+         /* Registered as IUnknown, or as a base interface: the object may
+          * still be registered as `want[i]` under another id of its
+          * identity, which then names the pointer whose vtable has the
+          * slots. */
+         if (!ident)
+            ident = npt_identity_find_locked(ctx, obj->identity);
+         as = ident ? npt_identity_pick_locked(ctx, ident, want[i]) : NULL;
+         if (as && !npt_object_type_has_slots_of(as->type, want[i]))
+            as = NULL;
+      }
+      if (as && as->host_ptr) {
+         host_ptr = as->host_ptr;
+         if (which)
+            *which = i;
+      }
+   }
+   mtx_unlock(&ctx->object_mutex);
+   return host_ptr;
+}
+
+void *
+npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
+                             npt_object_type want)
+{
+   return npt_context_lookup_object_as_any(ctx, id, &want, 1, NULL);
+}
+
 /* The object `id` names as the first of the `n` types of `expected` it
  * is compatible with, that type's index in *which.  On a non-permissive
  * failure of a nonzero id, sets *miss and leaves the error policy to the
