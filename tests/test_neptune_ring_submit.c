@@ -863,6 +863,34 @@ test_submission_to_destroyed_ring(void)
    return 0;
 }
 
+/* A submission for a position past the tail, which the guest never
+ * publishes, is fatal once the ring has sat empty for a second, rather
+ * than holding its timeline -- and every fence behind it -- until the ring
+ * goes.  Its fence goes then, with the ring saying FATAL. */
+static int
+test_submission_never_reached(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct timespec t0, t1;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   EXPECT(rig_submit(&r, r.ring.tail + 24, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   for (int i = 0; i < 3000 && !r.ctx->cs_fatal_error; i++)
+      usleep(1000);
+   clock_gettime(CLOCK_MONOTONIC, &t1);
+   EXPECT(r.ctx->cs_fatal_error);
+   const long ms = (t1.tv_sec - t0.tv_sec) * 1000 +
+                   (t1.tv_nsec - t0.tv_nsec) / 1000000;
+   fprintf(stderr, "(fatal after %ld ms) ", ms);
+   EXPECT(ms >= 900 && ms < 2000);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(was_retired_fatal(0));
+   rig_fini(&r);
+   return 0;
+}
+
 /* A gate wait on an id nothing registers is fatal after one wait for a
  * create that never comes -- not one wait per fence type -- so the ring
  * stalls well inside the guest's GPU timeout. */
@@ -936,6 +964,7 @@ main(void)
    RUN(test_submission_to_destroyed_ring);
    RUN(test_gate_wait_unknown_fence);
    RUN(test_gate_wait_failed_fence);
+   RUN(test_submission_never_reached);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
 }
