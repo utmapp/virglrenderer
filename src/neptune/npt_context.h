@@ -517,12 +517,9 @@ npt_context_object_is(struct npt_context *ctx, uint64_t id,
 bool
 npt_context_object_failed(struct npt_context *ctx, uint64_t id);
 
-/* The object `id` names, for a raw call into the vtable of `want`: only
- * when it is registered as `want` or an interface derived from it, either
- * under `id` or, when `id` is registered as IUnknown or a base interface,
- * under another id of the same object.  NULL otherwise, with no miss
- * recorded or logged: npt_context_lookup_object's compatibility check
- * accepts an IUnknown entry, whose vtable may not have the slot. */
+/* The lookup of npt_context_lookup_object without a decoder: the object
+ * `id` names, for a raw call into the vtable of `want`, or NULL with
+ * nothing recorded or logged. */
 void *
 npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
                              npt_object_type want);
@@ -535,9 +532,12 @@ npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
                                  const npt_object_type *want, unsigned n,
                                  unsigned *which);
 
-/* Returns the pointer when the registered type is compatible with
- * `expected` (exact match, or either is an ancestor of the other;
- * IUNKNOWN matches anything).  On miss / type-mismatch logs the
+/* Returns the pointer through which `expected`'s vtable slots may be
+ * called: the object `id` names when it is registered as `expected` or an
+ * interface derived from it, either under `id` or -- when `id` is
+ * registered as IUnknown or a base interface -- under another id of the
+ * same object.  IUNKNOWN as `expected` matches any object.  On miss /
+ * type-mismatch logs the
  * violation and returns NULL; non-permissive lookups also mark the
  * decoder fatal so the ring tears down.  (The generated dispatch goes
  * through npt_cs_handle_lookup instead, which records a decoder-private
