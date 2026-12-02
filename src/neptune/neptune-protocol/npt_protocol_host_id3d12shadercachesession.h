@@ -68,6 +68,10 @@ npt_decode_ID3D12ShaderCacheSession_FindValue_args_temp(struct npt_cs_decoder *d
 
 
     if (*args->pValueSize) {
+        if ((uint64_t)(*args->pValueSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pValue = npt_cs_decoder_alloc_temp(dec, *args->pValueSize);
         if (!args->pValue) return;
         memset(args->pValue, 0, *args->pValueSize);

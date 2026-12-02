@@ -883,6 +883,8 @@ static inline void
 npt_replace_ID3D12Device_CreateCommandList_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CreateCommandList *args)
 {
     args->pCommandAllocator = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCommandAllocator, NPT_OBJECT_TYPE_ID3D12COMMANDALLOCATOR);
+    if (!args->pCommandAllocator)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pInitialState = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pInitialState, NPT_OBJECT_TYPE_ID3D12PIPELINESTATE);
 }
 
@@ -3531,6 +3533,8 @@ static inline void
 npt_replace_ID3D12Device_CreatePlacedResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CreatePlacedResource *args)
 {
     args->pHeap = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pHeap, NPT_OBJECT_TYPE_ID3D12HEAP);
+    if (!args->pHeap)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3870,6 +3874,8 @@ static inline void
 npt_replace_ID3D12Device_CreateSharedHandle_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CreateSharedHandle *args)
 {
     args->pObject = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pObject, NPT_OBJECT_TYPE_ID3D12DEVICECHILD);
+    if (!args->pObject)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4327,9 +4333,12 @@ static inline void
 npt_replace_ID3D12Device_MakeResident_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_MakeResident *args)
 {
     if (args->ppObjects) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++) {
             args->ppObjects[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppObjects[_i], NPT_OBJECT_TYPE_ID3D12PAGEABLE);
+            if (!args->ppObjects[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -4479,9 +4488,12 @@ static inline void
 npt_replace_ID3D12Device_Evict_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_Evict *args)
 {
     if (args->ppObjects) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++) {
             args->ppObjects[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppObjects[_i], NPT_OBJECT_TYPE_ID3D12PAGEABLE);
+            if (!args->ppObjects[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -4920,6 +4932,10 @@ npt_decode_ID3D12Device_GetCopyableFootprints_args_temp(struct npt_cs_decoder *d
 
 
     if (args->NumSubresources) {
+        if ((uint64_t)(args->NumSubresources) > (UINT64_C(64) << 20) / sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pLayouts = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT), args->NumSubresources);
         if (!args->pLayouts) return;
         memset(args->pLayouts, 0, sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT) * args->NumSubresources);
@@ -4928,6 +4944,10 @@ npt_decode_ID3D12Device_GetCopyableFootprints_args_temp(struct npt_cs_decoder *d
     }
     args->_cap_pLayouts = args->pLayouts ? (uint64_t)(args->NumSubresources) : 0;
     if (args->NumSubresources) {
+        if ((uint64_t)(args->NumSubresources) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumRows = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumSubresources);
         if (!args->pNumRows) return;
         memset(args->pNumRows, 0, sizeof(UINT) * args->NumSubresources);
@@ -4936,6 +4956,10 @@ npt_decode_ID3D12Device_GetCopyableFootprints_args_temp(struct npt_cs_decoder *d
     }
     args->_cap_pNumRows = args->pNumRows ? (uint64_t)(args->NumSubresources) : 0;
     if (args->NumSubresources) {
+        if ((uint64_t)(args->NumSubresources) > (UINT64_C(64) << 20) / sizeof(UINT64)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pRowSizeInBytes = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT64), args->NumSubresources);
         if (!args->pRowSizeInBytes) return;
         memset(args->pRowSizeInBytes, 0, sizeof(UINT64) * args->NumSubresources);
@@ -5604,6 +5628,10 @@ npt_decode_ID3D12Device_GetResourceTiling_args_temp(struct npt_cs_decoder *dec,
 
 
     if ((args->pNumSubresourceTilings ? *args->pNumSubresourceTilings : 0)) {
+        if ((uint64_t)((args->pNumSubresourceTilings ? *args->pNumSubresourceTilings : 0)) > (UINT64_C(64) << 20) / sizeof(D3D12_SUBRESOURCE_TILING)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pSubresourceTilingsForNonPackedMips = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_SUBRESOURCE_TILING), (args->pNumSubresourceTilings ? *args->pNumSubresourceTilings : 0));
         if (!args->pSubresourceTilingsForNonPackedMips) return;
         memset(args->pSubresourceTilingsForNonPackedMips, 0, sizeof(D3D12_SUBRESOURCE_TILING) * (args->pNumSubresourceTilings ? *args->pNumSubresourceTilings : 0));
@@ -5617,6 +5645,8 @@ static inline void
 npt_replace_ID3D12Device_GetResourceTiling_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_GetResourceTiling *args)
 {
     args->pTiledResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pTiledResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pTiledResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6289,9 +6319,12 @@ static inline void
 npt_replace_ID3D12Device1_SetResidencyPriority_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device1_SetResidencyPriority *args)
 {
     if (args->ppObjects) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++) {
             args->ppObjects[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppObjects[_i], NPT_OBJECT_TYPE_ID3D12PAGEABLE);
+            if (!args->ppObjects[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -6933,11 +6966,16 @@ static inline void
 npt_replace_ID3D12Device3_EnqueueMakeResident_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device3_EnqueueMakeResident *args)
 {
     if (args->ppObjects) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumObjects); _i++) {
             args->ppObjects[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppObjects[_i], NPT_OBJECT_TYPE_ID3D12PAGEABLE);
+            if (!args->ppObjects[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
     args->pFenceToSignal = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pFenceToSignal, NPT_OBJECT_TYPE_ID3D12FENCE);
+    if (!args->pFenceToSignal)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7992,6 +8030,10 @@ npt_decode_ID3D12Device4_GetResourceAllocationInfo1_args_temp(struct npt_cs_deco
 
 
     if (args->numResourceDescs) {
+        if ((uint64_t)(args->numResourceDescs) > (UINT64_C(64) << 20) / sizeof(D3D12_RESOURCE_ALLOCATION_INFO1)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pResourceAllocationInfo1 = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_RESOURCE_ALLOCATION_INFO1), args->numResourceDescs);
         if (!args->pResourceAllocationInfo1) return;
         memset(args->pResourceAllocationInfo1, 0, sizeof(D3D12_RESOURCE_ALLOCATION_INFO1) * args->numResourceDescs);
@@ -8177,6 +8219,8 @@ static inline void
 npt_replace_ID3D12Device5_CreateLifetimeTracker_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device5_CreateLifetimeTracker *args)
 {
     args->pOwner = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pOwner, NPT_OBJECT_TYPE_ID3D12LIFETIMEOWNER);
+    if (!args->pOwner)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8438,6 +8482,10 @@ npt_decode_ID3D12Device5_EnumerateMetaCommands_args_temp(struct npt_cs_decoder *
     /* Allocate temp storage for output-only parameters */
 
     if (*args->pNumMetaCommands) {
+        if ((uint64_t)(*args->pNumMetaCommands) > (UINT64_C(64) << 20) / sizeof(D3D12_META_COMMAND_DESC)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pDescs = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_META_COMMAND_DESC), *args->pNumMetaCommands);
         if (!args->pDescs) return;
         memset(args->pDescs, 0, sizeof(D3D12_META_COMMAND_DESC) * *args->pNumMetaCommands);
@@ -8603,6 +8651,10 @@ npt_decode_ID3D12Device5_EnumerateMetaCommandParameters_args_temp(struct npt_cs_
     memset(args->pTotalStructureSizeInBytes, 0, sizeof(UINT));
 
     if (*args->pParameterCount) {
+        if ((uint64_t)(*args->pParameterCount) > (UINT64_C(64) << 20) / sizeof(D3D12_META_COMMAND_PARAMETER_DESC)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pParameterDescs = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_META_COMMAND_PARAMETER_DESC), *args->pParameterCount);
         if (!args->pParameterDescs) return;
         memset(args->pParameterDescs, 0, sizeof(D3D12_META_COMMAND_PARAMETER_DESC) * *args->pParameterCount);
@@ -9570,6 +9622,8 @@ npt_replace_ID3D12Device7_AddToStateObject_args_handle(struct npt_dispatch_conte
     if (args->pAddition)
         npt_replace_D3D12_STATE_OBJECT_DESC_handle(ctx, (D3D12_STATE_OBJECT_DESC *)args->pAddition);
     args->pStateObjectToGrowFrom = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pStateObjectToGrowFrom, NPT_OBJECT_TYPE_ID3D12STATEOBJECT);
+    if (!args->pStateObjectToGrowFrom)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9892,6 +9946,10 @@ npt_decode_ID3D12Device8_GetResourceAllocationInfo2_args_temp(struct npt_cs_deco
 
 
     if (args->numResourceDescs) {
+        if ((uint64_t)(args->numResourceDescs) > (UINT64_C(64) << 20) / sizeof(D3D12_RESOURCE_ALLOCATION_INFO1)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pResourceAllocationInfo1 = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_RESOURCE_ALLOCATION_INFO1), args->numResourceDescs);
         if (!args->pResourceAllocationInfo1) return;
         memset(args->pResourceAllocationInfo1, 0, sizeof(D3D12_RESOURCE_ALLOCATION_INFO1) * args->numResourceDescs);
@@ -10306,6 +10364,8 @@ static inline void
 npt_replace_ID3D12Device8_CreatePlacedResource1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device8_CreatePlacedResource1 *args)
 {
     args->pHeap = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pHeap, NPT_OBJECT_TYPE_ID3D12HEAP);
+    if (!args->pHeap)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10602,6 +10662,10 @@ npt_decode_ID3D12Device8_GetCopyableFootprints1_args_temp(struct npt_cs_decoder 
 
 
     if (args->NumSubresources) {
+        if ((uint64_t)(args->NumSubresources) > (UINT64_C(64) << 20) / sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pLayouts = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT), args->NumSubresources);
         if (!args->pLayouts) return;
         memset(args->pLayouts, 0, sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT) * args->NumSubresources);
@@ -10610,6 +10674,10 @@ npt_decode_ID3D12Device8_GetCopyableFootprints1_args_temp(struct npt_cs_decoder 
     }
     args->_cap_pLayouts = args->pLayouts ? (uint64_t)(args->NumSubresources) : 0;
     if (args->NumSubresources) {
+        if ((uint64_t)(args->NumSubresources) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumRows = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumSubresources);
         if (!args->pNumRows) return;
         memset(args->pNumRows, 0, sizeof(UINT) * args->NumSubresources);
@@ -10618,6 +10686,10 @@ npt_decode_ID3D12Device8_GetCopyableFootprints1_args_temp(struct npt_cs_decoder 
     }
     args->_cap_pNumRows = args->pNumRows ? (uint64_t)(args->NumSubresources) : 0;
     if (args->NumSubresources) {
+        if ((uint64_t)(args->NumSubresources) > (UINT64_C(64) << 20) / sizeof(UINT64)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pRowSizeInBytes = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT64), args->NumSubresources);
         if (!args->pRowSizeInBytes) return;
         memset(args->pRowSizeInBytes, 0, sizeof(UINT64) * args->NumSubresources);
@@ -11573,6 +11645,8 @@ static inline void
 npt_replace_ID3D12Device10_CreatePlacedResource2_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device10_CreatePlacedResource2 *args)
 {
     args->pHeap = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pHeap, NPT_OBJECT_TYPE_ID3D12HEAP);
+    if (!args->pHeap)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -12097,6 +12171,10 @@ npt_decode_ID3D12Device12_GetResourceAllocationInfo3_args_temp(struct npt_cs_dec
 
 
     if (args->numResourceDescs) {
+        if ((uint64_t)(args->numResourceDescs) > (UINT64_C(64) << 20) / sizeof(D3D12_RESOURCE_ALLOCATION_INFO1)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pResourceAllocationInfo1 = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D12_RESOURCE_ALLOCATION_INFO1), args->numResourceDescs);
         if (!args->pResourceAllocationInfo1) return;
         memset(args->pResourceAllocationInfo1, 0, sizeof(D3D12_RESOURCE_ALLOCATION_INFO1) * args->numResourceDescs);

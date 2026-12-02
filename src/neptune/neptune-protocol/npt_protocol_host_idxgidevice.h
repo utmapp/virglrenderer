@@ -397,6 +397,10 @@ npt_decode_IDXGIDevice_QueryResourceResidency_args_temp(struct npt_cs_decoder *d
     /* Allocate temp storage for output-only parameters */
 
     if (args->NumResources) {
+        if ((uint64_t)(args->NumResources) > (UINT64_C(64) << 20) / sizeof(DXGI_RESIDENCY)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pResidencyStatus = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_RESIDENCY), args->NumResources);
         if (!args->pResidencyStatus) return;
         memset(args->pResidencyStatus, 0, sizeof(DXGI_RESIDENCY) * args->NumResources);
@@ -411,9 +415,12 @@ static inline void
 npt_replace_IDXGIDevice_QueryResourceResidency_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIDevice_QueryResourceResidency *args)
 {
     if (args->ppResources) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++)
-            args->ppResources[_i] = npt_cs_handle_lookup(ctx,
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++) {
+            args->ppResources[_i] = npt_cs_handle_lookup_wait(ctx,
                 (npt_object_id)(uintptr_t)args->ppResources[_i], NPT_OBJECT_TYPE_IUNKNOWN);
+            if (!args->ppResources[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -1083,9 +1090,12 @@ static inline void
 npt_replace_IDXGIDevice2_OfferResources_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIDevice2_OfferResources *args)
 {
     if (args->ppResources) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++) {
             args->ppResources[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppResources[_i], NPT_OBJECT_TYPE_IDXGIRESOURCE);
+            if (!args->ppResources[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -1234,6 +1244,10 @@ npt_decode_IDXGIDevice2_ReclaimResources_args_temp(struct npt_cs_decoder *dec,
 
 
     if (args->NumResources) {
+        if ((uint64_t)(args->NumResources) > (UINT64_C(64) << 20) / sizeof(BOOL)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pDiscarded = npt_cs_decoder_alloc_temp_array(dec, sizeof(BOOL), args->NumResources);
         if (!args->pDiscarded) return;
         memset(args->pDiscarded, 0, sizeof(BOOL) * args->NumResources);
@@ -1247,9 +1261,12 @@ static inline void
 npt_replace_IDXGIDevice2_ReclaimResources_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIDevice2_ReclaimResources *args)
 {
     if (args->ppResources) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++) {
             args->ppResources[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppResources[_i], NPT_OBJECT_TYPE_IDXGIRESOURCE);
+            if (!args->ppResources[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -1666,9 +1683,12 @@ static inline void
 npt_replace_IDXGIDevice4_OfferResources1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIDevice4_OfferResources1 *args)
 {
     if (args->ppResources) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++) {
             args->ppResources[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppResources[_i], NPT_OBJECT_TYPE_IDXGIRESOURCE);
+            if (!args->ppResources[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -1817,6 +1837,10 @@ npt_decode_IDXGIDevice4_ReclaimResources1_args_temp(struct npt_cs_decoder *dec,
 
 
     if (args->NumResources) {
+        if ((uint64_t)(args->NumResources) > (UINT64_C(64) << 20) / sizeof(DXGI_RECLAIM_RESOURCE_RESULTS)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pResults = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_RECLAIM_RESOURCE_RESULTS), args->NumResources);
         if (!args->pResults) return;
         memset(args->pResults, 0, sizeof(DXGI_RECLAIM_RESOURCE_RESULTS) * args->NumResources);
@@ -1830,9 +1854,12 @@ static inline void
 npt_replace_IDXGIDevice4_ReclaimResources1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIDevice4_ReclaimResources1 *args)
 {
     if (args->ppResources) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumResources); _i++) {
             args->ppResources[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppResources[_i], NPT_OBJECT_TYPE_IDXGIRESOURCE);
+            if (!args->ppResources[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 

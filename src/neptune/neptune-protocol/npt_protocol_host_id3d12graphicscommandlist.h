@@ -175,6 +175,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_Reset_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_Reset *args)
 {
     args->pAllocator = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pAllocator, NPT_OBJECT_TYPE_ID3D12COMMANDALLOCATOR);
+    if (!args->pAllocator)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pInitialState = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pInitialState, NPT_OBJECT_TYPE_ID3D12PIPELINESTATE);
 }
 
@@ -849,7 +851,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_CopyBufferRegion_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_CopyBufferRegion *args)
 {
     args->pDstBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDstBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pSrcBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1151,7 +1157,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_CopyResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_CopyResource *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1316,7 +1326,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_CopyTiles_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_CopyTiles *args)
 {
     args->pTiledResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pTiledResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pTiledResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1462,7 +1476,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_ResolveSubresource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_ResolveSubresource *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2274,6 +2292,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_SetPipelineState_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_SetPipelineState *args)
 {
     args->pPipelineState = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pPipelineState, NPT_OBJECT_TYPE_ID3D12PIPELINESTATE);
+    if (!args->pPipelineState)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2552,6 +2572,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_ExecuteBundle_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_ExecuteBundle *args)
 {
     args->pCommandList = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCommandList, NPT_OBJECT_TYPE_ID3D12GRAPHICSCOMMANDLIST);
+    if (!args->pCommandList)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2704,9 +2726,12 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_SetDescriptorHeaps_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_SetDescriptorHeaps *args)
 {
     if (args->ppDescriptorHeaps) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumDescriptorHeaps); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumDescriptorHeaps); _i++) {
             args->ppDescriptorHeaps[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppDescriptorHeaps[_i], NPT_OBJECT_TYPE_ID3D12DESCRIPTORHEAP);
+            if (!args->ppDescriptorHeaps[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -5689,6 +5714,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5854,6 +5881,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5992,6 +6021,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_DiscardResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_DiscardResource *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6127,6 +6158,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_BeginQuery_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_BeginQuery *args)
 {
     args->pQueryHeap = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pQueryHeap, NPT_OBJECT_TYPE_ID3D12QUERYHEAP);
+    if (!args->pQueryHeap)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6262,6 +6295,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_EndQuery_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_EndQuery *args)
 {
     args->pQueryHeap = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pQueryHeap, NPT_OBJECT_TYPE_ID3D12QUERYHEAP);
+    if (!args->pQueryHeap)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6410,7 +6445,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_ResolveQueryData_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_ResolveQueryData *args)
 {
     args->pQueryHeap = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pQueryHeap, NPT_OBJECT_TYPE_ID3D12QUERYHEAP);
+    if (!args->pQueryHeap)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pDestinationBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDestinationBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDestinationBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7108,7 +7147,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList_ExecuteIndirect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList_ExecuteIndirect *args)
 {
     args->pCommandSignature = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCommandSignature, NPT_OBJECT_TYPE_ID3D12COMMANDSIGNATURE);
+    if (!args->pCommandSignature)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pArgumentBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pArgumentBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pArgumentBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pCountBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCountBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
 }
 
@@ -7297,7 +7340,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList1_AtomicCopyBufferUINT_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList1_AtomicCopyBufferUINT *args)
 {
     args->pDstBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDstBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pSrcBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->ppDependentResources) {
         for (uint32_t _i = 0; _i < (uint32_t)(args->Dependencies); _i++)
             args->ppDependentResources[_i] = npt_cs_handle_lookup(ctx,
@@ -7490,7 +7537,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList1_AtomicCopyBufferUINT64_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList1_AtomicCopyBufferUINT64 *args)
 {
     args->pDstBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDstBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcBuffer, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pSrcBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->ppDependentResources) {
         for (uint32_t _i = 0; _i < (uint32_t)(args->Dependencies); _i++)
             args->ppDependentResources[_i] = npt_cs_handle_lookup(ctx,
@@ -7944,7 +7995,11 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList1_ResolveSubresourceRegion_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList1_ResolveSubresourceRegion *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8799,6 +8854,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList4_InitializeMetaCommand_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList4_InitializeMetaCommand *args)
 {
     args->pMetaCommand = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pMetaCommand, NPT_OBJECT_TYPE_ID3D12METACOMMAND);
+    if (!args->pMetaCommand)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8948,6 +9005,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList4_ExecuteMetaCommand_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList4_ExecuteMetaCommand *args)
 {
     args->pMetaCommand = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pMetaCommand, NPT_OBJECT_TYPE_ID3D12METACOMMAND);
+    if (!args->pMetaCommand)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9517,6 +9576,8 @@ static inline void
 npt_replace_ID3D12GraphicsCommandList4_SetPipelineState1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12GraphicsCommandList4_SetPipelineState1 *args)
 {
     args->pStateObject = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pStateObject, NPT_OBJECT_TYPE_ID3D12STATEOBJECT);
+    if (!args->pStateObject)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

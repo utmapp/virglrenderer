@@ -45,6 +45,8 @@ static inline void
 npt_replace_ID3D12LifetimeTracker_DestroyOwnedObject_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12LifetimeTracker_DestroyOwnedObject *args)
 {
     args->pObject = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pObject, NPT_OBJECT_TYPE_ID3D12DEVICECHILD);
+    if (!args->pObject)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

@@ -992,11 +992,16 @@ npt_decode_D3D11On12CreateDevice_args_temp(struct npt_cs_decoder *dec,
 static inline void
 npt_replace_D3D11On12CreateDevice_args_handle(struct npt_dispatch_context *ctx, struct npt_command_D3D11On12CreateDevice *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->ppCommandQueues) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumQueues); _i++)
-            args->ppCommandQueues[_i] = npt_cs_handle_lookup(ctx,
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumQueues); _i++) {
+            args->ppCommandQueues[_i] = npt_cs_handle_lookup_wait(ctx,
                 (npt_object_id)(uintptr_t)args->ppCommandQueues[_i], NPT_OBJECT_TYPE_IUNKNOWN);
+            if (!args->ppCommandQueues[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -1526,6 +1531,10 @@ npt_decode_D3D12SerializeRootSignature_args_temp(struct npt_cs_decoder *dec,
 
 
     if (*args->pBlobSize) {
+        if ((uint64_t)(*args->pBlobSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pBlobData = npt_cs_decoder_alloc_temp(dec, *args->pBlobSize);
         if (!args->pBlobData) return;
         memset(args->pBlobData, 0, *args->pBlobSize);
@@ -1535,6 +1544,10 @@ npt_decode_D3D12SerializeRootSignature_args_temp(struct npt_cs_decoder *dec,
     args->_cap_pBlobData = args->pBlobData ? (uint64_t)(*args->pBlobSize) : 0;
 
     if (*args->pErrorBlobSize) {
+        if ((uint64_t)(*args->pErrorBlobSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pErrorBlobData = npt_cs_decoder_alloc_temp(dec, *args->pErrorBlobSize);
         if (!args->pErrorBlobData) return;
         memset(args->pErrorBlobData, 0, *args->pErrorBlobSize);
@@ -1694,6 +1707,10 @@ npt_decode_D3D12SerializeVersionedRootSignature_args_temp(struct npt_cs_decoder 
 
 
     if (*args->pBlobSize) {
+        if ((uint64_t)(*args->pBlobSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pBlobData = npt_cs_decoder_alloc_temp(dec, *args->pBlobSize);
         if (!args->pBlobData) return;
         memset(args->pBlobData, 0, *args->pBlobSize);
@@ -1703,6 +1720,10 @@ npt_decode_D3D12SerializeVersionedRootSignature_args_temp(struct npt_cs_decoder 
     args->_cap_pBlobData = args->pBlobData ? (uint64_t)(*args->pBlobSize) : 0;
 
     if (*args->pErrorBlobSize) {
+        if ((uint64_t)(*args->pErrorBlobSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pErrorBlobData = npt_cs_decoder_alloc_temp(dec, *args->pErrorBlobSize);
         if (!args->pErrorBlobData) return;
         memset(args->pErrorBlobData, 0, *args->pErrorBlobSize);

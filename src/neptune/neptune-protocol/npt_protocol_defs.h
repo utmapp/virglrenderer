@@ -3413,9 +3413,13 @@ static const uint16_t npt_object_type_family[NPT_OBJECT_TYPE_COUNT] = {
  * CreateDXGIFactory1 or IUnknown::QueryInterface) to the matching
  * NPT_OBJECT_TYPE_* value.  Returns NPT_OBJECT_TYPE_IUNKNOWN (= the
  * "untyped" sentinel) when the IID isn't one of the interfaces in
- * the registry -- the consumer's handle table treats IUNKNOWN as
- * permissive, so unknown IIDs don't cause a legitimate caller to
- * fail.
+ * the registry.  An object registered so is the object's identity
+ * only: a lookup for a typed argument or a method's slots takes it
+ * through another of the object's registrations, of that interface or
+ * one derived from it, and refuses it without one.  A guest reaches a
+ * further interface of an object (an unknown one, or a later tier of a
+ * family than the one it was registered as) by asking the host's
+ * QueryInterface, which registers it.
  *
  * Static table with linear search is fine here: ~200 interfaces,
  * only called on object-creation paths.

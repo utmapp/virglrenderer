@@ -183,6 +183,10 @@ npt_decode_IDXGIOutput_GetDisplayModeList_args_temp(struct npt_cs_decoder *dec,
 
 
     if (*args->pNumModes) {
+        if ((uint64_t)(*args->pNumModes) > (UINT64_C(64) << 20) / sizeof(DXGI_MODE_DESC)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pDesc = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_MODE_DESC), *args->pNumModes);
         if (!args->pDesc) return;
         memset(args->pDesc, 0, sizeof(DXGI_MODE_DESC) * *args->pNumModes);
@@ -616,7 +620,9 @@ npt_decode_IDXGIOutput_TakeOwnership_args_temp(struct npt_cs_decoder *dec,
 static inline void
 npt_replace_IDXGIOutput_TakeOwnership_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput_TakeOwnership *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1260,6 +1266,8 @@ static inline void
 npt_replace_IDXGIOutput_SetDisplaySurface_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput_SetDisplaySurface *args)
 {
     args->pScanoutSurface = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pScanoutSurface, NPT_OBJECT_TYPE_IDXGISURFACE);
+    if (!args->pScanoutSurface)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1390,6 +1398,8 @@ static inline void
 npt_replace_IDXGIOutput_GetDisplaySurfaceData_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput_GetDisplaySurfaceData *args)
 {
     args->pDestination = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDestination, NPT_OBJECT_TYPE_IDXGISURFACE);
+    if (!args->pDestination)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1658,6 +1668,10 @@ npt_decode_IDXGIOutput1_GetDisplayModeList1_args_temp(struct npt_cs_decoder *dec
 
 
     if (*args->pNumModes) {
+        if ((uint64_t)(*args->pNumModes) > (UINT64_C(64) << 20) / sizeof(DXGI_MODE_DESC1)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pDesc = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_MODE_DESC1), *args->pNumModes);
         if (!args->pDesc) return;
         memset(args->pDesc, 0, sizeof(DXGI_MODE_DESC1) * *args->pNumModes);
@@ -1966,6 +1980,8 @@ static inline void
 npt_replace_IDXGIOutput1_GetDisplaySurfaceData1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput1_GetDisplaySurfaceData1 *args)
 {
     args->pDestination = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDestination, NPT_OBJECT_TYPE_IDXGIRESOURCE);
+    if (!args->pDestination)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2115,7 +2131,9 @@ npt_decode_IDXGIOutput1_DuplicateOutput_args_temp(struct npt_cs_decoder *dec,
 static inline void
 npt_replace_IDXGIOutput1_DuplicateOutput_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput1_DuplicateOutput *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2378,7 +2396,9 @@ npt_decode_IDXGIOutput3_CheckOverlaySupport_args_temp(struct npt_cs_decoder *dec
 static inline void
 npt_replace_IDXGIOutput3_CheckOverlaySupport_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput3_CheckOverlaySupport *args)
 {
-    args->pConcernedDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pConcernedDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pConcernedDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pConcernedDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pConcernedDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2520,7 +2540,9 @@ npt_decode_IDXGIOutput4_CheckOverlayColorSpaceSupport_args_temp(struct npt_cs_de
 static inline void
 npt_replace_IDXGIOutput4_CheckOverlayColorSpaceSupport_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput4_CheckOverlayColorSpaceSupport *args)
 {
-    args->pConcernedDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pConcernedDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pConcernedDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pConcernedDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pConcernedDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2698,7 +2720,9 @@ npt_decode_IDXGIOutput5_DuplicateOutput1_args_temp(struct npt_cs_decoder *dec,
 static inline void
 npt_replace_IDXGIOutput5_DuplicateOutput1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIOutput5_DuplicateOutput1 *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

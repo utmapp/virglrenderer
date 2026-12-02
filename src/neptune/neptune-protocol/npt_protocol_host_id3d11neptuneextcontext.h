@@ -81,7 +81,11 @@ static inline void
 npt_replace_ID3D11NeptuneExtContext_Blt_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11NeptuneExtContext_Blt *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

@@ -940,6 +940,80 @@ test_gate_wait_failed_fence(void)
    return 0;
 }
 
+/* A stand-in IDXGIOutput whose TakeOwnership counts its calls. */
+static int take_calls;
+static void *take_device;
+
+static ULONG NPT_STDMETHODCALLTYPE
+output_add_ref_release(void *self)
+{
+   (void)self;
+   return 1;
+}
+
+static HRESULT NPT_STDMETHODCALLTYPE
+output_query_interface(void *self, const IID *riid, void **out)
+{
+   (void)riid;
+   *out = self;
+   return NPT_S_OK;
+}
+
+static HRESULT NPT_STDMETHODCALLTYPE
+output_take_ownership(void *self, void *device, BOOL exclusive)
+{
+   (void)self, (void)exclusive;
+   take_calls++;
+   take_device = device;
+   return NPT_S_OK;
+}
+
+/* A required argument typed IUnknown -- the device TakeOwnership is
+ * asked for -- named before the Create that registers it is decoded:
+ * the ring waits for it, as for a typed argument, and the call reaches
+ * the back end with the device rather than being dropped. */
+static int
+test_required_iunknown_argument_waits_for_create(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   static void *vtbl[64];
+   static struct { void **vtbl; } output = { vtbl }, device = { vtbl };
+   vtbl[0] = (void *)output_query_interface;
+   vtbl[1] = (void *)output_add_ref_release;
+   vtbl[2] = (void *)output_add_ref_release;
+   vtbl[NPT_VTBL_IDXGIOutput_TakeOwnership] = (void *)output_take_ownership;
+   const uint64_t output_id = 0x400, device_id = 0x401;
+   npt_context_register_object(r.ctx, output_id, &output,
+                               NPT_OBJECT_TYPE_IDXGIOUTPUT);
+   take_calls = 0;
+   take_device = NULL;
+
+   struct {
+      struct npt_command_header h;
+      uint64_t device;
+      BOOL exclusive;
+   } __attribute__((packed)) cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.h.cmd_type = NPT_CMD_TYPE(255, NPT_IFACE_ID_IDXGIOutput,
+                                 NPT_METHOD_IDXGIOutput_TakeOwnership);
+   cmd.h.object_id = output_id;
+   cmd.h.cmd_size = sizeof(cmd);
+   cmd.device = device_id;
+   cmd.exclusive = 1;
+   EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
+   usleep(100000);
+   EXPECT(take_calls == 0);
+   npt_context_register_object(r.ctx, device_id, &device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   EXPECT(rig_drained(&r));
+   EXPECT(take_calls == 1);
+   EXPECT(take_device == &device);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
 /* A resource update naming an id nothing registers waits once for a
  * Create that never comes -- not once for each API it tries the id as --
  * so the ring stalls well inside the guest's GPU timeout. */
@@ -978,6 +1052,64 @@ test_update_of_unknown_resource_waits_once(void)
    return 0;
 }
 
+/* A state object whose subobject is an association naming a subobject
+ * which is an association naming one ... nested far past anything a
+ * description has, executed on a ring from a resource.  The decode
+ * refuses it as malformed rather than recursing until the ring thread's
+ * stack runs out. */
+static int
+test_deeply_nested_state_subobject(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   enum { LEVELS = 200000, LEVEL_SIZE = 4 + 8 + 8 };
+   const size_t body = 8 + 4 + 4 + 8 + (size_t)LEVELS * LEVEL_SIZE;
+   const size_t cmd_size = sizeof(struct npt_command_header) + body;
+   const size_t res_size = (cmd_size + 4095) & ~(size_t)4095;
+   uint8_t *mem2;
+   const int fd2 = rig_shm(res_size, &mem2);
+   EXPECT(fd2 >= 0);
+
+   struct npt_command_header h;
+   memset(&h, 0, sizeof(h));
+   h.cmd_type = NPT_CMD_TYPE(255, NPT_IFACE_ID_ID3D12Device5,
+                             NPT_METHOD_ID3D12Device5_CreateStateObject);
+   h.cmd_size = (uint32_t)cmd_size;
+   h.object_id = 0x7fff0000u; /* nothing of that id: decoded first */
+   uint8_t *p = mem2;
+   memcpy(p, &h, sizeof(h));
+   p += sizeof(h);
+   const uint64_t present = 1;
+   const uint32_t type = D3D12_STATE_OBJECT_TYPE_EXECUTABLE, one = 1;
+   memcpy(p, &present, 8), p += 8;      /* pDesc */
+   memcpy(p, &type, 4), p += 4;         /* Type */
+   memcpy(p, &one, 4), p += 4;          /* NumSubobjects */
+   memcpy(p, &present, 8), p += 8;      /* pSubobjects: one */
+   const uint32_t assoc =
+      D3D12_STATE_SUBOBJECT_TYPE_SUBOBJECT_TO_EXPORTS_ASSOCIATION;
+   for (unsigned i = 0; i < LEVELS; i++) {
+      memcpy(p, &assoc, 4), p += 4;     /* the subobject's Type */
+      memcpy(p, &present, 8), p += 8;   /* its association */
+      memcpy(p, &present, 8), p += 8;   /* the association's subobject */
+   }
+   EXPECT(npt_context_import_resource(r.ctx, RES2_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd2, res_size));
+
+   struct npt_cmd_execute_command_stream exec;
+   memset(&exec, 0, sizeof(exec));
+   exec.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RESOURCE,
+      NPT_TRANSPORT_RESOURCE_EXECUTE_CMD_STREAM);
+   exec.header.cmd_size = sizeof(exec);
+   exec.res_id = RES2_ID;
+   exec.size = (uint32_t)cmd_size;
+   EXPECT(rig_record(&r, &r.ring, &exec, sizeof(exec)));
+   EXPECT(rig_fatal(&r));
+   rig_fini(&r);
+   munmap(mem2, res_size);
+   return 0;
+}
+
 int
 main(void)
 {
@@ -1002,7 +1134,9 @@ main(void)
    RUN(test_submission_to_destroyed_ring);
    RUN(test_gate_wait_unknown_fence);
    RUN(test_gate_wait_failed_fence);
+   RUN(test_required_iunknown_argument_waits_for_create);
    RUN(test_update_of_unknown_resource_waits_once);
+   RUN(test_deeply_nested_state_subobject);
    RUN(test_submission_never_reached);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;

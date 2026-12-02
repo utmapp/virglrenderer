@@ -354,6 +354,10 @@ npt_decode_IDXGIObject_GetPrivateData_args_temp(struct npt_cs_decoder *dec,
 
 
     if (*args->pDataSize) {
+        if ((uint64_t)(*args->pDataSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pData = npt_cs_decoder_alloc_temp(dec, *args->pDataSize);
         if (!args->pData) return;
         memset(args->pData, 0, *args->pDataSize);

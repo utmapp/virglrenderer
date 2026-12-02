@@ -425,6 +425,10 @@ npt_decode_ID3D11CryptoSession_GetCertificate_args_temp(struct npt_cs_decoder *d
     /* Allocate temp storage for output-only parameters */
 
     if (args->CertificateSize) {
+        if ((uint64_t)(args->CertificateSize) > (UINT64_C(64) << 20) / sizeof(BYTE)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pCertificate = npt_cs_decoder_alloc_temp_array(dec, sizeof(BYTE), args->CertificateSize);
         if (!args->pCertificate) return;
         memset(args->pCertificate, 0, sizeof(BYTE) * args->CertificateSize);

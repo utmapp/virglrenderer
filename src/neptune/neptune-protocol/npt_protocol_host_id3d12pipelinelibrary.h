@@ -57,6 +57,8 @@ static inline void
 npt_replace_ID3D12PipelineLibrary_StorePipeline_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12PipelineLibrary_StorePipeline *args)
 {
     args->pPipeline = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pPipeline, NPT_OBJECT_TYPE_ID3D12PIPELINESTATE);
+    if (!args->pPipeline)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -669,6 +671,10 @@ npt_decode_ID3D12PipelineLibrary_Serialize_args_temp(struct npt_cs_decoder *dec,
     npt_decode_SIZE_T(dec, &args->DataSizeInBytes);
     /* Allocate temp storage for output-only parameters */
     if (args->DataSizeInBytes) {
+        if ((uint64_t)(args->DataSizeInBytes) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pData = npt_cs_decoder_alloc_temp(dec, args->DataSizeInBytes);
         if (!args->pData) return;
         memset(args->pData, 0, args->DataSizeInBytes);
