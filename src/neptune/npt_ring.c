@@ -745,6 +745,14 @@ npt_ring_thread(void *arg)
          idle_timed = false;
          unreached_since = 0;
       } else {
+         /* The context went fatal elsewhere -- another ring, the context
+          * path, a submission's command -- and this ring runs nothing more:
+          * it stops and says so, as one whose own stream failed does. */
+         if (unlikely(npt_cs_decoder_get_fatal(&ring->decoder))) {
+            ret = -EINVAL;
+            break;
+         }
+
          /* Nothing to decode: a ring submission for where the ring already
           * is runs now. */
          if (npt_ring_job_due(ring, ring->buffer.cur))

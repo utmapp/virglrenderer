@@ -409,9 +409,16 @@ npt_context_on_ring_seqno_update(struct npt_context *ctx,
 void
 npt_context_notify_rings_feedback(struct npt_context *ctx);
 
-/* Mark the context fatal and wake any wait_ring waiter. */
+/* Mark the context fatal and wake any wait_ring waiter.  Every ring says
+ * FATAL, and the event fences parked for an arm the context will now
+ * never decode are retired. */
 void
 npt_context_on_ring_fatal(struct npt_context *ctx);
+
+/* Set FATAL on every ring of the context: the guest reads a done fence of
+ * a fatal context as device loss only if its ring says so first. */
+void
+npt_context_set_rings_fatal(struct npt_context *ctx);
 
 /* Idempotent.  Tightens the reporting rate when called with a shorter
  * period than the current one.  Returns false if the thread can't start. */

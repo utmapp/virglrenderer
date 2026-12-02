@@ -243,6 +243,22 @@ npt_queue_thread(void *arg)
                                             sync->check_value);
          }
 
+         /* A fatal context runs no more of its streams, so the Signal this
+          * gate waits for may never come; nor is it a GPU fault.  Retired
+          * at once, with the rings saying FATAL first, instead of waiting
+          * out the periods. */
+         if (ctx->cs_fatal_error &&
+             !npt_gate_fence_reached(sync->check_fence, sync->check_d3d11,
+                                     sync->check_value)) {
+            npt_context_set_rings_fatal(ctx);
+            npt_log("queue %u fence_id=%" PRIu64 ": gate value %" PRIu64
+                    " retired unmet: the context that signals it stopped "
+                    "on an error", queue->ring_idx, sync->fence_id,
+                    sync->check_value);
+            mtx_lock(&queue->sync_thread.mutex);
+            goto retire;
+         }
+
          /* The guest made its queues without the GPU timeout: work which
           * takes the GPU longer than the period is not a hang, and retiring
           * the gate would complete its fence early.  The device says when
