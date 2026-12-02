@@ -38,9 +38,17 @@
  *   -- Decoder --
  *   void npt_cs_decoder_read(struct npt_cs_decoder *dec,
  *                            size_t size, void *val, size_t val_size)
+ *       A read past the end of the stream zeroes `val` and sets the
+ *       decoder fatal: the stream is malformed.
  *   void npt_cs_decoder_peek(const struct npt_cs_decoder *dec,
  *                            size_t size, void *val, size_t val_size)
  *   void npt_cs_decoder_set_fatal(const struct npt_cs_decoder *dec)
+ *   bool npt_cs_decoder_get_fatal(const struct npt_cs_decoder *dec)
+ *       Whether the stream was found malformed since the decoder was set
+ *       to it.  The host's decoder is a command stream's; the guest's is
+ *       one reply's, and starts clear at each npt_ring_get_command_reply.
+ *       A guest reply decoder reports a reply that left it fatal as not
+ *       whole, and the call fails.
  *
  *   -- Object/handle management --
  *   npt_object_id npt_object_get_id(const void *handle)

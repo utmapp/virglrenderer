@@ -50,6 +50,13 @@ struct npt_cs_encoder {
 
    uint8_t *cur;
    const uint8_t *end;
+   /* Stop writing after the first overflow. Reset this flag for each new
+    * stream or reply so subsequent replies in the same window can proceed. */
+   bool truncated;
+   /* Start of the current reply and its truncation state. */
+   const uint8_t *reply_start;
+   uint32_t truncated_logged[8];
+   uint32_t truncated_logged_count;
 };
 
 static inline int
@@ -81,6 +88,10 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
 
 void
 npt_cs_encoder_seek_stream_locked(struct npt_cs_encoder *enc, size_t pos);
+
+void
+npt_cs_encoder_note_truncated(struct npt_cs_encoder *enc, size_t size,
+                              const void *val, size_t val_size);
 
 static inline void
 npt_cs_encoder_set_stream(struct npt_cs_encoder *enc,
@@ -131,6 +142,8 @@ npt_cs_encoder_acquire(struct npt_cs_encoder *enc)
       return false;
    }
    enc->stream.busy = true;
+   enc->reply_start = enc->cur;
+   enc->truncated = false;
    mtx_unlock(&enc->mutex);
    return true;
 }
@@ -144,6 +157,13 @@ npt_cs_encoder_release(struct npt_cs_encoder *enc)
    mtx_unlock(&enc->mutex);
 }
 
+/* Check whether the current reply exceeded its window. */
+static inline bool
+npt_cs_encoder_get_truncated(const struct npt_cs_encoder *enc)
+{
+   return enc->truncated;
+}
+
 static inline void
 npt_cs_encoder_write(struct npt_cs_encoder *enc,
                      size_t size,
@@ -152,9 +172,12 @@ npt_cs_encoder_write(struct npt_cs_encoder *enc,
 {
    assert(val_size <= size);
 
+   /* Stop writing at the window boundary and mark the reply as truncated. */
+   if (unlikely(enc->truncated))
+      return;
    if (unlikely(size > (size_t)(enc->end - enc->cur))) {
-      npt_log("failed to write the reply stream");
-      npt_cs_encoder_set_fatal(enc);
+      npt_cs_encoder_note_truncated(enc, size, val, val_size);
+      enc->truncated = true;
       return;
    }
 
@@ -492,6 +515,11 @@ npt_cs_handle_register_guest_id(struct npt_dispatch_context *ctx,
 void
 npt_cs_handle_register_failed_guest_id(struct npt_dispatch_context *ctx,
                                        uint64_t guest_id);
+
+/* Undo a registration for a reply the guest cannot use. */
+void
+npt_cs_handle_release_guest_id(struct npt_dispatch_context *ctx,
+                               uint64_t guest_id);
 
 /* An output slot of a canonical method: see
  * npt_context_register_canonical_object.  Safe with obj == NULL, which

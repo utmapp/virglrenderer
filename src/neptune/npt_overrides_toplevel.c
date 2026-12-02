@@ -158,17 +158,10 @@ typedef SIZE_T (NPT_STDMETHODCALLTYPE *pfn_npt_blob_get_size)(void *self);
 
 #define NPT_E_NOT_SUFFICIENT_BUFFER ((HRESULT)0x8007007A)
 
-/* Copy a host ID3DBlob into a guest-capacity byte window.  *size_inout
- * carries the guest capacity in and the actual/required size out;
- * *data_inout is the window, cleared when nothing was written.
- *
- * Both the reply encoder and the guest's reply decoder size the payload
- * from the returned *size_inout, and the guest reserved its reply window
- * from the capacity it sent.  So the returned size may exceed capacity
- * (the guest needs it to retry with an exact allocation) only if the
- * data pointer is cleared with it -- otherwise the encoder reads past
- * the decoder's capacity-sized temp buffer and the guest writes past its
- * own. */
+/* On entry *size_inout is the caller's capacity. Return the required size
+ * even when the data does not fit so the caller can retry. Clear *data_inout
+ * when no bytes were copied. A failed serialization can still return the
+ * error blob. */
 static HRESULT
 npt_blob_copy_out(ID3DBlob *blob, UINT *size_inout, void **data_inout)
 {

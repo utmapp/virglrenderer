@@ -236,9 +236,6 @@ npt_dispatch_IDXGISurface1_method(struct npt_dispatch_context *ctx,
                                   uint64_t object_id)
 {
     switch (method_index) {
-    case 0:
-        npt_dispatch_IDXGISurface1_GetDC(ctx, cmd_flags, object_id);
-        break;
     case 1:
         npt_dispatch_IDXGISurface1_ReleaseDC(ctx, cmd_flags, object_id);
         break;
@@ -1547,9 +1544,6 @@ npt_dispatch_ID3D11DeviceContext_method(struct npt_dispatch_context *ctx,
         break;
     case 6:
         npt_dispatch_ID3D11DeviceContext_Draw(ctx, cmd_flags, object_id);
-        break;
-    case 7:
-        npt_dispatch_ID3D11DeviceContext_Map(ctx, cmd_flags, object_id);
         break;
     case 8:
         npt_dispatch_ID3D11DeviceContext_Unmap(ctx, cmd_flags, object_id);
@@ -2939,9 +2933,6 @@ npt_dispatch_ID3D11Device3_method(struct npt_dispatch_context *ctx,
     case 9:
         npt_dispatch_ID3D11Device3_WriteToSubresource(ctx, cmd_flags, object_id);
         break;
-    case 10:
-        npt_dispatch_ID3D11Device3_ReadFromSubresource(ctx, cmd_flags, object_id);
-        break;
     default:
         npt_cs_decoder_set_fatal(ctx->decoder);
         break;
@@ -3132,22 +3123,6 @@ npt_dispatch_ID3D11On12Device2_method(struct npt_dispatch_context *ctx,
 }
 
 static inline void
-npt_dispatch_ID3D12VersionedRootSignatureDeserializer_method(struct npt_dispatch_context *ctx,
-                                                             uint8_t method_index,
-                                                             uint32_t cmd_flags,
-                                                             uint64_t object_id)
-{
-    switch (method_index) {
-    case 0:
-        npt_dispatch_ID3D12VersionedRootSignatureDeserializer_GetRootSignatureDescAtVersion(ctx, cmd_flags, object_id);
-        break;
-    default:
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        break;
-    }
-}
-
-static inline void
 npt_dispatch_ID3D12Object_method(struct npt_dispatch_context *ctx,
                                  uint8_t method_index,
                                  uint32_t cmd_flags,
@@ -3225,9 +3200,6 @@ npt_dispatch_ID3D12Resource_method(struct npt_dispatch_context *ctx,
         break;
     case 4:
         npt_dispatch_ID3D12Resource_WriteToSubresource(ctx, cmd_flags, object_id);
-        break;
-    case 5:
-        npt_dispatch_ID3D12Resource_ReadFromSubresource(ctx, cmd_flags, object_id);
         break;
     case 6:
         npt_dispatch_ID3D12Resource_GetHeapProperties(ctx, cmd_flags, object_id);
@@ -4010,9 +3982,6 @@ npt_dispatch_ID3D12WorkGraphProperties_method(struct npt_dispatch_context *ctx,
     case 3:
         npt_dispatch_ID3D12WorkGraphProperties_GetNumNodes(ctx, cmd_flags, object_id);
         break;
-    case 4:
-        npt_dispatch_ID3D12WorkGraphProperties_GetNodeID(ctx, cmd_flags, object_id);
-        break;
     case 5:
         npt_dispatch_ID3D12WorkGraphProperties_GetNodeIndex(ctx, cmd_flags, object_id);
         break;
@@ -4021,9 +3990,6 @@ npt_dispatch_ID3D12WorkGraphProperties_method(struct npt_dispatch_context *ctx,
         break;
     case 7:
         npt_dispatch_ID3D12WorkGraphProperties_GetNumEntrypoints(ctx, cmd_flags, object_id);
-        break;
-    case 8:
-        npt_dispatch_ID3D12WorkGraphProperties_GetEntrypointID(ctx, cmd_flags, object_id);
         break;
     case 9:
         npt_dispatch_ID3D12WorkGraphProperties_GetEntrypointIndex(ctx, cmd_flags, object_id);
@@ -4052,12 +4018,6 @@ npt_dispatch_ID3D12Device5_method(struct npt_dispatch_context *ctx,
         break;
     case 1:
         npt_dispatch_ID3D12Device5_RemoveDevice(ctx, cmd_flags, object_id);
-        break;
-    case 2:
-        npt_dispatch_ID3D12Device5_EnumerateMetaCommands(ctx, cmd_flags, object_id);
-        break;
-    case 3:
-        npt_dispatch_ID3D12Device5_EnumerateMetaCommandParameters(ctx, cmd_flags, object_id);
         break;
     case 4:
         npt_dispatch_ID3D12Device5_CreateMetaCommand(ctx, cmd_flags, object_id);
@@ -4132,53 +4092,12 @@ npt_dispatch_ID3D12DeviceRemovedExtendedDataSettings2_method(struct npt_dispatch
 }
 
 static inline void
-npt_dispatch_ID3D12DeviceRemovedExtendedData_method(struct npt_dispatch_context *ctx,
-                                                    uint8_t method_index,
-                                                    uint32_t cmd_flags,
-                                                    uint64_t object_id)
-{
-    switch (method_index) {
-    case 0:
-        npt_dispatch_ID3D12DeviceRemovedExtendedData_GetAutoBreadcrumbsOutput(ctx, cmd_flags, object_id);
-        break;
-    case 1:
-        npt_dispatch_ID3D12DeviceRemovedExtendedData_GetPageFaultAllocationOutput(ctx, cmd_flags, object_id);
-        break;
-    default:
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        break;
-    }
-}
-
-static inline void
-npt_dispatch_ID3D12DeviceRemovedExtendedData1_method(struct npt_dispatch_context *ctx,
-                                                     uint8_t method_index,
-                                                     uint32_t cmd_flags,
-                                                     uint64_t object_id)
-{
-    switch (method_index) {
-    case 0:
-        npt_dispatch_ID3D12DeviceRemovedExtendedData1_GetAutoBreadcrumbsOutput1(ctx, cmd_flags, object_id);
-        break;
-    case 1:
-        npt_dispatch_ID3D12DeviceRemovedExtendedData1_GetPageFaultAllocationOutput1(ctx, cmd_flags, object_id);
-        break;
-    default:
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        break;
-    }
-}
-
-static inline void
 npt_dispatch_ID3D12DeviceRemovedExtendedData2_method(struct npt_dispatch_context *ctx,
                                                      uint8_t method_index,
                                                      uint32_t cmd_flags,
                                                      uint64_t object_id)
 {
     switch (method_index) {
-    case 0:
-        npt_dispatch_ID3D12DeviceRemovedExtendedData2_GetPageFaultAllocationOutput2(ctx, cmd_flags, object_id);
-        break;
     case 1:
         npt_dispatch_ID3D12DeviceRemovedExtendedData2_GetDeviceState(ctx, cmd_flags, object_id);
         break;
@@ -5133,9 +5052,6 @@ npt_dispatch_com_call(struct npt_dispatch_context *ctx,
     case NPT_IFACE_ID_ID3D11On12Device2:
         npt_dispatch_ID3D11On12Device2_method(ctx, method_index, cmd_flags, object_id);
         return;
-    case NPT_IFACE_ID_ID3D12VersionedRootSignatureDeserializer:
-        npt_dispatch_ID3D12VersionedRootSignatureDeserializer_method(ctx, method_index, cmd_flags, object_id);
-        return;
     case NPT_IFACE_ID_ID3D12Object:
         npt_dispatch_ID3D12Object_method(ctx, method_index, cmd_flags, object_id);
         return;
@@ -5234,12 +5150,6 @@ npt_dispatch_com_call(struct npt_dispatch_context *ctx,
         return;
     case NPT_IFACE_ID_ID3D12DeviceRemovedExtendedDataSettings2:
         npt_dispatch_ID3D12DeviceRemovedExtendedDataSettings2_method(ctx, method_index, cmd_flags, object_id);
-        return;
-    case NPT_IFACE_ID_ID3D12DeviceRemovedExtendedData:
-        npt_dispatch_ID3D12DeviceRemovedExtendedData_method(ctx, method_index, cmd_flags, object_id);
-        return;
-    case NPT_IFACE_ID_ID3D12DeviceRemovedExtendedData1:
-        npt_dispatch_ID3D12DeviceRemovedExtendedData1_method(ctx, method_index, cmd_flags, object_id);
         return;
     case NPT_IFACE_ID_ID3D12DeviceRemovedExtendedData2:
         npt_dispatch_ID3D12DeviceRemovedExtendedData2_method(ctx, method_index, cmd_flags, object_id);

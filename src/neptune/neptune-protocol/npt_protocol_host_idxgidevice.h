@@ -154,7 +154,15 @@ npt_dispatch_IDXGIDevice_GetAdapter(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIDevice_GetAdapter_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest discards truncated replies. Release any
+                     * objects registered for this call because the guest
+                     * cannot release them. */
+                    if (args._ref_pAdapter.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_pAdapter.id);
+                }
             }
         }
     }
@@ -345,7 +353,19 @@ npt_dispatch_IDXGIDevice_CreateSurface(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIDevice_CreateSurface_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest discards truncated replies. Release any
+                     * objects registered for this call because the guest
+                     * cannot release them. */
+                    if (args._guest_ids_ppSurface) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSurface; _i++) {
+                            if (args._guest_ids_ppSurface[_i])
+                                npt_cs_handle_release_guest_id(ctx, args._guest_ids_ppSurface[_i]);
+                        }
+                    }
+                }
             }
         }
     }
@@ -365,6 +385,8 @@ struct npt_command_IDXGIDevice_QueryResourceResidency {
     /* Elements allocated for pResidencyStatus at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pResidencyStatus;
+    /* Bit i requests output i in npt_registry.presence_params order. */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -373,6 +395,12 @@ npt_decode_IDXGIDevice_QueryResourceResidency_args_temp(struct npt_cs_decoder *d
                                                         struct npt_command_IDXGIDevice_QueryResourceResidency *args)
 {
     uint64_t _cnt_ppResources = 0; int _has_cnt_ppResources = -1;
+    /* The command body starts with the output presence mask. */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     _cnt_ppResources = npt_decode_array_count_unchecked(dec);
     _has_cnt_ppResources = _cnt_ppResources != 0;
@@ -434,13 +462,15 @@ npt_encode_IDXGIDevice_QueryResourceResidency_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pResidencyStatus = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumResources) < args->_cap_pResidencyStatus ? (uint64_t)(args->NumResources) : args->_cap_pResidencyStatus);
-        if (args->pResidencyStatus) {
-            npt_encode_array_count(enc, _n_pResidencyStatus);
-            npt_encode_DXGI_RESIDENCY_array(enc, args->pResidencyStatus, _n_pResidencyStatus);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pResidencyStatus = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumResources) < args->_cap_pResidencyStatus ? (uint64_t)(args->NumResources) : args->_cap_pResidencyStatus);
+            if (args->pResidencyStatus) {
+                npt_encode_array_count(enc, _n_pResidencyStatus);
+                npt_encode_DXGI_RESIDENCY_array(enc, args->pResidencyStatus, _n_pResidencyStatus);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -1211,6 +1241,8 @@ struct npt_command_IDXGIDevice2_ReclaimResources {
     /* Elements allocated for pDiscarded at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pDiscarded;
+    /* Bit i requests output i in npt_registry.presence_params order. */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -1219,6 +1251,12 @@ npt_decode_IDXGIDevice2_ReclaimResources_args_temp(struct npt_cs_decoder *dec,
                                                    struct npt_command_IDXGIDevice2_ReclaimResources *args)
 {
     uint64_t _cnt_ppResources = 0; int _has_cnt_ppResources = -1;
+    /* The command body starts with the output presence mask. */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumResources);
     _cnt_ppResources = npt_decode_array_count_unchecked(dec);
@@ -1243,18 +1281,22 @@ npt_decode_IDXGIDevice2_ReclaimResources_args_temp(struct npt_cs_decoder *dec,
     /* Allocate temp storage for output-only parameters */
 
 
-    if (args->NumResources) {
-        if ((uint64_t)(args->NumResources) > (UINT64_C(64) << 20) / sizeof(BOOL)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumResources) {
+            if ((uint64_t)(args->NumResources) > (UINT64_C(64) << 20) / sizeof(BOOL)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pDiscarded = npt_cs_decoder_alloc_temp_array(dec, sizeof(BOOL), args->NumResources);
+            if (!args->pDiscarded) return;
+            memset(args->pDiscarded, 0, sizeof(BOOL) * args->NumResources);
+        } else {
+            args->pDiscarded = NULL;
         }
-        args->pDiscarded = npt_cs_decoder_alloc_temp_array(dec, sizeof(BOOL), args->NumResources);
-        if (!args->pDiscarded) return;
-        memset(args->pDiscarded, 0, sizeof(BOOL) * args->NumResources);
+        args->_cap_pDiscarded = args->pDiscarded ? (uint64_t)(args->NumResources) : 0;
     } else {
         args->pDiscarded = NULL;
     }
-    args->_cap_pDiscarded = args->pDiscarded ? (uint64_t)(args->NumResources) : 0;
 }
 
 static inline void
@@ -1280,13 +1322,15 @@ npt_encode_IDXGIDevice2_ReclaimResources_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pDiscarded = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumResources) < args->_cap_pDiscarded ? (uint64_t)(args->NumResources) : args->_cap_pDiscarded);
-        if (args->pDiscarded) {
-            npt_encode_array_count(enc, _n_pDiscarded);
-            npt_encode_BOOL_array(enc, args->pDiscarded, _n_pDiscarded);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pDiscarded = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumResources) < args->_cap_pDiscarded ? (uint64_t)(args->NumResources) : args->_cap_pDiscarded);
+            if (args->pDiscarded) {
+                npt_encode_array_count(enc, _n_pDiscarded);
+                npt_encode_BOOL_array(enc, args->pDiscarded, _n_pDiscarded);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -1804,6 +1848,8 @@ struct npt_command_IDXGIDevice4_ReclaimResources1 {
     /* Elements allocated for pResults at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pResults;
+    /* Bit i requests output i in npt_registry.presence_params order. */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -1812,6 +1858,12 @@ npt_decode_IDXGIDevice4_ReclaimResources1_args_temp(struct npt_cs_decoder *dec,
                                                     struct npt_command_IDXGIDevice4_ReclaimResources1 *args)
 {
     uint64_t _cnt_ppResources = 0; int _has_cnt_ppResources = -1;
+    /* The command body starts with the output presence mask. */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumResources);
     _cnt_ppResources = npt_decode_array_count_unchecked(dec);
@@ -1873,13 +1925,15 @@ npt_encode_IDXGIDevice4_ReclaimResources1_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pResults = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumResources) < args->_cap_pResults ? (uint64_t)(args->NumResources) : args->_cap_pResults);
-        if (args->pResults) {
-            npt_encode_array_count(enc, _n_pResults);
-            npt_encode_DXGI_RECLAIM_RESOURCE_RESULTS_array(enc, args->pResults, _n_pResults);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pResults = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumResources) < args->_cap_pResults ? (uint64_t)(args->NumResources) : args->_cap_pResults);
+            if (args->pResults) {
+                npt_encode_array_count(enc, _n_pResults);
+                npt_encode_DXGI_RECLAIM_RESOURCE_RESULTS_array(enc, args->pResults, _n_pResults);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }

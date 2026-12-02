@@ -18,6 +18,9 @@
  */
 #include "npt_cs.h"
 
+#include <stddef.h>
+#include <string.h>
+
 /* ================================================================== */
 /* Command/reply headers                                               */
 /* ================================================================== */
@@ -30,12 +33,34 @@ struct npt_command_header {
     uint32_t reserved;
 };
 
+/* Keep the header at 16 bytes so 64-bit payload fields have the same offset
+ * on 32-bit and 64-bit peers. */
 struct npt_reply_header {
     uint32_t cmd_type;
     uint32_t cmd_return;
+    uint32_t reply_flags;  /* NPT_REPLY_FLAG_* */
+    uint32_t reserved;     /* 0 */
 };
 
 #define NPT_CMD_FLAG_REPLY  0x1u
+
+/* Discard the reply if any output exceeded the reserved window. */
+#define NPT_REPLY_FLAG_TRUNCATED  0x1u
+
+/* Mark a truncated reply only if the complete header fits in the written
+ * prefix. */
+static inline void
+npt_reply_mark_truncated(void *reply, size_t written)
+{
+    uint8_t *flags_at = (uint8_t *)reply + offsetof(struct npt_reply_header,
+                                                    reply_flags);
+    uint32_t flags;
+    if (written < sizeof(struct npt_reply_header))
+        return;
+    memcpy(&flags, flags_at, sizeof(flags));
+    flags |= NPT_REPLY_FLAG_TRUNCATED;
+    memcpy(flags_at, &flags, sizeof(flags));
+}
 
 /*
  * One returned COM object in the reply of a method whose registry entry

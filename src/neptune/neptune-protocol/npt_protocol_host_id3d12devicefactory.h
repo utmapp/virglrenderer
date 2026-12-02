@@ -671,7 +671,15 @@ npt_dispatch_ID3D12DeviceFactory_GetConfigurationInterface(struct npt_dispatch_c
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D12DeviceFactory_GetConfigurationInterface_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest discards truncated replies. Release any
+                     * objects registered for this call because the guest
+                     * cannot release them. */
+                    if (args._ref_ppv.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppv.id);
+                }
             }
         }
     }
@@ -1020,7 +1028,15 @@ npt_dispatch_ID3D12DeviceFactory_CreateDevice(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D12DeviceFactory_CreateDevice_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest discards truncated replies. Release any
+                     * objects registered for this call because the guest
+                     * cannot release them. */
+                    if (args._guest_id_ppvDevice)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppvDevice);
+                }
             }
         }
     }

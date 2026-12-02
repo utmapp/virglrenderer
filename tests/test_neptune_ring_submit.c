@@ -509,6 +509,183 @@ test_command_and_reply(void)
    return 0;
 }
 
+/* Truncate the reply at the guest's window boundary and record the overflow
+ * in the header. */
+static int
+test_reply_larger_than_window(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct npt_cmd_gate_wait inner = gate_wait_cmd();
+
+   /* A partial header cannot carry a reply. */
+   memset(r.mem + REPLY_OFF, 0xa5, REPLY_SIZE);
+   rig_reply_size = 4;
+   EXPECT(rig_submit(&r, 0, 1, &inner, sizeof(inner)));
+   rig_reply_size = REPLY_SIZE;
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 7));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 7));
+   /* Check the sentinel immediately after the reply window. */
+   for (uint32_t i = 4; i < REPLY_SIZE; i++)
+      EXPECT(r.mem[REPLY_OFF + i] == 0xa5);
+
+   memset(r.mem + REPLY_OFF, 0, REPLY_SIZE);
+   EXPECT(rig_submit(&r, 0, 1, &inner, sizeof(inner)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 8));
+   EXPECT(wait_retired(2));
+   EXPECT(was_retired(1, 1, 8));
+   struct npt_cmd_gate_wait_reply reply;
+   memcpy(&reply, r.mem + REPLY_OFF, sizeof(reply));
+   EXPECT(reply.header.cmd_type == inner.header.cmd_type);
+   EXPECT(reply.header.cmd_return != 0);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Mark a partial reply if its header fits. */
+static int
+test_cut_reply_is_marked(void)
+{
+   uint8_t mem[64];
+   struct npt_resource res;
+   memset(&res, 0, sizeof(res));
+   res.res_id = 1;
+   res.u.fd = -1;
+   res.u.data = mem;
+   res.size = sizeof(mem);
+
+   bool fatal = false;
+   struct npt_cs_encoder enc;
+   EXPECT(npt_cs_encoder_init(&enc, &fatal) == 0);
+   const struct npt_reply_header h = { .cmd_type = 0x12345678 };
+   const uint64_t out = 0x1122334455667788ull;
+
+   /* The header and half the output fit. */
+   memset(mem, 0xa5, sizeof(mem));
+   const size_t window = sizeof(h) + sizeof(out) / 2;
+   mtx_lock(&enc.mutex);
+   npt_cs_encoder_set_stream_locked(&enc, &res, 0, window);
+   mtx_unlock(&enc.mutex);
+   EXPECT(npt_cs_encoder_acquire(&enc));
+   npt_cs_encoder_write(&enc, sizeof(h), &h, sizeof(h));
+   npt_cs_encoder_write(&enc, sizeof(out), &out, sizeof(out));
+   npt_cs_encoder_release(&enc);
+   struct npt_reply_header got;
+   memcpy(&got, mem, sizeof(got));
+   EXPECT(got.cmd_type == h.cmd_type);
+   EXPECT(got.reply_flags & NPT_REPLY_FLAG_TRUNCATED);
+   for (size_t i = sizeof(h); i < sizeof(mem); i++)
+      EXPECT(mem[i] == 0xa5);
+
+   /* Provide a window large enough for the whole reply. */
+   memset(mem, 0, sizeof(mem));
+   mtx_lock(&enc.mutex);
+   npt_cs_encoder_set_stream_locked(&enc, &res, 0, sizeof(h) + sizeof(out));
+   mtx_unlock(&enc.mutex);
+   EXPECT(npt_cs_encoder_acquire(&enc));
+   npt_cs_encoder_write(&enc, sizeof(h), &h, sizeof(h));
+   npt_cs_encoder_write(&enc, sizeof(out), &out, sizeof(out));
+   npt_cs_encoder_release(&enc);
+   memcpy(&got, mem, sizeof(got));
+   EXPECT(got.reply_flags == 0);
+   EXPECT(!memcmp(mem + sizeof(h), &out, sizeof(out)));
+   EXPECT(!fatal);
+   npt_cs_encoder_fini(&enc);
+   return 0;
+}
+
+/* A reply written as one structure, as a transport reply is, which the
+ * window cuts before any of it is in: its header goes in, marked. */
+static int
+test_cut_whole_reply_is_marked(void)
+{
+   uint8_t mem[64];
+   struct npt_resource res;
+   memset(&res, 0, sizeof(res));
+   res.res_id = 1;
+   res.u.fd = -1;
+   res.u.data = mem;
+   res.size = sizeof(mem);
+
+   bool fatal = false;
+   struct npt_cs_encoder enc;
+   EXPECT(npt_cs_encoder_init(&enc, &fatal) == 0);
+   struct {
+      struct npt_reply_header header;
+      uint64_t value;
+   } whole;
+   memset(&whole, 0, sizeof(whole));
+   whole.header.cmd_type = 0x12345678;
+   whole.value = 0x1122334455667788ull;
+
+   memset(mem, 0xa5, sizeof(mem));
+   const size_t window = sizeof(whole.header) + sizeof(whole.value) / 2;
+   mtx_lock(&enc.mutex);
+   npt_cs_encoder_set_stream_locked(&enc, &res, 0, window);
+   mtx_unlock(&enc.mutex);
+   EXPECT(npt_cs_encoder_acquire(&enc));
+   npt_cs_encoder_write(&enc, sizeof(whole), &whole, sizeof(whole));
+   npt_cs_encoder_release(&enc);
+   struct npt_reply_header got;
+   memcpy(&got, mem, sizeof(got));
+   EXPECT(got.cmd_type == whole.header.cmd_type);
+   EXPECT(got.reply_flags & NPT_REPLY_FLAG_TRUNCATED);
+   for (size_t i = sizeof(got); i < sizeof(mem); i++)
+      EXPECT(mem[i] == 0xa5);
+   EXPECT(!fatal);
+   npt_cs_encoder_fini(&enc);
+   return 0;
+}
+
+/* A truncated reply must not suppress the next reply in the same window. */
+static int
+test_reply_after_cut_one_is_written(void)
+{
+   uint8_t mem[64];
+   struct npt_resource res;
+   memset(&res, 0, sizeof(res));
+   res.res_id = 1;
+   res.u.fd = -1;
+   res.u.data = mem;
+   res.size = sizeof(mem);
+
+   bool fatal = false;
+   struct npt_cs_encoder enc;
+   EXPECT(npt_cs_encoder_init(&enc, &fatal) == 0);
+   const struct npt_reply_header a = { .cmd_type = 0xaaaa0001 };
+   const struct npt_reply_header b = { .cmd_type = 0xbbbb0002 };
+   const uint8_t big[sizeof(mem)] = { 0 };
+   const uint64_t out = 0x1122334455667788ull;
+
+   memset(mem, 0xa5, sizeof(mem));
+   mtx_lock(&enc.mutex);
+   npt_cs_encoder_set_stream_locked(&enc, &res, 0, sizeof(mem));
+   mtx_unlock(&enc.mutex);
+   /* The first reply: its header, then more than the window has. */
+   EXPECT(npt_cs_encoder_acquire(&enc));
+   npt_cs_encoder_write(&enc, sizeof(a), &a, sizeof(a));
+   npt_cs_encoder_write(&enc, sizeof(big), big, sizeof(big));
+   npt_cs_encoder_release(&enc);
+   /* The second write fits in the remaining space. */
+   EXPECT(npt_cs_encoder_acquire(&enc));
+   npt_cs_encoder_write(&enc, sizeof(b), &b, sizeof(b));
+   npt_cs_encoder_write(&enc, sizeof(out), &out, sizeof(out));
+   npt_cs_encoder_release(&enc);
+
+   struct npt_reply_header got;
+   memcpy(&got, mem, sizeof(got));
+   EXPECT(got.cmd_type == a.cmd_type);
+   EXPECT(got.reply_flags & NPT_REPLY_FLAG_TRUNCATED);
+   memcpy(&got, mem + sizeof(a), sizeof(got));
+   EXPECT(got.cmd_type == b.cmd_type);
+   EXPECT(got.reply_flags == 0);
+   EXPECT(!memcmp(mem + sizeof(a) + sizeof(b), &out, sizeof(out)));
+   EXPECT(!fatal);
+   npt_cs_encoder_fini(&enc);
+   return 0;
+}
+
 /* Teardown must retire the fence even if the ring never reached the
  * submission. */
 static int
@@ -1373,6 +1550,10 @@ main(void)
    RUN(test_two_timelines);
    RUN(test_fence_behind_parked);
    RUN(test_command_and_reply);
+   RUN(test_reply_larger_than_window);
+   RUN(test_cut_reply_is_marked);
+   RUN(test_cut_whole_reply_is_marked);
+   RUN(test_reply_after_cut_one_is_written);
    RUN(test_destroy_with_pending);
    RUN(test_command_without_window);
    RUN(test_ring_stream_destroyed_while_job_runs);

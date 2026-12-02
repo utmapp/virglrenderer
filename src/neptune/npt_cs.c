@@ -9,6 +9,7 @@
 #include "npt_cs.h"
 
 #include "npt_context.h"
+#include "neptune-protocol/npt_protocol_defs.h"
 
 void
 npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
@@ -20,6 +21,7 @@ npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
       memset(&enc->stream, 0, sizeof(enc->stream));
       enc->cur = NULL;
       enc->end = NULL;
+      enc->reply_start = NULL;
       return;
    }
 
@@ -59,6 +61,55 @@ npt_cs_encoder_seek_stream_locked(struct npt_cs_encoder *enc, size_t pos)
    }
 
    enc->cur = enc->stream.resource->u.data + enc->stream.offset + pos;
+   enc->truncated = false;
+   enc->reply_start = NULL;
+}
+
+/* Mark the reply as truncated and rate-limit diagnostics. */
+void
+npt_cs_encoder_note_truncated(struct npt_cs_encoder *enc, size_t size,
+                              const void *val, size_t val_size)
+{
+   uint32_t cmd_type = 0;
+   const uint8_t *start = enc->reply_start;
+   size_t in_reply = start ? (size_t)(enc->cur - start) : 0;
+
+   /* A single-write transport reply may exceed the window before any header
+    * is written. */
+   if (start && !in_reply && val &&
+       val_size >= sizeof(struct npt_reply_header) &&
+       (size_t)(enc->end - enc->cur) >= sizeof(struct npt_reply_header)) {
+      if (val != enc->cur)
+         memcpy(enc->cur, val, sizeof(struct npt_reply_header));
+      enc->cur += sizeof(struct npt_reply_header);
+      in_reply = sizeof(struct npt_reply_header);
+   }
+
+   if (start && in_reply >= sizeof(cmd_type))
+      memcpy(&cmd_type, start, sizeof(cmd_type));
+   else if (!in_reply && val && val != enc->cur &&
+            val_size >= sizeof(cmd_type))
+      memcpy(&cmd_type, val, sizeof(cmd_type));
+
+   /* Flag truncation so the guest discards partial results. */
+   if (start)
+      npt_reply_mark_truncated((void *)start, in_reply);
+
+   bool first =
+      enc->truncated_logged_count < ARRAY_SIZE(enc->truncated_logged);
+   for (uint32_t i = 0; first && i < enc->truncated_logged_count; i++)
+      first = enc->truncated_logged[i] != cmd_type;
+   if (!first)
+      return;
+   enc->truncated_logged[enc->truncated_logged_count++] = cmd_type;
+
+   const uint8_t *window = enc->stream.resource
+                              ? enc->stream.resource->u.data + enc->stream.offset
+                              : NULL;
+   npt_log("cmd_type 0x%08x: reply exceeds %zu-byte window "
+           "(%zu bytes written, %zu requested), truncating reply",
+           cmd_type, enc->stream.size,
+           window ? (size_t)(enc->cur - window) : 0, size);
 }
 
 int

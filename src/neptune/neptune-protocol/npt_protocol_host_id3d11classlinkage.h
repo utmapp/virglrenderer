@@ -169,7 +169,15 @@ npt_dispatch_ID3D11ClassLinkage_GetClassInstance(struct npt_dispatch_context *ct
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11ClassLinkage_GetClassInstance_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest discards truncated replies. Release any
+                     * objects registered for this call because the guest
+                     * cannot release them. */
+                    if (args._ref_ppInstance.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppInstance.id);
+                }
             }
         }
     }
@@ -339,7 +347,15 @@ npt_dispatch_ID3D11ClassLinkage_CreateClassInstance(struct npt_dispatch_context 
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11ClassLinkage_CreateClassInstance_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest discards truncated replies. Release any
+                     * objects registered for this call because the guest
+                     * cannot release them. */
+                    if (args._guest_id_ppInstance)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppInstance);
+                }
             }
         }
     }

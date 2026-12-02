@@ -96,6 +96,21 @@ struct npt_cmd_set_reply_stream {
 #define NPT_RING_STATUS_HEARTBEAT_SHIFT 8u
 #define NPT_RING_STATUS_HEARTBEAT_ONE   (1u << NPT_RING_STATUS_HEARTBEAT_SHIFT)
 
+/* The host publishes backend-specific NPT_WA_* flags in the capset and at
+ * npt_cmd_create_ring.workaround_offset in the ring blob. Apply each
+ * workaround only when its bit is set. Translation required on all backends
+ * is unconditional.
+ *
+ * NPT_WA_FLAGS_PRESENT marks a ring word written by the host. Exclude it from
+ * the capset flags. */
+#define NPT_WA_FLAGS_PRESENT                     (1u << 31) /* host wrote the word */
+#define NPT_WA_WIDEN_SCALAR_VS_INPUT_MASK        (1u << 0)  /* scalar .x IA VS input -> .xy */
+#define NPT_WA_TYPE_VS_INPUT_FROM_VERTEX_FORMAT  (1u << 1)  /* VS ISGN comp type from bound format */
+#define NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT  (1u << 2)  /* dcl_input_ps noperspective -> linear */
+#define NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR  (1u << 3)  /* PS vCoverage = the forced count's mask */
+#define NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS    (1u << 4)  /* sample mask ignored with no target bound */
+#define NPT_WA_STREAM_OUTPUT_GAPS                (1u << 5)  /* SO decl gaps refused; SO without a GS dropped */
+
 struct npt_cmd_create_ring {
    struct npt_command_header header;
    uint64_t ring_id;
@@ -115,10 +130,9 @@ struct npt_cmd_create_ring {
     * (best-effort, may fail without CAP_SYS_NICE). */
    uint32_t priority_valid;
    int32_t  priority;
-   /* Guest-chosen byte offset within the ring blob at which the host writes the
-    * workaround-flags word; 0 = the guest does not want them.  The bits are
-    * defined per side against the same wire values: npt_library.h on the host,
-    * npt_workaround.h on the guest. */
+   /* Byte offset of the workaround word in the ring blob. Zero disables
+    * reporting. The host sets NPT_WA_FLAGS_PRESENT even when no workaround
+    * applies. */
    uint32_t workaround_offset;
 };
 
