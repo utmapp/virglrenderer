@@ -23,6 +23,7 @@
 #include "neptune/npt_profile.h"
 #include "neptune/npt_ring.h"
 #include "neptune/neptune-protocol/npt_protocol_transport.h"
+#include "virgl_util.h"
 
 static int tests_run, tests_failed;
 
@@ -1047,11 +1048,39 @@ wait_peer_cmd(uint64_t target_id, uint32_t seqno)
    return wait;
 }
 
+/* What the log said while a test listened. */
+static char heard[4096];
+static size_t heard_len;
+static pthread_mutex_t heard_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void
+hear(enum virgl_log_level_flags level, const char *message, void *data)
+{
+   (void)level, (void)data;
+   const size_t n = strlen(message);
+   pthread_mutex_lock(&heard_lock);
+   if (heard_len + n < sizeof(heard)) {
+      memcpy(heard + heard_len, message, n + 1);
+      heard_len += n;
+   }
+   pthread_mutex_unlock(&heard_lock);
+}
+
+/* The log once the test has listened: warnings and errors, as before. */
+static void
+say(enum virgl_log_level_flags level, const char *message, void *data)
+{
+   (void)data;
+   if (level >= VIRGL_LOG_LEVEL_WARNING)
+      fputs(message, stderr);
+}
+
 /* The memory of a ring goes while the ring is up and another ring waits
  * on it, with a submission behind that wait: what the guest's kernel does
  * when a process exits without destroying its device.  The ring is freed
  * only once the waiter has let go of it; the submission's fence goes and
- * the context takes no more commands. */
+ * the context takes no more commands -- but the log does not call it
+ * fatal. */
 static int
 test_ring_memory_freed_before_the_ring(void)
 {
@@ -1073,12 +1102,22 @@ test_ring_memory_freed_before_the_ring(void)
    usleep(50000);
    EXPECT(count_retired() == 0);
 
+   heard_len = 0;
+   heard[0] = 0;
+   virgl_log_set_handler(hear, NULL, NULL);
    npt_context_destroy_resource(r.ctx, RES3_ID);
+   virgl_log_set_handler(say, NULL, NULL);
    munmap(mem3, RES3_SIZE);
 
    EXPECT(wait_retired(1));
    EXPECT(was_retired(0, 1, 3));
    EXPECT(r.ctx->cs_fatal_error);
+   pthread_mutex_lock(&heard_lock);
+   const bool named = strstr(heard, "res 3 is ring 9's memory") != NULL;
+   const bool fatal = strstr(heard, "fatal") != NULL;
+   pthread_mutex_unlock(&heard_lock);
+   EXPECT(named);
+   EXPECT(!fatal);
    rig_fini(&r);
    return 0;
 }
