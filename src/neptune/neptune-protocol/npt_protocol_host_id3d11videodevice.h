@@ -235,6 +235,8 @@ static inline void
 npt_replace_ID3D11VideoDevice_CreateVideoProcessor_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoDevice_CreateVideoProcessor *args)
 {
     args->pEnum = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pEnum, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSORENUMERATOR);
+    if (!args->pEnum)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -726,6 +728,8 @@ static inline void
 npt_replace_ID3D11VideoDevice_CreateVideoDecoderOutputView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoDevice_CreateVideoDecoderOutputView *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -898,7 +902,11 @@ static inline void
 npt_replace_ID3D11VideoDevice_CreateVideoProcessorInputView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoDevice_CreateVideoProcessorInputView *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pEnum = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pEnum, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSORENUMERATOR);
+    if (!args->pEnum)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1071,7 +1079,11 @@ static inline void
 npt_replace_ID3D11VideoDevice_CreateVideoProcessorOutputView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoDevice_CreateVideoProcessorOutputView *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pEnum = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pEnum, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSORENUMERATOR);
+    if (!args->pEnum)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3307,6 +3319,10 @@ npt_decode_ID3D11VideoDevice2_CheckFeatureSupport_args_temp(struct npt_cs_decode
     /* Allocate temp storage for output-only parameters */
 
     if (args->FeatureSupportDataSize) {
+        if ((uint64_t)(args->FeatureSupportDataSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pFeatureSupportData = npt_cs_decoder_alloc_temp(dec, args->FeatureSupportDataSize);
         if (!args->pFeatureSupportData) return;
         memset(args->pFeatureSupportData, 0, args->FeatureSupportDataSize);
@@ -3483,6 +3499,8 @@ static inline void
 npt_replace_ID3D11VideoDevice2_NegotiateCryptoSessionKeyExchangeMT_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoDevice2_NegotiateCryptoSessionKeyExchangeMT *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

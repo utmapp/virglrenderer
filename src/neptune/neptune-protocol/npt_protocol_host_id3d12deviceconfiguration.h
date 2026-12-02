@@ -165,6 +165,10 @@ npt_decode_ID3D12DeviceConfiguration_GetEnabledExperimentalFeatures_args_temp(st
     npt_decode_UINT(dec, &args->NumGuids);
     /* Allocate temp storage for output-only parameters */
     if (args->NumGuids) {
+        if ((uint64_t)(args->NumGuids) > (UINT64_C(64) << 20) / sizeof(GUID)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pGuids = npt_cs_decoder_alloc_temp_array(dec, sizeof(GUID), args->NumGuids);
         if (!args->pGuids) return;
         memset(args->pGuids, 0, sizeof(GUID) * args->NumGuids);

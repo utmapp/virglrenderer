@@ -323,6 +323,10 @@ npt_decode_IDXGIOutputDuplication_GetFrameDirtyRects_args_temp(struct npt_cs_dec
     /* Allocate temp storage for output-only parameters */
 
     if (args->DirtyRectsBufferSize) {
+        if ((uint64_t)(args->DirtyRectsBufferSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pDirtyRectsBuffer = npt_cs_decoder_alloc_temp(dec, args->DirtyRectsBufferSize);
         if (!args->pDirtyRectsBuffer) return;
         memset(args->pDirtyRectsBuffer, 0, args->DirtyRectsBufferSize);
@@ -482,6 +486,10 @@ npt_decode_IDXGIOutputDuplication_GetFrameMoveRects_args_temp(struct npt_cs_deco
     /* Allocate temp storage for output-only parameters */
 
     if (args->MoveRectsBufferSize) {
+        if ((uint64_t)(args->MoveRectsBufferSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pMoveRectBuffer = npt_cs_decoder_alloc_temp(dec, args->MoveRectsBufferSize);
         if (!args->pMoveRectBuffer) return;
         memset(args->pMoveRectBuffer, 0, args->MoveRectsBufferSize);
@@ -642,6 +650,10 @@ npt_decode_IDXGIOutputDuplication_GetFramePointerShape_args_temp(struct npt_cs_d
     /* Allocate temp storage for output-only parameters */
 
     if (args->PointerShapeBufferSize) {
+        if ((uint64_t)(args->PointerShapeBufferSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pPointerShapeBuffer = npt_cs_decoder_alloc_temp(dec, args->PointerShapeBufferSize);
         if (!args->pPointerShapeBuffer) return;
         memset(args->pPointerShapeBuffer, 0, args->PointerShapeBufferSize);

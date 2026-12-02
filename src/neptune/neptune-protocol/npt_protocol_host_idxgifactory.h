@@ -483,7 +483,9 @@ npt_decode_IDXGIFactory_CreateSwapChain_args_temp(struct npt_cs_decoder *dec,
 static inline void
 npt_replace_IDXGIFactory_CreateSwapChain_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIFactory_CreateSwapChain *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->pDesc)
         npt_replace_DXGI_SWAP_CHAIN_DESC_handle(ctx, (DXGI_SWAP_CHAIN_DESC *)args->pDesc);
 }
@@ -1221,7 +1223,9 @@ npt_decode_IDXGIFactory2_CreateSwapChainForHwnd_args_temp(struct npt_cs_decoder 
 static inline void
 npt_replace_IDXGIFactory2_CreateSwapChainForHwnd_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIFactory2_CreateSwapChainForHwnd *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->hWnd = (HWND)(uintptr_t)npt_win32_handle_replace(ctx, (npt_object_id)args->hWnd);
     args->pRestrictToOutput = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pRestrictToOutput, NPT_OBJECT_TYPE_IDXGIOUTPUT);
 }
@@ -1402,8 +1406,12 @@ npt_decode_IDXGIFactory2_CreateSwapChainForCoreWindow_args_temp(struct npt_cs_de
 static inline void
 npt_replace_IDXGIFactory2_CreateSwapChainForCoreWindow_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIFactory2_CreateSwapChainForCoreWindow *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
-    args->pWindow = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pWindow, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
+    args->pWindow = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pWindow, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pWindow)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pRestrictToOutput = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pRestrictToOutput, NPT_OBJECT_TYPE_IDXGIOUTPUT);
 }
 
@@ -2510,7 +2518,9 @@ npt_decode_IDXGIFactory2_CreateSwapChainForComposition_args_temp(struct npt_cs_d
 static inline void
 npt_replace_IDXGIFactory2_CreateSwapChainForComposition_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIFactory2_CreateSwapChainForComposition *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pRestrictToOutput = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pRestrictToOutput, NPT_OBJECT_TYPE_IDXGIOUTPUT);
 }
 

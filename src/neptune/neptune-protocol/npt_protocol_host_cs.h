@@ -33,6 +33,7 @@
  *   -- Decoder --
  *   bool npt_cs_decoder_get_fatal(const struct npt_cs_decoder *dec)
  *   bool npt_cs_decoder_take_handle_miss(struct npt_cs_decoder *dec)
+ *   void npt_cs_decoder_note_handle_miss(struct npt_cs_decoder *dec)
  *   void *npt_cs_decoder_alloc_temp(struct npt_cs_decoder *dec, size_t size)
  *   void *npt_cs_decoder_alloc_temp_array(struct npt_cs_decoder *dec,
  *                                         size_t element_size, size_t count)
@@ -55,6 +56,16 @@
  *       object yet, else answers the id it already has for it.  Fills
  *       `ref` with the id the slot is registered under, the object's
  *       primary id and its type; a NULL `obj` zeroes `ref`.
+ *   void *npt_cs_handle_lookup_wait(struct npt_dispatch_context *ctx,
+ *                                   npt_object_id id, npt_object_type type)
+ *       npt_cs_handle_lookup for an object argument the call requires.
+ *       A lookup typed IUnknown may answer at once that it does not know
+ *       an id (it is permissive); this one waits for a Create of the id
+ *       another stream has yet to register, as a typed lookup does.
+ *   void npt_cs_handle_note_miss(struct npt_dispatch_context *ctx)
+ *       Records a miss on the dispatch context's decoder, as
+ *       npt_cs_decoder_note_handle_miss does: for a structure's handle
+ *       pass, which sees the dispatch context only as a declaration.
  *   void *npt_win32_handle_replace(struct npt_dispatch_context *ctx,
  *                                  npt_object_id id)
  *   void *npt_event_handle_replace(struct npt_dispatch_context *ctx,
@@ -67,7 +78,11 @@
  *
  *   A failed npt_cs_handle_lookup of a nonzero id must be recorded on the
  *   dispatch context's decoder, where npt_cs_decoder_take_handle_miss reads
- *   and clears it.  The generated dispatch turns the miss into a dropped
+ *   and clears it.  npt_cs_decoder_note_handle_miss records one: the
+ *   generated code also records a miss for a parameter which is not
+ *   optional and resolves to NULL, id 0 included, since the back end may
+ *   dereference it, and for an object the overlay marks required_objects
+ *   (a structure's member, an array's element) which does.  The generated dispatch turns the miss into a dropped
  *   call or a decoder fatal depending on whether the command owes a reply.
  *   The record must be decoder-private state, not a shared fatal flag:
  *   dispatch absorbs it when it drops a call, and the absorb must not erase

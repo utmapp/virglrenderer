@@ -432,6 +432,17 @@ npt_cs_handle_lookup(struct npt_dispatch_context *ctx,
                      npt_object_id id,
                      npt_object_type type);
 
+/* Treat ID zero as a lookup failure for required arguments. */
+void *
+npt_cs_handle_lookup_wait(struct npt_dispatch_context *ctx,
+                          npt_object_id id,
+                          npt_object_type type);
+
+/* Records a handle miss on the dispatch context's decoder, for a
+ * structure's handle pass, which sees the context only as a declaration. */
+void
+npt_cs_handle_note_miss(struct npt_dispatch_context *ctx);
+
 /* Safe with id == 0 or obj == NULL. */
 void
 npt_cs_handle_register_guest_id(struct npt_dispatch_context *ctx,

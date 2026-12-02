@@ -88,7 +88,9 @@ npt_decode_IDXGIFactoryMedia_CreateSwapChainForCompositionSurfaceHandle_args_tem
 static inline void
 npt_replace_IDXGIFactoryMedia_CreateSwapChainForCompositionSurfaceHandle_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIFactoryMedia_CreateSwapChainForCompositionSurfaceHandle *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->hSurface = (HANDLE)(uintptr_t)npt_win32_handle_replace(ctx, (npt_object_id)args->hSurface);
     args->pRestrictToOutput = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pRestrictToOutput, NPT_OBJECT_TYPE_IDXGIOUTPUT);
 }
@@ -276,9 +278,13 @@ npt_decode_IDXGIFactoryMedia_CreateDecodeSwapChainForCompositionSurfaceHandle_ar
 static inline void
 npt_replace_IDXGIFactoryMedia_CreateDecodeSwapChainForCompositionSurfaceHandle_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGIFactoryMedia_CreateDecodeSwapChainForCompositionSurfaceHandle *args)
 {
-    args->pDevice = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pDevice = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pDevice, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pDevice)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->hSurface = (HANDLE)(uintptr_t)npt_win32_handle_replace(ctx, (npt_object_id)args->hSurface);
     args->pYuvDecodeBuffers = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pYuvDecodeBuffers, NPT_OBJECT_TYPE_IDXGIRESOURCE);
+    if (!args->pYuvDecodeBuffers)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pRestrictToOutput = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pRestrictToOutput, NPT_OBJECT_TYPE_IDXGIOUTPUT);
 }
 

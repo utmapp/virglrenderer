@@ -1105,6 +1105,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_Map_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_Map *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1239,6 +1241,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_Unmap_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_Unmap *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3009,6 +3013,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_Begin_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_Begin *args)
 {
     args->pAsync = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pAsync, NPT_OBJECT_TYPE_ID3D11ASYNCHRONOUS);
+    if (!args->pAsync)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3138,6 +3144,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_End_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_End *args)
 {
     args->pAsync = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pAsync, NPT_OBJECT_TYPE_ID3D11ASYNCHRONOUS);
+    if (!args->pAsync)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3271,6 +3279,10 @@ npt_decode_ID3D11DeviceContext_GetData_args_temp(struct npt_cs_decoder *dec,
     /* Allocate temp storage for output-only parameters */
 
     if (args->DataSize) {
+        if ((uint64_t)(args->DataSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pData = npt_cs_decoder_alloc_temp(dec, args->DataSize);
         if (!args->pData) return;
         memset(args->pData, 0, args->DataSize);
@@ -3286,6 +3298,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_GetData_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_GetData *args)
 {
     args->pAsync = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pAsync, NPT_OBJECT_TYPE_ID3D11ASYNCHRONOUS);
+    if (!args->pAsync)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4830,6 +4844,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_DrawIndexedInstancedIndirect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_DrawIndexedInstancedIndirect *args)
 {
     args->pBufferForArgs = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pBufferForArgs, NPT_OBJECT_TYPE_ID3D11BUFFER);
+    if (!args->pBufferForArgs)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4962,6 +4978,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_DrawInstancedIndirect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_DrawInstancedIndirect *args)
 {
     args->pBufferForArgs = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pBufferForArgs, NPT_OBJECT_TYPE_ID3D11BUFFER);
+    if (!args->pBufferForArgs)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5224,6 +5242,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_DispatchIndirect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_DispatchIndirect *args)
 {
     args->pBufferForArgs = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pBufferForArgs, NPT_OBJECT_TYPE_ID3D11BUFFER);
+    if (!args->pBufferForArgs)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5811,7 +5831,11 @@ static inline void
 npt_replace_ID3D11DeviceContext_CopySubresourceRegion_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_CopySubresourceRegion *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5948,7 +5972,11 @@ static inline void
 npt_replace_ID3D11DeviceContext_CopyResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_CopyResource *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6099,6 +6127,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_UpdateSubresource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_UpdateSubresource *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6238,7 +6268,11 @@ static inline void
 npt_replace_ID3D11DeviceContext_CopyStructureCount_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_CopyStructureCount *args)
 {
     args->pDstBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstBuffer, NPT_OBJECT_TYPE_ID3D11BUFFER);
+    if (!args->pDstBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcView, NPT_OBJECT_TYPE_ID3D11UNORDEREDACCESSVIEW);
+    if (!args->pSrcView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6374,6 +6408,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_ClearRenderTargetView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_ClearRenderTargetView *args)
 {
     args->pRenderTargetView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pRenderTargetView, NPT_OBJECT_TYPE_ID3D11RENDERTARGETVIEW);
+    if (!args->pRenderTargetView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6509,6 +6545,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_ClearUnorderedAccessViewUint_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_ClearUnorderedAccessViewUint *args)
 {
     args->pUnorderedAccessView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pUnorderedAccessView, NPT_OBJECT_TYPE_ID3D11UNORDEREDACCESSVIEW);
+    if (!args->pUnorderedAccessView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6644,6 +6682,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_ClearUnorderedAccessViewFloat_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_ClearUnorderedAccessViewFloat *args)
 {
     args->pUnorderedAccessView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pUnorderedAccessView, NPT_OBJECT_TYPE_ID3D11UNORDEREDACCESSVIEW);
+    if (!args->pUnorderedAccessView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6782,6 +6822,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_ClearDepthStencilView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_ClearDepthStencilView *args)
 {
     args->pDepthStencilView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDepthStencilView, NPT_OBJECT_TYPE_ID3D11DEPTHSTENCILVIEW);
+    if (!args->pDepthStencilView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6911,6 +6953,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_GenerateMips_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_GenerateMips *args)
 {
     args->pShaderResourceView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pShaderResourceView, NPT_OBJECT_TYPE_ID3D11SHADERRESOURCEVIEW);
+    if (!args->pShaderResourceView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7043,6 +7087,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_SetResourceMinLOD_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_SetResourceMinLOD *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7173,6 +7219,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_GetResourceMinLOD_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_GetResourceMinLOD *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7318,7 +7366,11 @@ static inline void
 npt_replace_ID3D11DeviceContext_ResolveSubresource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_ResolveSubresource *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7451,6 +7503,8 @@ static inline void
 npt_replace_ID3D11DeviceContext_ExecuteCommandList_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_ExecuteCommandList *args)
 {
     args->pCommandList = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCommandList, NPT_OBJECT_TYPE_ID3D11COMMANDLIST);
+    if (!args->pCommandList)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10939,6 +10993,10 @@ npt_decode_ID3D11DeviceContext_IAGetVertexBuffers_args_temp(struct npt_cs_decode
 
 
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pStrides = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pStrides) return;
         memset(args->pStrides, 0, sizeof(UINT) * args->NumBuffers);
@@ -10947,6 +11005,10 @@ npt_decode_ID3D11DeviceContext_IAGetVertexBuffers_args_temp(struct npt_cs_decode
     }
     args->_cap_pStrides = args->pStrides ? (uint64_t)(args->NumBuffers) : 0;
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pOffsets = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pOffsets) return;
         memset(args->pOffsets, 0, sizeof(UINT) * args->NumBuffers);
@@ -13717,6 +13779,10 @@ npt_decode_ID3D11DeviceContext_RSGetViewports_args_temp(struct npt_cs_decoder *d
     /* Allocate temp storage for output-only parameters */
 
     if (*args->pNumViewports) {
+        if ((uint64_t)(*args->pNumViewports) > (UINT64_C(64) << 20) / sizeof(D3D11_VIEWPORT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pViewports = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D11_VIEWPORT), *args->pNumViewports);
         if (!args->pViewports) return;
         memset(args->pViewports, 0, sizeof(D3D11_VIEWPORT) * *args->pNumViewports);
@@ -13873,6 +13939,10 @@ npt_decode_ID3D11DeviceContext_RSGetScissorRects_args_temp(struct npt_cs_decoder
     /* Allocate temp storage for output-only parameters */
 
     if (*args->pNumRects) {
+        if ((uint64_t)(*args->pNumRects) > (UINT64_C(64) << 20) / sizeof(D3D11_RECT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pRects = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D11_RECT), *args->pNumRects);
         if (!args->pRects) return;
         memset(args->pRects, 0, sizeof(D3D11_RECT) * *args->pNumRects);
@@ -17061,7 +17131,11 @@ static inline void
 npt_replace_ID3D11DeviceContext1_CopySubresourceRegion1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext1_CopySubresourceRegion1 *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -17214,6 +17288,8 @@ static inline void
 npt_replace_ID3D11DeviceContext1_UpdateSubresource1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext1_UpdateSubresource1 *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -17343,6 +17419,8 @@ static inline void
 npt_replace_ID3D11DeviceContext1_DiscardResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext1_DiscardResource *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -17472,6 +17550,8 @@ static inline void
 npt_replace_ID3D11DeviceContext1_DiscardView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext1_DiscardView *args)
 {
     args->pResourceView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResourceView, NPT_OBJECT_TYPE_ID3D11VIEW);
+    if (!args->pResourceView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -18802,6 +18882,10 @@ npt_decode_ID3D11DeviceContext1_VSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pFirstConstant) return;
         memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
@@ -18810,6 +18894,10 @@ npt_decode_ID3D11DeviceContext1_VSGetConstantBuffers1_args_temp(struct npt_cs_de
     }
     args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pNumConstants) return;
         memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
@@ -19020,6 +19108,10 @@ npt_decode_ID3D11DeviceContext1_HSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pFirstConstant) return;
         memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
@@ -19028,6 +19120,10 @@ npt_decode_ID3D11DeviceContext1_HSGetConstantBuffers1_args_temp(struct npt_cs_de
     }
     args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pNumConstants) return;
         memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
@@ -19238,6 +19334,10 @@ npt_decode_ID3D11DeviceContext1_DSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pFirstConstant) return;
         memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
@@ -19246,6 +19346,10 @@ npt_decode_ID3D11DeviceContext1_DSGetConstantBuffers1_args_temp(struct npt_cs_de
     }
     args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pNumConstants) return;
         memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
@@ -19456,6 +19560,10 @@ npt_decode_ID3D11DeviceContext1_GSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pFirstConstant) return;
         memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
@@ -19464,6 +19572,10 @@ npt_decode_ID3D11DeviceContext1_GSGetConstantBuffers1_args_temp(struct npt_cs_de
     }
     args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pNumConstants) return;
         memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
@@ -19674,6 +19786,10 @@ npt_decode_ID3D11DeviceContext1_PSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pFirstConstant) return;
         memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
@@ -19682,6 +19798,10 @@ npt_decode_ID3D11DeviceContext1_PSGetConstantBuffers1_args_temp(struct npt_cs_de
     }
     args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pNumConstants) return;
         memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
@@ -19892,6 +20012,10 @@ npt_decode_ID3D11DeviceContext1_CSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pFirstConstant) return;
         memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
@@ -19900,6 +20024,10 @@ npt_decode_ID3D11DeviceContext1_CSGetConstantBuffers1_args_temp(struct npt_cs_de
     }
     args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     if (args->NumBuffers) {
+        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
         if (!args->pNumConstants) return;
         memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
@@ -20093,6 +20221,8 @@ static inline void
 npt_replace_ID3D11DeviceContext1_SwapDeviceContextState_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext1_SwapDeviceContextState *args)
 {
     args->pState = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pState, NPT_OBJECT_TYPE_ID3DDEVICECONTEXTSTATE);
+    if (!args->pState)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -20254,6 +20384,8 @@ static inline void
 npt_replace_ID3D11DeviceContext1_ClearView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext1_ClearView *args)
 {
     args->pView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pView, NPT_OBJECT_TYPE_ID3D11VIEW);
+    if (!args->pView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -20406,6 +20538,8 @@ static inline void
 npt_replace_ID3D11DeviceContext1_DiscardView1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext1_DiscardView1 *args)
 {
     args->pResourceView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResourceView, NPT_OBJECT_TYPE_ID3D11VIEW);
+    if (!args->pResourceView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -20645,6 +20779,8 @@ static inline void
 npt_replace_ID3D11DeviceContext2_UpdateTileMappings_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext2_UpdateTileMappings *args)
 {
     args->pTiledResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pTiledResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pTiledResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pTilePool = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pTilePool, NPT_OBJECT_TYPE_ID3D11BUFFER);
 }
 
@@ -20819,7 +20955,11 @@ static inline void
 npt_replace_ID3D11DeviceContext2_CopyTileMappings_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext2_CopyTileMappings *args)
 {
     args->pDestTiledResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDestTiledResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDestTiledResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSourceTiledResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSourceTiledResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pSourceTiledResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -20984,7 +21124,11 @@ static inline void
 npt_replace_ID3D11DeviceContext2_CopyTiles_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext2_CopyTiles *args)
 {
     args->pTiledResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pTiledResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pTiledResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pBuffer = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pBuffer, NPT_OBJECT_TYPE_ID3D11BUFFER);
+    if (!args->pBuffer)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -21143,6 +21287,8 @@ static inline void
 npt_replace_ID3D11DeviceContext2_UpdateTiles_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext2_UpdateTiles *args)
 {
     args->pDestTiledResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDestTiledResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pDestTiledResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -21276,6 +21422,8 @@ static inline void
 npt_replace_ID3D11DeviceContext2_ResizeTilePool_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext2_ResizeTilePool *args)
 {
     args->pTilePool = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pTilePool, NPT_OBJECT_TYPE_ID3D11BUFFER);
+    if (!args->pTilePool)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -22447,6 +22595,8 @@ static inline void
 npt_replace_ID3D11DeviceContext4_Signal_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext4_Signal *args)
 {
     args->pFence = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pFence, NPT_OBJECT_TYPE_ID3D11FENCE);
+    if (!args->pFence)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -22580,6 +22730,8 @@ static inline void
 npt_replace_ID3D11DeviceContext4_Wait_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext4_Wait *args)
 {
     args->pFence = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pFence, NPT_OBJECT_TYPE_ID3D11FENCE);
+    if (!args->pFence)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

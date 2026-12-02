@@ -3409,16 +3409,10 @@ static const uint16_t npt_object_type_family[NPT_OBJECT_TYPE_COUNT] = {
 /* IID -> object type lookup                                           */
 /* ================================================================== */
 /*
- * Resolve a caller-supplied REFIID (e.g. the riid argument to
- * CreateDXGIFactory1 or IUnknown::QueryInterface) to the matching
- * NPT_OBJECT_TYPE_* value.  Returns NPT_OBJECT_TYPE_IUNKNOWN (= the
- * "untyped" sentinel) when the IID isn't one of the interfaces in
- * the registry -- the consumer's handle table treats IUNKNOWN as
- * permissive, so unknown IIDs don't cause a legitimate caller to
- * fail.
- *
- * Static table with linear search is fine here: ~200 interfaces,
- * only called on object-creation paths.
+ * Map an IID to its NPT_OBJECT_TYPE_* value. Unknown IIDs map to
+ * NPT_OBJECT_TYPE_IUNKNOWN, which identifies an object but grants no typed
+ * access. Dispatch needs a registration for the requested interface or a
+ * derived one. Use QueryInterface to register additional interfaces.
  */
 static inline npt_object_type
 npt_object_type_from_iid(const GUID *iid)

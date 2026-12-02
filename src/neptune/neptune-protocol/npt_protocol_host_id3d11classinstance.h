@@ -318,6 +318,10 @@ npt_decode_ID3D11ClassInstance_GetInstanceName_args_temp(struct npt_cs_decoder *
     }
     /* Allocate temp storage for output-only parameters */
     if (*args->pBufferLength) {
+        if ((uint64_t)(*args->pBufferLength) > (UINT64_C(64) << 20) / sizeof(CHAR)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pInstanceName = npt_cs_decoder_alloc_temp_array(dec, sizeof(CHAR), *args->pBufferLength);
         if (!args->pInstanceName) return;
         memset(args->pInstanceName, 0, sizeof(CHAR) * *args->pBufferLength);
@@ -473,6 +477,10 @@ npt_decode_ID3D11ClassInstance_GetTypeName_args_temp(struct npt_cs_decoder *dec,
     }
     /* Allocate temp storage for output-only parameters */
     if (*args->pBufferLength) {
+        if ((uint64_t)(*args->pBufferLength) > (UINT64_C(64) << 20) / sizeof(CHAR)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pTypeName = npt_cs_decoder_alloc_temp_array(dec, sizeof(CHAR), *args->pBufferLength);
         if (!args->pTypeName) return;
         memset(args->pTypeName, 0, sizeof(CHAR) * *args->pBufferLength);

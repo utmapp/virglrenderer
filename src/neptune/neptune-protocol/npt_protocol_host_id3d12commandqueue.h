@@ -153,6 +153,8 @@ static inline void
 npt_replace_ID3D12CommandQueue_UpdateTileMappings_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12CommandQueue_UpdateTileMappings *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pHeap = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pHeap, NPT_OBJECT_TYPE_ID3D12HEAP);
 }
 
@@ -326,7 +328,11 @@ static inline void
 npt_replace_ID3D12CommandQueue_CopyTileMappings_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12CommandQueue_CopyTileMappings *args)
 {
     args->pDstResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pDstResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!args->pSrcResource)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -474,9 +480,12 @@ static inline void
 npt_replace_ID3D12CommandQueue_ExecuteCommandLists_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12CommandQueue_ExecuteCommandLists *args)
 {
     if (args->ppCommandLists) {
-        for (uint32_t _i = 0; _i < (uint32_t)(args->NumCommandLists); _i++)
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumCommandLists); _i++) {
             args->ppCommandLists[_i] = npt_cs_handle_lookup(ctx,
                 (npt_object_id)(uintptr_t)args->ppCommandLists[_i], NPT_OBJECT_TYPE_ID3D12COMMANDLIST);
+            if (!args->ppCommandLists[_i])
+                npt_cs_decoder_note_handle_miss(ctx->decoder);
+        }
     }
 }
 
@@ -1021,6 +1030,8 @@ static inline void
 npt_replace_ID3D12CommandQueue_Signal_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12CommandQueue_Signal *args)
 {
     args->pFence = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pFence, NPT_OBJECT_TYPE_ID3D12FENCE);
+    if (!args->pFence)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1154,6 +1165,8 @@ static inline void
 npt_replace_ID3D12CommandQueue_Wait_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12CommandQueue_Wait *args)
 {
     args->pFence = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pFence, NPT_OBJECT_TYPE_ID3D12FENCE);
+    if (!args->pFence)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

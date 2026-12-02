@@ -25,6 +25,23 @@ npt_mul_sat_u64(uint64_t a, uint64_t b)
     return __builtin_mul_overflow(a, b, &r) ? UINT64_MAX : r;
 }
 
+/* State subobject associations can nest recursively. Bound host decoding
+ * depth per thread. Guest replies may contain long breadcrumb lists and use a
+ * separate decoder. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#define NPT_DECODE_THREAD_LOCAL __declspec(thread)
+#else
+#define NPT_DECODE_THREAD_LOCAL _Thread_local
+#endif
+#define NPT_DECODE_MAX_NESTING 8u
+
+static inline unsigned *
+npt_decode_nesting(void)
+{
+    static NPT_DECODE_THREAD_LOCAL unsigned nesting;
+    return &nesting;
+}
+
 /* Forward declarations: structs with mutual recursion (e.g.
  * D3D12_STATE_SUBOBJECT ↔ D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION via the
  * tagged-union overlay) need every helper visible before any body emits. */
@@ -6971,6 +6988,8 @@ npt_replace_D3D11_VIDEO_PROCESSOR_STREAM_handle(struct npt_dispatch_context *ctx
                 (npt_object_id)(uintptr_t)val->ppPastSurfaces[_i], NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSORINPUTVIEW);
     }
     val->pInputSurface = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)val->pInputSurface, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSORINPUTVIEW);
+    if ((val->Enable) && !val->pInputSurface)
+        npt_cs_handle_note_miss(ctx);
     if (val->ppFutureSurfaces) {
         for (uint32_t _i = 0; _i < (uint32_t)(val->FutureFrames); _i++)
             val->ppFutureSurfaces[_i] = npt_cs_handle_lookup(ctx,
@@ -12836,6 +12855,8 @@ static inline void
 npt_replace_D3D12_RESOURCE_TRANSITION_BARRIER_handle(struct npt_dispatch_context *ctx, D3D12_RESOURCE_TRANSITION_BARRIER *val)
 {
     val->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)val->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!val->pResource)
+        npt_cs_handle_note_miss(ctx);
 }
 
 /* D3D12_RESOURCE_ALIASING_BARRIER (struct) */
@@ -13111,6 +13132,8 @@ static inline void
 npt_replace_D3D12_TEXTURE_COPY_LOCATION_handle(struct npt_dispatch_context *ctx, D3D12_TEXTURE_COPY_LOCATION *val)
 {
     val->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)val->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+    if (!val->pResource)
+        npt_cs_handle_note_miss(ctx);
 }
 
 /* D3D12_SAMPLE_POSITION (struct) */
@@ -16821,7 +16844,7 @@ npt_encode_D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION(struct npt_cs_encoder *enc, co
 }
 
 static inline void
-npt_decode_D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION(struct npt_cs_decoder *dec, D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION *val)
+npt_decode_D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION_fields(struct npt_cs_decoder *dec, D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION *val)
 {
     uint64_t _cnt_pExports = 0; int _has_cnt_pExports = -1;
     if (npt_decode_simple_pointer(dec)) {
@@ -16855,6 +16878,19 @@ npt_decode_D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION(struct npt_cs_decoder *dec, D3
     if ((_has_cnt_pExports > 0 && _cnt_pExports < (uint64_t)(val->NumExports)) ||
         (_has_cnt_pExports == 0 && (uint64_t)(val->NumExports) != 0))
         npt_cs_decoder_set_fatal(dec);
+}
+
+static inline void
+npt_decode_D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION(struct npt_cs_decoder *dec, D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION *val)
+{
+    unsigned *nesting = npt_decode_nesting();
+    if (*nesting >= NPT_DECODE_MAX_NESTING) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
+    ++*nesting;
+    npt_decode_D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION_fields(dec, val);
+    --*nesting;
 }
 
 static inline void
@@ -17987,7 +18023,7 @@ npt_encode_D3D12_GENERIC_PROGRAM_DESC(struct npt_cs_encoder *enc, const D3D12_GE
 }
 
 static inline void
-npt_decode_D3D12_GENERIC_PROGRAM_DESC(struct npt_cs_decoder *dec, D3D12_GENERIC_PROGRAM_DESC *val)
+npt_decode_D3D12_GENERIC_PROGRAM_DESC_fields(struct npt_cs_decoder *dec, D3D12_GENERIC_PROGRAM_DESC *val)
 {
     uint64_t _cnt_pExports = 0; int _has_cnt_pExports = -1;
     uint64_t _cnt_ppSubobjects = 0; int _has_cnt_ppSubobjects = -1;
@@ -18042,6 +18078,19 @@ npt_decode_D3D12_GENERIC_PROGRAM_DESC(struct npt_cs_decoder *dec, D3D12_GENERIC_
         npt_cs_decoder_set_fatal(dec);
     if ((_has_cnt_ppSubobjects > 0 && _cnt_ppSubobjects < (uint64_t)(val->NumSubobjects)))
         npt_cs_decoder_set_fatal(dec);
+}
+
+static inline void
+npt_decode_D3D12_GENERIC_PROGRAM_DESC(struct npt_cs_decoder *dec, D3D12_GENERIC_PROGRAM_DESC *val)
+{
+    unsigned *nesting = npt_decode_nesting();
+    if (*nesting >= NPT_DECODE_MAX_NESTING) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
+    ++*nesting;
+    npt_decode_D3D12_GENERIC_PROGRAM_DESC_fields(dec, val);
+    --*nesting;
 }
 
 static inline void
@@ -18487,7 +18536,7 @@ npt_encode_D3D12_STATE_SUBOBJECT(struct npt_cs_encoder *enc, const D3D12_STATE_S
 }
 
 static inline void
-npt_decode_D3D12_STATE_SUBOBJECT(struct npt_cs_decoder *dec, D3D12_STATE_SUBOBJECT *val)
+npt_decode_D3D12_STATE_SUBOBJECT_fields(struct npt_cs_decoder *dec, D3D12_STATE_SUBOBJECT *val)
 {
     npt_decode_D3D12_STATE_SUBOBJECT_TYPE(dec, &val->Type);
     /* pDesc: condition=false, always skip */
@@ -18781,6 +18830,19 @@ npt_decode_D3D12_STATE_SUBOBJECT(struct npt_cs_decoder *dec, D3D12_STATE_SUBOBJE
         npt_cs_decoder_set_fatal(dec); /* non-optional pointer is NULL */
     }
     }
+}
+
+static inline void
+npt_decode_D3D12_STATE_SUBOBJECT(struct npt_cs_decoder *dec, D3D12_STATE_SUBOBJECT *val)
+{
+    unsigned *nesting = npt_decode_nesting();
+    if (*nesting >= NPT_DECODE_MAX_NESTING) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
+    ++*nesting;
+    npt_decode_D3D12_STATE_SUBOBJECT_fields(dec, val);
+    --*nesting;
 }
 
 static inline void
@@ -19720,7 +19782,7 @@ npt_encode_D3D12_AUTO_BREADCRUMB_NODE(struct npt_cs_encoder *enc, const D3D12_AU
 }
 
 static inline void
-npt_decode_D3D12_AUTO_BREADCRUMB_NODE(struct npt_cs_decoder *dec, D3D12_AUTO_BREADCRUMB_NODE *val)
+npt_decode_D3D12_AUTO_BREADCRUMB_NODE_fields(struct npt_cs_decoder *dec, D3D12_AUTO_BREADCRUMB_NODE *val)
 {
     {
         const uint64_t _str_size = npt_decode_array_count_unchecked(dec);
@@ -19797,6 +19859,19 @@ npt_decode_D3D12_AUTO_BREADCRUMB_NODE(struct npt_cs_decoder *dec, D3D12_AUTO_BRE
         val->pNext = NULL;
         npt_cs_decoder_set_fatal(dec); /* non-optional pointer is NULL */
     }
+}
+
+static inline void
+npt_decode_D3D12_AUTO_BREADCRUMB_NODE(struct npt_cs_decoder *dec, D3D12_AUTO_BREADCRUMB_NODE *val)
+{
+    unsigned *nesting = npt_decode_nesting();
+    if (*nesting >= NPT_DECODE_MAX_NESTING) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
+    ++*nesting;
+    npt_decode_D3D12_AUTO_BREADCRUMB_NODE_fields(dec, val);
+    --*nesting;
 }
 
 static inline void
@@ -19953,7 +20028,7 @@ npt_encode_D3D12_AUTO_BREADCRUMB_NODE1(struct npt_cs_encoder *enc, const D3D12_A
 }
 
 static inline void
-npt_decode_D3D12_AUTO_BREADCRUMB_NODE1(struct npt_cs_decoder *dec, D3D12_AUTO_BREADCRUMB_NODE1 *val)
+npt_decode_D3D12_AUTO_BREADCRUMB_NODE1_fields(struct npt_cs_decoder *dec, D3D12_AUTO_BREADCRUMB_NODE1 *val)
 {
     {
         const uint64_t _str_size = npt_decode_array_count_unchecked(dec);
@@ -20039,6 +20114,19 @@ npt_decode_D3D12_AUTO_BREADCRUMB_NODE1(struct npt_cs_decoder *dec, D3D12_AUTO_BR
         val->pBreadcrumbContexts = NULL;
         npt_cs_decoder_set_fatal(dec); /* non-optional pointer is NULL */
     }
+}
+
+static inline void
+npt_decode_D3D12_AUTO_BREADCRUMB_NODE1(struct npt_cs_decoder *dec, D3D12_AUTO_BREADCRUMB_NODE1 *val)
+{
+    unsigned *nesting = npt_decode_nesting();
+    if (*nesting >= NPT_DECODE_MAX_NESTING) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
+    ++*nesting;
+    npt_decode_D3D12_AUTO_BREADCRUMB_NODE1_fields(dec, val);
+    --*nesting;
 }
 
 static inline void
@@ -20142,7 +20230,7 @@ npt_encode_D3D12_DRED_ALLOCATION_NODE(struct npt_cs_encoder *enc, const D3D12_DR
 }
 
 static inline void
-npt_decode_D3D12_DRED_ALLOCATION_NODE(struct npt_cs_decoder *dec, D3D12_DRED_ALLOCATION_NODE *val)
+npt_decode_D3D12_DRED_ALLOCATION_NODE_fields(struct npt_cs_decoder *dec, D3D12_DRED_ALLOCATION_NODE *val)
 {
     {
         const uint64_t _str_size = npt_decode_array_count_unchecked(dec);
@@ -20173,6 +20261,19 @@ npt_decode_D3D12_DRED_ALLOCATION_NODE(struct npt_cs_decoder *dec, D3D12_DRED_ALL
         val->pNext = NULL;
         npt_cs_decoder_set_fatal(dec); /* non-optional pointer is NULL */
     }
+}
+
+static inline void
+npt_decode_D3D12_DRED_ALLOCATION_NODE(struct npt_cs_decoder *dec, D3D12_DRED_ALLOCATION_NODE *val)
+{
+    unsigned *nesting = npt_decode_nesting();
+    if (*nesting >= NPT_DECODE_MAX_NESTING) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
+    ++*nesting;
+    npt_decode_D3D12_DRED_ALLOCATION_NODE_fields(dec, val);
+    --*nesting;
 }
 
 /* D3D12_DRED_ALLOCATION_NODE1 (struct) */
@@ -20227,7 +20328,7 @@ npt_encode_D3D12_DRED_ALLOCATION_NODE1(struct npt_cs_encoder *enc, const D3D12_D
 }
 
 static inline void
-npt_decode_D3D12_DRED_ALLOCATION_NODE1(struct npt_cs_decoder *dec, D3D12_DRED_ALLOCATION_NODE1 *val)
+npt_decode_D3D12_DRED_ALLOCATION_NODE1_fields(struct npt_cs_decoder *dec, D3D12_DRED_ALLOCATION_NODE1 *val)
 {
     {
         const uint64_t _str_size = npt_decode_array_count_unchecked(dec);
@@ -20263,6 +20364,19 @@ npt_decode_D3D12_DRED_ALLOCATION_NODE1(struct npt_cs_decoder *dec, D3D12_DRED_AL
         npt_decode_uint64_t(dec, &_id);
         val->pObject = (IUnknown *)npt_object_from_id(_id);
     }
+}
+
+static inline void
+npt_decode_D3D12_DRED_ALLOCATION_NODE1(struct npt_cs_decoder *dec, D3D12_DRED_ALLOCATION_NODE1 *val)
+{
+    unsigned *nesting = npt_decode_nesting();
+    if (*nesting >= NPT_DECODE_MAX_NESTING) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
+    ++*nesting;
+    npt_decode_D3D12_DRED_ALLOCATION_NODE1_fields(dec, val);
+    --*nesting;
 }
 
 static inline void

@@ -72,7 +72,11 @@ static inline void
 npt_replace_ID3D11VideoContext_DecoderBeginFrame_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_DecoderBeginFrame *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pView, NPT_OBJECT_TYPE_ID3D11VIDEODECODEROUTPUTVIEW);
+    if (!args->pView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -203,6 +207,8 @@ static inline void
 npt_replace_ID3D11VideoContext_DecoderEndFrame_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_DecoderEndFrame *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -357,6 +363,8 @@ static inline void
 npt_replace_ID3D11VideoContext_SubmitDecoderBuffers_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_SubmitDecoderBuffers *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -498,6 +506,8 @@ static inline void
 npt_replace_ID3D11VideoContext_DecoderExtension_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_DecoderExtension *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->pExtensionData)
         npt_replace_D3D11_VIDEO_DECODER_EXTENSION_handle(ctx, (D3D11_VIDEO_DECODER_EXTENSION *)args->pExtensionData);
 }
@@ -641,6 +651,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetOutputTargetRect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetOutputTargetRect *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -784,6 +796,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetOutputBackgroundColor_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetOutputBackgroundColor *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -924,6 +938,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetOutputColorSpace_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetOutputColorSpace *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1059,6 +1075,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetOutputAlphaFillMode_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetOutputAlphaFillMode *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1194,6 +1212,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetOutputConstriction_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetOutputConstriction *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1326,6 +1346,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetOutputStereoMode_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetOutputStereoMode *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1475,6 +1497,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetOutputExtension_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetOutputExtension *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1612,6 +1636,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetOutputTargetRect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputTargetRect *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1753,6 +1779,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetOutputBackgroundColor_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputBackgroundColor *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -1890,6 +1918,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetOutputColorSpace_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputColorSpace *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2029,6 +2059,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetOutputAlphaFillMode_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputAlphaFillMode *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2170,6 +2202,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetOutputConstriction_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputConstriction *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2307,6 +2341,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetOutputStereoMode_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputStereoMode *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2452,6 +2488,10 @@ npt_decode_ID3D11VideoContext_VideoProcessorGetOutputExtension_args_temp(struct 
 
 
     if (args->DataSize) {
+        if ((uint64_t)(args->DataSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pData = npt_cs_decoder_alloc_temp(dec, args->DataSize);
         if (!args->pData) return;
         memset(args->pData, 0, args->DataSize);
@@ -2465,6 +2505,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetOutputExtension_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputExtension *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2609,6 +2651,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamFrameFormat_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamFrameFormat *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2752,6 +2796,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamColorSpace_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamColorSpace *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -2899,6 +2945,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamOutputRate_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamOutputRate *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3043,6 +3091,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamSourceRect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamSourceRect *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3187,6 +3237,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamDestRect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamDestRect *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3325,6 +3377,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamAlpha_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamAlpha *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3479,6 +3533,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamPalette_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamPalette *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3632,6 +3688,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamPixelAspectRatio_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamPixelAspectRatio *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3773,6 +3831,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamLumaKey_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamLumaKey *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -3923,6 +3983,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamStereoFormat_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamStereoFormat *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4058,6 +4120,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamAutoProcessingMode_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamAutoProcessingMode *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4199,6 +4263,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamFilter_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamFilter *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4351,6 +4417,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamExtension_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamExtension *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4487,6 +4555,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamFrameFormat_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamFrameFormat *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4625,6 +4695,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamColorSpace_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamColorSpace *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4771,6 +4843,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamOutputRate_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamOutputRate *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -4917,6 +4991,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamSourceRect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamSourceRect *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5061,6 +5137,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamDestRect_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamDestRect *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5205,6 +5283,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamAlpha_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamAlpha *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5343,6 +5423,10 @@ npt_decode_ID3D11VideoContext_VideoProcessorGetStreamPalette_args_temp(struct np
 
 
     if (args->Count) {
+        if ((uint64_t)(args->Count) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pEntries = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->Count);
         if (!args->pEntries) return;
         memset(args->pEntries, 0, sizeof(UINT) * args->Count);
@@ -5356,6 +5440,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamPalette_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamPalette *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5509,6 +5595,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamPixelAspectRatio_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamPixelAspectRatio *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5659,6 +5747,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamLumaKey_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamLumaKey *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5821,6 +5911,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamStereoFormat_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamStereoFormat *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -5969,6 +6061,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamAutoProcessingMode_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamAutoProcessingMode *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6114,6 +6208,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamFilter_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamFilter *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6264,6 +6360,10 @@ npt_decode_ID3D11VideoContext_VideoProcessorGetStreamExtension_args_temp(struct 
 
 
     if (args->DataSize) {
+        if ((uint64_t)(args->DataSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pData = npt_cs_decoder_alloc_temp(dec, args->DataSize);
         if (!args->pData) return;
         memset(args->pData, 0, args->DataSize);
@@ -6277,6 +6377,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamExtension_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamExtension *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6450,7 +6552,11 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorBlt_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorBlt *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pView, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOROUTPUTVIEW);
+    if (!args->pView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->pStreams) {
         for (uint32_t _i = 0; _i < (uint32_t)(args->StreamCount); _i++)
             npt_replace_D3D11_VIDEO_PROCESSOR_STREAM_handle(ctx, &((D3D11_VIDEO_PROCESSOR_STREAM *)args->pStreams)[_i]);
@@ -6606,6 +6712,8 @@ static inline void
 npt_replace_ID3D11VideoContext_NegotiateCryptoSessionKeyExchange_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_NegotiateCryptoSessionKeyExchange *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6775,8 +6883,14 @@ static inline void
 npt_replace_ID3D11VideoContext_EncryptionBlt_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_EncryptionBlt *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcSurface = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcSurface, NPT_OBJECT_TYPE_ID3D11TEXTURE2D);
+    if (!args->pSrcSurface)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pDstSurface = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstSurface, NPT_OBJECT_TYPE_ID3D11TEXTURE2D);
+    if (!args->pDstSurface)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -6974,8 +7088,14 @@ static inline void
 npt_replace_ID3D11VideoContext_DecryptionBlt_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_DecryptionBlt *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pSrcSurface = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pSrcSurface, NPT_OBJECT_TYPE_ID3D11TEXTURE2D);
+    if (!args->pSrcSurface)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pDstSurface = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDstSurface, NPT_OBJECT_TYPE_ID3D11TEXTURE2D);
+    if (!args->pDstSurface)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7113,6 +7233,10 @@ npt_decode_ID3D11VideoContext_StartSessionKeyRefresh_args_temp(struct npt_cs_dec
 
 
     if (args->RandomNumberSize) {
+        if ((uint64_t)(args->RandomNumberSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pRandomNumber = npt_cs_decoder_alloc_temp(dec, args->RandomNumberSize);
         if (!args->pRandomNumber) return;
         memset(args->pRandomNumber, 0, args->RandomNumberSize);
@@ -7126,6 +7250,8 @@ static inline void
 npt_replace_ID3D11VideoContext_StartSessionKeyRefresh_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_StartSessionKeyRefresh *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7264,6 +7390,8 @@ static inline void
 npt_replace_ID3D11VideoContext_FinishSessionKeyRefresh_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_FinishSessionKeyRefresh *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7396,6 +7524,10 @@ npt_decode_ID3D11VideoContext_GetEncryptionBltKey_args_temp(struct npt_cs_decode
 
 
     if (args->KeySize) {
+        if ((uint64_t)(args->KeySize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pReadbackKey = npt_cs_decoder_alloc_temp(dec, args->KeySize);
         if (!args->pReadbackKey) return;
         memset(args->pReadbackKey, 0, args->KeySize);
@@ -7409,6 +7541,8 @@ static inline void
 npt_replace_ID3D11VideoContext_GetEncryptionBltKey_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_GetEncryptionBltKey *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7569,6 +7703,8 @@ static inline void
 npt_replace_ID3D11VideoContext_NegotiateAuthenticatedChannelKeyExchange_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_NegotiateAuthenticatedChannelKeyExchange *args)
 {
     args->pChannel = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pChannel, NPT_OBJECT_TYPE_ID3D11AUTHENTICATEDCHANNEL);
+    if (!args->pChannel)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7728,6 +7864,10 @@ npt_decode_ID3D11VideoContext_QueryAuthenticatedChannel_args_temp(struct npt_cs_
 
 
     if (args->OutputSize) {
+        if ((uint64_t)(args->OutputSize) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pOutput = npt_cs_decoder_alloc_temp(dec, args->OutputSize);
         if (!args->pOutput) return;
         memset(args->pOutput, 0, args->OutputSize);
@@ -7741,6 +7881,8 @@ static inline void
 npt_replace_ID3D11VideoContext_QueryAuthenticatedChannel_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_QueryAuthenticatedChannel *args)
 {
     args->pChannel = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pChannel, NPT_OBJECT_TYPE_ID3D11AUTHENTICATEDCHANNEL);
+    if (!args->pChannel)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -7905,6 +8047,8 @@ static inline void
 npt_replace_ID3D11VideoContext_ConfigureAuthenticatedChannel_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_ConfigureAuthenticatedChannel *args)
 {
     args->pChannel = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pChannel, NPT_OBJECT_TYPE_ID3D11AUTHENTICATEDCHANNEL);
+    if (!args->pChannel)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->pOutput)
         npt_replace_D3D11_AUTHENTICATED_CONFIGURE_OUTPUT_handle(ctx, (D3D11_AUTHENTICATED_CONFIGURE_OUTPUT *)args->pOutput);
 }
@@ -8047,6 +8191,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorSetStreamRotation_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorSetStreamRotation *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8187,6 +8333,8 @@ static inline void
 npt_replace_ID3D11VideoContext_VideoProcessorGetStreamRotation_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamRotation *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8345,6 +8493,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_SubmitDecoderBuffers1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_SubmitDecoderBuffers1 *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8500,6 +8650,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_GetDataForNewHardwareKey_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_GetDataForNewHardwareKey *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8636,6 +8788,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_CheckCryptoSessionStatus_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_CheckCryptoSessionStatus *args)
 {
     args->pCryptoSession = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCryptoSession, NPT_OBJECT_TYPE_ID3D11CRYPTOSESSION);
+    if (!args->pCryptoSession)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8785,6 +8939,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_DecoderEnableDownsampling_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_DecoderEnableDownsampling *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -8926,6 +9082,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_DecoderUpdateDownsampling_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_DecoderUpdateDownsampling *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9058,6 +9216,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorSetOutputColorSpace1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorSetOutputColorSpace1 *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9190,6 +9350,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorSetOutputShaderUsage_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorSetOutputShaderUsage *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9323,6 +9485,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorGetOutputColorSpace1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorGetOutputColorSpace1 *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9458,6 +9622,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorGetOutputShaderUsage_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorGetOutputShaderUsage *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9595,6 +9761,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorSetStreamColorSpace1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorSetStreamColorSpace1 *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9736,6 +9904,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorSetStreamMirror_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorSetStreamMirror *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -9872,6 +10042,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorGetStreamColorSpace1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorGetStreamColorSpace1 *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10018,6 +10190,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorGetStreamMirror_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorGetStreamMirror *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10191,6 +10365,8 @@ static inline void
 npt_replace_ID3D11VideoContext1_VideoProcessorGetBehaviorHints_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext1_VideoProcessorGetBehaviorHints *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10345,6 +10521,8 @@ static inline void
 npt_replace_ID3D11VideoContext2_VideoProcessorSetOutputHDRMetaData_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext2_VideoProcessorSetOutputHDRMetaData *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10480,6 +10658,10 @@ npt_decode_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData_args_temp(stru
     memset(args->pType, 0, sizeof(DXGI_HDR_METADATA_TYPE));
 
     if (args->Size) {
+        if ((uint64_t)(args->Size) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pMetaData = npt_cs_decoder_alloc_temp(dec, args->Size);
         if (!args->pMetaData) return;
         memset(args->pMetaData, 0, args->Size);
@@ -10493,6 +10675,8 @@ static inline void
 npt_replace_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10659,6 +10843,8 @@ static inline void
 npt_replace_ID3D11VideoContext2_VideoProcessorSetStreamHDRMetaData_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext2_VideoProcessorSetStreamHDRMetaData *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -10797,6 +10983,10 @@ npt_decode_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData_args_temp(stru
     memset(args->pType, 0, sizeof(DXGI_HDR_METADATA_TYPE));
 
     if (args->Size) {
+        if ((uint64_t)(args->Size) > (UINT64_C(64) << 20) / 1) {
+            npt_cs_decoder_set_fatal(dec);
+            return;
+        }
         args->pMetaData = npt_cs_decoder_alloc_temp(dec, args->Size);
         if (!args->pMetaData) return;
         memset(args->pMetaData, 0, args->Size);
@@ -10810,6 +11000,8 @@ static inline void
 npt_replace_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData *args)
 {
     args->pVideoProcessor = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pVideoProcessor, NPT_OBJECT_TYPE_ID3D11VIDEOPROCESSOR);
+    if (!args->pVideoProcessor)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -11019,7 +11211,11 @@ static inline void
 npt_replace_ID3D11VideoContext3_DecoderBeginFrame1_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext3_DecoderBeginFrame1 *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pView = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pView, NPT_OBJECT_TYPE_ID3D11VIDEODECODEROUTPUTVIEW);
+    if (!args->pView)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->ppHistogramBuffers) {
         for (uint32_t _i = 0; _i < (uint32_t)(args->NumComponentHistograms); _i++)
             args->ppHistogramBuffers[_i] = npt_cs_handle_lookup(ctx,
@@ -11179,6 +11375,8 @@ static inline void
 npt_replace_ID3D11VideoContext3_SubmitDecoderBuffers2_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11VideoContext3_SubmitDecoderBuffers2 *args)
 {
     args->pDecoder = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pDecoder, NPT_OBJECT_TYPE_ID3D11VIDEODECODER);
+    if (!args->pDecoder)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void

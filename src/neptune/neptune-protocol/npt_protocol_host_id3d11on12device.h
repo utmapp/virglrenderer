@@ -91,7 +91,9 @@ npt_decode_ID3D11On12Device_CreateWrappedResource_args_temp(struct npt_cs_decode
 static inline void
 npt_replace_ID3D11On12Device_CreateWrappedResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11On12Device_CreateWrappedResource *args)
 {
-    args->pResource12 = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource12, NPT_OBJECT_TYPE_IUNKNOWN);
+    args->pResource12 = npt_cs_handle_lookup_wait(ctx, (npt_object_id)(uintptr_t)args->pResource12, NPT_OBJECT_TYPE_IUNKNOWN);
+    if (!args->pResource12)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -721,7 +723,11 @@ static inline void
 npt_replace_ID3D11On12Device2_UnwrapUnderlyingResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11On12Device2_UnwrapUnderlyingResource *args)
 {
     args->pResource11 = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource11, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource11)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     args->pCommandQueue = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCommandQueue, NPT_OBJECT_TYPE_ID3D12COMMANDQUEUE);
+    if (!args->pCommandQueue)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
 static inline void
@@ -900,6 +906,8 @@ static inline void
 npt_replace_ID3D11On12Device2_ReturnUnderlyingResource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11On12Device2_ReturnUnderlyingResource *args)
 {
     args->pResource11 = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource11, NPT_OBJECT_TYPE_ID3D11RESOURCE);
+    if (!args->pResource11)
+        npt_cs_decoder_note_handle_miss(ctx->decoder);
     if (args->ppFences) {
         for (uint32_t _i = 0; _i < (uint32_t)(args->NumSync); _i++)
             args->ppFences[_i] = npt_cs_handle_lookup(ctx,

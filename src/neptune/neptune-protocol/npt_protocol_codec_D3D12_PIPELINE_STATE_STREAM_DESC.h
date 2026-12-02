@@ -65,6 +65,10 @@
     X(RASTERIZER1, D3D12_RASTERIZER_DESC1) \
     X(RASTERIZER2, D3D12_RASTERIZER_DESC2)
 
+/* Each record type can appear at most once per pipeline stream. */
+#define NPT_PSS_COUNT_ONE(tag, T) + 1
+#define NPT_PSS_RECORD_TYPES (1 /* ROOT_SIGNATURE */ NPT_PSS_RECORDS(NPT_PSS_COUNT_ONE))
+
 /* One record of a stream, as offsets from the stream base. */
 struct npt_pss_record {
     D3D12_PIPELINE_STATE_SUBOBJECT_TYPE type;
@@ -232,6 +236,11 @@ npt_decode_D3D12_PIPELINE_STATE_STREAM_DESC(struct npt_cs_decoder *dec, D3D12_PI
     val->pPipelineStateSubobjectStream = NULL;
     if (!count)
         return;
+    /* Reject impossible counts before allocating space for the records. */
+    if (count > NPT_PSS_RECORD_TYPES) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     base = (uint8_t *)npt_cs_decoder_alloc_temp_array(dec, npt_pss_max_record_size(), count);
     if (!base)
         return;
@@ -295,6 +304,8 @@ npt_replace_D3D12_PIPELINE_STATE_STREAM_DESC_handle(struct npt_dispatch_context 
 }
 #endif /* NPT_CODEC_IS_HOST */
 
+#undef NPT_PSS_COUNT_ONE
+#undef NPT_PSS_RECORD_TYPES
 #undef NPT_PSS_ALIGNOF
 
 #endif /* NPT_PROTOCOL_CODEC_D3D12_PIPELINE_STATE_STREAM_DESC_H */

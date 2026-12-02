@@ -808,9 +808,10 @@ npt_object_type_has_slots_of(npt_object_type type, npt_object_type want)
    return type == want || npt_object_type_has_ancestor(type, want);
 }
 
-/* Select the first callable interface in expected and store its index in
- * *which. Report strict lookup failures for nonzero IDs through *miss. The
- * caller decides whether the miss is fatal. */
+/* Select the first compatible interface in expected and return its index in
+ * *which. On a strict lookup failure for a nonzero ID, set *miss so the
+ * caller can choose the error policy. Set wait_always for required IUnknown
+ * arguments to wait for pending creates even in permissive mode. */
 static void *
 npt_context_lookup_object_impl(struct npt_context *ctx,
                                struct npt_cs_decoder *dec,
@@ -818,7 +819,8 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
                                const npt_object_type *expected,
                                unsigned n,
                                unsigned *which,
-                               bool *miss)
+                               bool *miss,
+                               bool wait_always)
 {
    if (!id)
       return NULL;
@@ -850,8 +852,9 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
       }
    }
 
-   /* IUNKNOWN lookups are permissive: COM_RELEASE doesn't deref by type
-    * and can legitimately race a Create that would register the id. */
+   /* COM_RELEASE and optional IUnknown arguments can race creation or name
+    * guest-only objects. Wait for registration only when the caller requires
+    * an object. */
    bool permissive = false;
    for (unsigned i = 0; i < n; i++)
       permissive |= expected[i] == NPT_OBJECT_TYPE_IUNKNOWN;
@@ -865,7 +868,7 @@ npt_context_lookup_object_impl(struct npt_context *ctx,
    /* Rings decode in parallel, so a use can reach this ring before the
     * ring carrying the Create has registered the id.  Wait for it here
     * rather than have the guest serialise the two rings. */
-   if (!obj && !permissive && npt_ring_current())
+   if (!obj && (!permissive || wait_always) && npt_ring_current())
       obj = npt_context_await_object_locked(ctx, id);
    obj = npt_context_settle_locked(ctx, obj);
    const bool failed_create = obj && !obj->host_ptr;
@@ -942,7 +945,7 @@ npt_context_lookup_object(struct npt_context *ctx,
 {
    bool miss = false;
    void *obj = npt_context_lookup_object_impl(ctx, dec, id, &expected, 1,
-                                              NULL, &miss);
+                                              NULL, &miss, false);
    if (miss && dec)
       npt_cs_decoder_set_fatal(dec);
    return obj;
@@ -958,7 +961,7 @@ npt_context_lookup_object_any(struct npt_context *ctx,
 {
    bool miss = false;
    void *obj = npt_context_lookup_object_impl(ctx, dec, id, expected, n,
-                                              which, &miss);
+                                              which, &miss, false);
    if (miss && dec)
       npt_cs_decoder_set_fatal(dec);
    return obj;
@@ -971,14 +974,15 @@ npt_context_try_lookup_object(struct npt_context *ctx,
                               npt_object_type expected)
 {
    return npt_context_lookup_object_impl(ctx, dec, id, &expected, 1, NULL,
-                                         NULL);
+                                         NULL, false);
 }
 
 void *
 npt_context_lookup_object_as(struct npt_context *ctx, uint64_t id,
                              npt_object_type want)
 {
-   return npt_context_lookup_object_impl(ctx, NULL, id, &want, 1, NULL, NULL);
+   return npt_context_lookup_object_impl(ctx, NULL, id, &want, 1, NULL, NULL,
+                                         false);
 }
 
 void *
@@ -986,7 +990,8 @@ npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
                                  const npt_object_type *want, unsigned n,
                                  unsigned *which)
 {
-   return npt_context_lookup_object_impl(ctx, NULL, id, want, n, which, NULL);
+   return npt_context_lookup_object_impl(ctx, NULL, id, want, n, which, NULL,
+                                         false);
 }
 
 void
@@ -1112,6 +1117,24 @@ npt_context_query_interface(struct npt_context *ctx,
    return hr;
 }
 
+static void *
+npt_cs_handle_lookup_impl(struct npt_dispatch_context *dispatch,
+                          npt_object_id id,
+                          npt_object_type type,
+                          bool wait_always)
+{
+   if (!id)
+      return NULL;
+   struct npt_context *ctx = npt_context_from_dispatch(dispatch);
+   bool miss = false;
+   void *obj = npt_context_lookup_object_impl(ctx, dispatch->decoder, id,
+                                              &type, 1, NULL, &miss,
+                                              wait_always);
+   if (miss)
+      npt_cs_decoder_note_handle_miss(dispatch->decoder);
+   return obj;
+}
+
 /* Out-of-line because npt_cs.h must not include npt_context.h
  * (header cycle through the generated dispatch types). */
 void *
@@ -1119,15 +1142,21 @@ npt_cs_handle_lookup(struct npt_dispatch_context *dispatch,
                      npt_object_id id,
                      npt_object_type type)
 {
-   if (!id)
-      return NULL;
-   struct npt_context *ctx = npt_context_from_dispatch(dispatch);
-   bool miss = false;
-   void *obj = npt_context_lookup_object_impl(ctx, dispatch->decoder, id,
-                                              &type, 1, NULL, &miss);
-   if (miss)
-      npt_cs_decoder_note_handle_miss(dispatch->decoder);
-   return obj;
+   return npt_cs_handle_lookup_impl(dispatch, id, type, false);
+}
+
+void *
+npt_cs_handle_lookup_wait(struct npt_dispatch_context *dispatch,
+                          npt_object_id id,
+                          npt_object_type type)
+{
+   return npt_cs_handle_lookup_impl(dispatch, id, type, true);
+}
+
+void
+npt_cs_handle_note_miss(struct npt_dispatch_context *dispatch)
+{
+   npt_cs_decoder_note_handle_miss(dispatch->decoder);
 }
 
 void
