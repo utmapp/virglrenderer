@@ -24,11 +24,347 @@
 #include "neptune-protocol/npt_protocol_host_dispatch_types.h"
 #include "neptune-protocol/npt_protocol_host_id3d12resource.h"
 
+/* The block a DXGI format is laid out in: `bw` x `bh` texels in `bytes`
+ * bytes.  A planar format is described by its luma plane, one element per
+ * texel; *chroma says how many rows its chroma planes add to the luma rows
+ * of a whole subresource in D3D11's single-subresource layout (0 for a
+ * format that is not planar).  False for a value which is no format, or
+ * one whose footprint is not documented (P208, V208, V408, the sampler
+ * feedback formats): a source of unknown size cannot be bounded. */
+static bool
+npt_format_block(DXGI_FORMAT fmt, uint32_t *bw, uint32_t *bh, uint32_t *bytes,
+                 uint32_t *chroma_den)
+{
+#define NPT_FMT_IN(lo, hi) (f >= (int)DXGI_FORMAT_##lo && f <= (int)DXGI_FORMAT_##hi)
+   const int f = (int)fmt;
+   *bw = *bh = 1;
+   *chroma_den = 0;
+   *bytes = 0;
+   if (NPT_FMT_IN(R32G32B32A32_TYPELESS, R32G32B32A32_SINT))
+      *bytes = 16;
+   else if (NPT_FMT_IN(R32G32B32_TYPELESS, R32G32B32_SINT))
+      *bytes = 12;
+   else if (NPT_FMT_IN(R16G16B16A16_TYPELESS, X32_TYPELESS_G8X24_UINT) ||
+            f == DXGI_FORMAT_Y416)
+      *bytes = 8;
+   else if (NPT_FMT_IN(R10G10B10A2_TYPELESS, X24_TYPELESS_G8_UINT) ||
+            f == DXGI_FORMAT_R9G9B9E5_SHAREDEXP ||
+            NPT_FMT_IN(B8G8R8A8_UNORM, B8G8R8X8_UNORM_SRGB) ||
+            f == DXGI_FORMAT_AYUV || f == DXGI_FORMAT_Y410)
+      *bytes = 4;
+   else if (NPT_FMT_IN(R8G8_TYPELESS, R16_SINT) ||
+            f == DXGI_FORMAT_B5G6R5_UNORM || f == DXGI_FORMAT_B5G5R5A1_UNORM ||
+            f == DXGI_FORMAT_A8P8 || f == DXGI_FORMAT_B4G4R4A4_UNORM ||
+            f == DXGI_FORMAT_A4B4G4R4_UNORM)
+      *bytes = 2;
+   else if (NPT_FMT_IN(R8_TYPELESS, A8_UNORM) || f == DXGI_FORMAT_AI44 ||
+            f == DXGI_FORMAT_IA44 || f == DXGI_FORMAT_P8)
+      *bytes = 1;
+   else if (f == DXGI_FORMAT_R1_UNORM) {
+      *bw = 8;
+      *bytes = 1;
+   } else if (f == DXGI_FORMAT_R8G8_B8G8_UNORM ||
+              f == DXGI_FORMAT_G8R8_G8B8_UNORM || f == DXGI_FORMAT_YUY2) {
+      *bw = 2;
+      *bytes = 4;
+   } else if (f == DXGI_FORMAT_Y210 || f == DXGI_FORMAT_Y216) {
+      *bw = 2;
+      *bytes = 8;
+   } else if (NPT_FMT_IN(BC1_TYPELESS, BC1_UNORM_SRGB) ||
+              NPT_FMT_IN(BC4_TYPELESS, BC4_SNORM)) {
+      *bw = *bh = 4;
+      *bytes = 8;
+   } else if (NPT_FMT_IN(BC2_TYPELESS, BC3_UNORM_SRGB) ||
+              NPT_FMT_IN(BC5_TYPELESS, BC5_SNORM) ||
+              NPT_FMT_IN(BC6H_TYPELESS, BC7_UNORM_SRGB)) {
+      *bw = *bh = 4;
+      *bytes = 16;
+   } else if (f == DXGI_FORMAT_NV12 || f == DXGI_FORMAT_420_OPAQUE) {
+      /* A half-height chroma plane after the luma rows. */
+      *bytes = 1;
+      *chroma_den = 2;
+   } else if (f == DXGI_FORMAT_P010 || f == DXGI_FORMAT_P016) {
+      *bytes = 2;
+      *chroma_den = 2;
+   } else if (f == DXGI_FORMAT_NV11) {
+      /* A full-height chroma plane after the luma rows. */
+      *bytes = 1;
+      *chroma_den = 1;
+   }
+#undef NPT_FMT_IN
+   return *bytes != 0;
+}
+
+/* How many bytes an update of `w` x `h` x `d` texels of `fmt` reads from
+ * its source with these pitches: every slice but the last at depth_pitch,
+ * every row of the last slice but its last at row_pitch, and that row's
+ * own bytes -- what D3D says the source must hold.  `whole_planar` counts
+ * a planar format's chroma rows too (a D3D11 update of a planar texture).
+ * False when the format cannot be bounded or the size overflows. */
+static bool
+npt_update_source_bytes(DXGI_FORMAT fmt, uint32_t w, uint32_t h, uint32_t d,
+                        bool whole_planar, uint32_t row_pitch,
+                        uint32_t depth_pitch, uint64_t *out)
+{
+   uint32_t bw, bh, bytes, chroma_den;
+   if (!npt_format_block(fmt, &bw, &bh, &bytes, &chroma_den))
+      return false;
+   uint64_t rows = (h + (uint64_t)bh - 1) / bh;
+   if (whole_planar && chroma_den)
+      rows += (h + (uint64_t)chroma_den - 1) / chroma_den;
+   const uint64_t row_bytes = (w + (uint64_t)bw - 1) / bw * bytes;
+   uint64_t a, b;
+   if (__builtin_mul_overflow((uint64_t)(d - 1), (uint64_t)depth_pitch, &a) ||
+       __builtin_mul_overflow(rows - 1, (uint64_t)row_pitch, &b) ||
+       __builtin_add_overflow(a, b, &a) ||
+       __builtin_add_overflow(a, row_bytes, out))
+      return false;
+   return true;
+}
+
+enum npt_update_region_kind {
+   NPT_UPDATE_REGION_EMPTY,   /* D3D defines an empty box as doing nothing */
+   NPT_UPDATE_REGION_OK,
+   NPT_UPDATE_REGION_OUTSIDE, /* reaches past the subresource */
+};
+
+/* The region an update covers: the box, or the whole of mip `mip` of a
+ * resource of `width` x `height` x `depth`.  A box reaching past that is
+ * refused: the back ends write the box into the resource as given (a
+ * D3D12 WriteToSubresource is a CPU copy into the mapping), and the
+ * runtime checks that would catch it are the guest's. */
+static enum npt_update_region_kind
+npt_update_region(bool has_box, uint32_t box_left, uint32_t box_top,
+                  uint32_t box_front, uint32_t box_right, uint32_t box_bottom,
+                  uint32_t box_back, uint64_t width, uint32_t height,
+                  uint32_t depth, uint32_t mip, uint32_t *w, uint32_t *h,
+                  uint32_t *d, bool *whole)
+{
+   const uint64_t mw = mip < 64 ? width >> mip : 0;
+   const uint32_t mh = mip < 32 ? height >> mip : 0;
+   const uint32_t md = mip < 32 ? depth >> mip : 0;
+   const uint32_t full_w = mw ? (mw > UINT32_MAX ? UINT32_MAX : (uint32_t)mw) : 1;
+   const uint32_t full_h = mh ? mh : 1;
+   const uint32_t full_d = md ? md : 1;
+   if (!has_box) {
+      *w = full_w;
+      *h = full_h;
+      *d = full_d;
+      *whole = true;
+      return NPT_UPDATE_REGION_OK;
+   }
+   if (box_right <= box_left || box_bottom <= box_top || box_back <= box_front)
+      return NPT_UPDATE_REGION_EMPTY;
+   if (box_right > full_w || box_bottom > full_h || box_back > full_d)
+      return NPT_UPDATE_REGION_OUTSIDE;
+   *w = box_right - box_left;
+   *h = box_bottom - box_top;
+   *d = box_back - box_front;
+   *whole = box_top == 0 && *h == full_h;
+   return NPT_UPDATE_REGION_OK;
+}
+
+/* A buffer's box is one row and one slice (D3D11_BOX/D3D12_BOX for a
+ * buffer: top 0, bottom 1, front 0, back 1); the back ends take the box
+ * as given, so one with more would have them copy rows the payload was
+ * never sized for. */
+static enum npt_update_region_kind
+npt_update_buffer_region(bool has_box, uint32_t box_left, uint32_t box_top,
+                         uint32_t box_front, uint32_t box_right,
+                         uint32_t box_bottom, uint32_t box_back,
+                         uint64_t width, uint32_t *w)
+{
+   uint32_t h, d;
+   bool whole;
+   if (has_box && box_right > box_left &&
+       (box_top != 0 || box_bottom != 1 || box_front != 0 || box_back != 1))
+      return NPT_UPDATE_REGION_OUTSIDE;
+   return npt_update_region(has_box, box_left, 0, 0, box_right, 1, 1, width,
+                            1, 1, 0, w, &h, &d, &whole);
+}
+
+/* The source an update reads is the command's payload, `byte_size` bytes:
+ * a region it does not hold would be read past it.  So the region and
+ * pitches are sized here, from the resource's own description, and an
+ * update whose payload is short is dropped -- as is one for a region or
+ * format that cannot be sized. */
+static bool
+npt_update_fits(uint64_t resource_id, uint32_t subresource, const char *what,
+                bool known, uint64_t need, uint32_t byte_size)
+{
+   if (known && need <= byte_size)
+      return true;
+   if (!known)
+      npt_log("resource_update: %s 0x%" PRIx64 " sub %u: its region is "
+              "outside the subresource, or it cannot be sized; dropped", what,
+              resource_id, subresource);
+   else
+      npt_log("resource_update: %s 0x%" PRIx64 " sub %u reads %" PRIu64
+              " bytes from a %u-byte payload; dropped", what, resource_id,
+              subresource, need, byte_size);
+   return false;
+}
+
+/* What an update of D3D12 resource `resource` reads from its source, or
+ * false when it cannot be sized.  *empty: an empty box, nothing to do. */
+static bool
+npt_update_source_bytes_d3d12(void *resource, uint32_t subresource,
+                              bool has_box, uint32_t box_left,
+                              uint32_t box_top, uint32_t box_front,
+                              uint32_t box_right, uint32_t box_bottom,
+                              uint32_t box_back, uint32_t row_pitch,
+                              uint32_t depth_pitch, uint64_t *need,
+                              bool *empty)
+{
+   D3D12_RESOURCE_DESC desc;
+   memset(&desc, 0, sizeof(desc));
+   PFN_ID3D12Resource_GetDesc get_desc =
+      NPT_COM_VTBL_FUNC(PFN_ID3D12Resource_GetDesc, npt_com_vtable(resource),
+                        NPT_VTBL_ID3D12Resource_GetDesc);
+   get_desc(resource, &desc);
+
+   uint32_t w, h, d;
+   bool whole;
+   if (desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER) {
+      const enum npt_update_region_kind k = npt_update_buffer_region(
+         has_box, box_left, box_top, box_front, box_right, box_bottom,
+         box_back, desc.Width, &w);
+      if (k == NPT_UPDATE_REGION_EMPTY)
+         *empty = true;
+      if (k != NPT_UPDATE_REGION_OK)
+         return k == NPT_UPDATE_REGION_EMPTY;
+      *need = w;
+      return true;
+   }
+   const uint32_t mips = desc.MipLevels ? desc.MipLevels : 1;
+   const bool is_3d = desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+   const uint32_t slices = is_3d ? 1 : (desc.DepthOrArraySize ? desc.DepthOrArraySize : 1);
+   /* A planar format's planes are subresources of their own here: plane
+    * 1, the chroma plane, holds two-component texels at a fraction of the
+    * luma plane's size. */
+   uint32_t bw, bh, bytes, chroma_den;
+   if (!npt_format_block(desc.Format, &bw, &bh, &bytes, &chroma_den))
+      return false;
+   const uint32_t planes = chroma_den ? 2 : 1;
+   if ((uint64_t)subresource >= (uint64_t)mips * slices * planes)
+      return false;
+   const bool chroma = subresource >= mips * slices;
+   const uint32_t wdiv = chroma ? (chroma_den == 1 ? 4 : 2) : 1;
+   const uint32_t hdiv = chroma ? chroma_den : 1;
+   const enum npt_update_region_kind k = npt_update_region(
+      has_box, box_left, box_top, box_front, box_right, box_bottom, box_back,
+      desc.Width / wdiv, desc.Height / hdiv,
+      is_3d ? desc.DepthOrArraySize : 1, subresource % mips, &w, &h, &d,
+      &whole);
+   if (k == NPT_UPDATE_REGION_EMPTY)
+      *empty = true;
+   if (k != NPT_UPDATE_REGION_OK)
+      return k == NPT_UPDATE_REGION_EMPTY;
+   /* Sized in luma texels: a chroma texel is two of them. */
+   return npt_update_source_bytes(desc.Format, chroma ? w * 2 : w, h, d,
+                                  false, row_pitch, depth_pitch, need);
+}
+
+/* The same for D3D11 resource `resource`. */
+static bool
+npt_update_source_bytes_d3d11(void *resource, uint32_t subresource,
+                              bool has_box, uint32_t box_left,
+                              uint32_t box_top, uint32_t box_front,
+                              uint32_t box_right, uint32_t box_bottom,
+                              uint32_t box_back, uint32_t row_pitch,
+                              uint32_t depth_pitch, uint64_t *need,
+                              bool *empty)
+{
+   D3D11_RESOURCE_DIMENSION dim = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+   PFN_ID3D11Resource_GetType get_type =
+      NPT_COM_VTBL_FUNC(PFN_ID3D11Resource_GetType, npt_com_vtable(resource),
+                        NPT_VTBL_ID3D11Resource_GetType);
+   get_type(resource, &dim);
+
+   uint64_t width;
+   uint32_t height = 1, depth = 1, mips = 1, slices = 1;
+   DXGI_FORMAT format;
+   switch (dim) {
+   case D3D11_RESOURCE_DIMENSION_BUFFER: {
+      D3D11_BUFFER_DESC desc;
+      memset(&desc, 0, sizeof(desc));
+      NPT_COM_VTBL_FUNC(PFN_ID3D11Buffer_GetDesc, npt_com_vtable(resource),
+                        NPT_VTBL_ID3D11Buffer_GetDesc)(resource, &desc);
+      uint32_t w;
+      const enum npt_update_region_kind k = npt_update_buffer_region(
+         has_box, box_left, box_top, box_front, box_right, box_bottom,
+         box_back, desc.ByteWidth, &w);
+      if (k == NPT_UPDATE_REGION_EMPTY)
+         *empty = true;
+      if (k != NPT_UPDATE_REGION_OK)
+         return k == NPT_UPDATE_REGION_EMPTY;
+      *need = w;
+      return true;
+   }
+   case D3D11_RESOURCE_DIMENSION_TEXTURE1D: {
+      D3D11_TEXTURE1D_DESC desc;
+      memset(&desc, 0, sizeof(desc));
+      NPT_COM_VTBL_FUNC(PFN_ID3D11Texture1D_GetDesc, npt_com_vtable(resource),
+                        NPT_VTBL_ID3D11Texture1D_GetDesc)(resource, &desc);
+      width = desc.Width;
+      mips = desc.MipLevels;
+      slices = desc.ArraySize;
+      format = desc.Format;
+      break;
+   }
+   case D3D11_RESOURCE_DIMENSION_TEXTURE2D: {
+      D3D11_TEXTURE2D_DESC desc;
+      memset(&desc, 0, sizeof(desc));
+      NPT_COM_VTBL_FUNC(PFN_ID3D11Texture2D_GetDesc, npt_com_vtable(resource),
+                        NPT_VTBL_ID3D11Texture2D_GetDesc)(resource, &desc);
+      width = desc.Width;
+      height = desc.Height;
+      mips = desc.MipLevels;
+      slices = desc.ArraySize;
+      format = desc.Format;
+      break;
+   }
+   case D3D11_RESOURCE_DIMENSION_TEXTURE3D: {
+      D3D11_TEXTURE3D_DESC desc;
+      memset(&desc, 0, sizeof(desc));
+      NPT_COM_VTBL_FUNC(PFN_ID3D11Texture3D_GetDesc, npt_com_vtable(resource),
+                        NPT_VTBL_ID3D11Texture3D_GetDesc)(resource, &desc);
+      width = desc.Width;
+      height = desc.Height;
+      depth = desc.Depth;
+      mips = desc.MipLevels;
+      format = desc.Format;
+      break;
+   }
+   default:
+      return false;
+   }
+
+   if (!mips)
+      mips = 1;
+   if ((uint64_t)subresource >= (uint64_t)mips * (slices ? slices : 1))
+      return false;
+   uint32_t w, h, d;
+   bool whole;
+   const enum npt_update_region_kind k = npt_update_region(
+      has_box, box_left, box_top, box_front, box_right, box_bottom, box_back,
+      width, height, depth, subresource % mips, &w, &h, &d, &whole);
+   if (k == NPT_UPDATE_REGION_EMPTY)
+      *empty = true;
+   if (k != NPT_UPDATE_REGION_OK)
+      return k == NPT_UPDATE_REGION_EMPTY;
+   /* A planar format's subresource carries chroma rows after the luma rows
+    * for a box as for the whole: the back end reads the box's chroma from
+    * there too. */
+   return npt_update_source_bytes(format, w, h, d, true, row_pitch,
+                                  depth_pitch, need);
+}
+
 void
 npt_resource_update(struct npt_context *ctx, uint64_t context_id,
                     uint64_t resource_id, uint32_t subresource,
                     uint32_t row_pitch, uint32_t depth_pitch,
-                    UNUSED uint32_t byte_size,
+                    uint32_t byte_size,
                     bool has_box,
                     uint32_t box_left, uint32_t box_top, uint32_t box_front,
                     uint32_t box_right, uint32_t box_bottom, uint32_t box_back,
@@ -55,6 +391,17 @@ npt_resource_update(struct npt_context *ctx, uint64_t context_id,
    void *resource12 = found && which == 0 ? found : NULL;
    if (resource12) {
       void *resource = resource12;
+      uint64_t need = 0;
+      bool empty = false;
+      const bool known = npt_update_source_bytes_d3d12(
+         resource, subresource, has_box, box_left, box_top, box_front,
+         box_right, box_bottom, box_back, row_pitch, depth_pitch, &need,
+         &empty);
+      if (empty)
+         return;
+      if (!npt_update_fits(resource_id, subresource, "D3D12 resource",
+                           known, need, byte_size))
+         return;
       PFN_ID3D12Resource_WriteToSubresource wts12 =
          NPT_COM_VTBL_FUNC(PFN_ID3D12Resource_WriteToSubresource,
                            npt_com_vtable(resource),
@@ -101,6 +448,17 @@ npt_resource_update(struct npt_context *ctx, uint64_t context_id,
               resource_id);
       return;
    }
+
+   uint64_t need = 0;
+   bool empty = false;
+   const bool known = npt_update_source_bytes_d3d11(
+      resource, subresource, has_box, box_left, box_top, box_front,
+      box_right, box_bottom, box_back, row_pitch, depth_pitch, &need, &empty);
+   if (empty)
+      return;
+   if (!npt_update_fits(resource_id, subresource, "D3D11 resource",
+                        known, need, byte_size))
+      return;
 
    D3D11_BOX box;
    const D3D11_BOX *box_arg = NULL;
