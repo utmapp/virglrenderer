@@ -1479,10 +1479,12 @@ static inline size_t npt_sizeof_D3D12_RENDER_PASS_RENDER_TARGET_DESC(const D3D12
 static inline void npt_encode_D3D12_RENDER_PASS_RENDER_TARGET_DESC(struct npt_cs_encoder *enc, const D3D12_RENDER_PASS_RENDER_TARGET_DESC *val);
 static inline void npt_decode_D3D12_RENDER_PASS_RENDER_TARGET_DESC(struct npt_cs_decoder *dec, D3D12_RENDER_PASS_RENDER_TARGET_DESC *val);
 static inline void npt_replace_D3D12_RENDER_PASS_RENDER_TARGET_DESC_handle(struct npt_dispatch_context *ctx, D3D12_RENDER_PASS_RENDER_TARGET_DESC *val);
+static inline bool npt_check_D3D12_RENDER_PASS_RENDER_TARGET_DESC_cpu_descriptors(struct npt_dispatch_context *ctx, const D3D12_RENDER_PASS_RENDER_TARGET_DESC *val);
 static inline size_t npt_sizeof_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC(const D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *val, int max_mode);
 static inline void npt_encode_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC(struct npt_cs_encoder *enc, const D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *val);
 static inline void npt_decode_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC(struct npt_cs_decoder *dec, D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *val);
 static inline void npt_replace_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC_handle(struct npt_dispatch_context *ctx, D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *val);
+static inline bool npt_check_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC_cpu_descriptors(struct npt_dispatch_context *ctx, const D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *val);
 static inline size_t npt_sizeof_D3D12_DISPATCH_RAYS_DESC(const D3D12_DISPATCH_RAYS_DESC *val, int max_mode);
 static inline void npt_encode_D3D12_DISPATCH_RAYS_DESC(struct npt_cs_encoder *enc, const D3D12_DISPATCH_RAYS_DESC *val);
 static inline void npt_decode_D3D12_DISPATCH_RAYS_DESC(struct npt_cs_decoder *dec, D3D12_DISPATCH_RAYS_DESC *val);
@@ -21254,6 +21256,16 @@ npt_replace_D3D12_RENDER_PASS_RENDER_TARGET_DESC_handle(struct npt_dispatch_cont
     npt_replace_D3D12_RENDER_PASS_ENDING_ACCESS_handle(ctx, &val->EndingAccess);
 }
 
+/* Whether every CPU descriptor handle the structure holds names
+ * descriptors of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_D3D12_RENDER_PASS_RENDER_TARGET_DESC_cpu_descriptors(struct npt_dispatch_context *ctx, const D3D12_RENDER_PASS_RENDER_TARGET_DESC *val)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)val->cpuDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_RTV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 /* D3D12_RENDER_PASS_DEPTH_STENCIL_DESC (struct) */
 
 static inline size_t
@@ -21293,6 +21305,16 @@ npt_replace_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC_handle(struct npt_dispatch_cont
 {
     npt_replace_D3D12_RENDER_PASS_ENDING_ACCESS_handle(ctx, &val->DepthEndingAccess);
     npt_replace_D3D12_RENDER_PASS_ENDING_ACCESS_handle(ctx, &val->StencilEndingAccess);
+}
+
+/* Whether every CPU descriptor handle the structure holds names
+ * descriptors of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC_cpu_descriptors(struct npt_dispatch_context *ctx, const D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *val)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)val->cpuDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_DSV), (uint64_t)(1)))
+        return false;
+    return true;
 }
 
 /* D3D12_DISPATCH_RAYS_DESC (struct) */

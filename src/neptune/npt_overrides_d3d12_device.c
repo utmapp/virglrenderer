@@ -17,9 +17,15 @@
  * guest left in it, and the backend dereferences it -- for
  * PROTECTED_RESOURCE_SESSION_TYPES, writes through it -- inside the
  * render server.
+ *
+ * CreateDescriptorHeap records the heap's CPU address range, against
+ * which every CPU descriptor handle the guest sends is checked
+ * (npt_descriptor.h).
  */
 
 #include "npt_common.h"
+#include "npt_context.h"
+#include "npt_descriptor.h"
 #include "npt_overrides.h"
 
 #include "neptune-protocol/npt_protocol_defs.h"
@@ -103,11 +109,29 @@ npt_override_ID3D12Device_CheckFeatureSupport(
    return args->ret;
 }
 
+/* A descriptor heap's CPU address range is recorded as it is made, so
+ * the CPU descriptor handles the guest derives from it can be checked
+ * (npt_descriptor.h). */
+static HRESULT
+npt_override_ID3D12Device_CreateDescriptorHeap(
+   struct npt_dispatch_context *ctx,
+   struct npt_command_ID3D12Device_CreateDescriptorHeap *args,
+   PFN_ID3D12Device_CreateDescriptorHeap original)
+{
+   args->ret = original(args->_self, args->pDescriptorHeapDesc, args->riid,
+                        args->ppvHeap);
+   if (NPT_SUCCEEDED(args->ret) && args->ppvHeap && *args->ppvHeap)
+      npt_descriptor_heap_created(npt_context_from_dispatch(ctx),
+                                  args->_self, *args->ppvHeap);
+   return args->ret;
+}
+
 struct npt_dispatch_id3d12device_overrides npt_id3d12device_overrides = {
    .CreateSharedHandle = reject_ID3D12Device_CreateSharedHandle,
    .OpenSharedHandle = reject_ID3D12Device_OpenSharedHandle,
    .OpenSharedHandleByName = reject_ID3D12Device_OpenSharedHandleByName,
    .CheckFeatureSupport = npt_override_ID3D12Device_CheckFeatureSupport,
+   .CreateDescriptorHeap = npt_override_ID3D12Device_CreateDescriptorHeap,
    .CreateGraphicsPipelineState =
       npt_override_ID3D12Device_CreateGraphicsPipelineState,
    .CreateComputePipelineState =

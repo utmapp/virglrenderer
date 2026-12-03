@@ -228,6 +228,24 @@ struct npt_cs_lookup_entry {
    uint32_t type;
 };
 
+/* Per-decoder cache of the descriptor heaps CPU descriptor handles last
+ * fell in (see npt_descriptor.h): a copy of a heap's range, valid while
+ * the context's heap generation still equals `gen`, and a reference to
+ * the heap, which keeps it from being freed between a check and the call
+ * it passed.  Private to the decoder's thread, so a hit takes no lock.  A
+ * few entries, since one call can name two heaps (CopyDescriptors from a
+ * staging heap into a shader-visible one) and a frame interleaves a few
+ * kinds. */
+#define NPT_CS_DESC_HEAP_CACHE_SIZE 4u
+struct npt_cs_desc_heap_entry {
+   uint64_t start;
+   uint64_t size;
+   uint64_t gen;
+   uint32_t increment;
+   uint32_t type;
+   void *heap;   /* a reference to the heap's IUnknown; NULL when empty */
+};
+
 struct npt_cs_decoder {
    bool *fatal_error;
 
@@ -241,6 +259,23 @@ struct npt_cs_decoder {
    struct npt_cs_decoder_temp_pool temp_pool;
 
    struct npt_cs_lookup_entry lookup_cache[NPT_CS_LOOKUP_CACHE_SIZE];
+
+   struct npt_cs_desc_heap_entry desc_heap_cache[NPT_CS_DESC_HEAP_CACHE_SIZE];
+   uint32_t desc_heap_cache_next;
+   /* Heap references the cache let go of during the current command: a
+    * check earlier in it may have passed on one of those heaps, so they
+    * are released only once the command returns
+    * (npt_descriptor_command_done). */
+   void **desc_heap_unpins;
+   uint32_t desc_heap_unpin_count;
+   uint32_t desc_heap_unpin_cap;
+   /* The CPU descriptor handle npt_cs_cpu_descriptors_valid last refused,
+    * for the refusal's log line. */
+   struct {
+      uint64_t ptr;
+      uint64_t count;
+      uint32_t type;
+   } desc_refused;
 
    struct npt_cs_decoder_saved_state saved_state;
    bool saved_state_valid;
@@ -469,6 +504,22 @@ npt_cs_handle_lookup_wait(struct npt_dispatch_context *ctx,
  * structure's handle pass, which sees the context only as a declaration. */
 void
 npt_cs_handle_note_miss(struct npt_dispatch_context *ctx);
+
+/* Whether `count` descriptors from the D3D12 CPU descriptor handle `ptr`
+ * lie inside one live descriptor heap of `heap_type` this context
+ * created, `ptr` at a descriptor boundary of it; true for a count of 0.
+ * The generated dispatch refuses a call at the first false (see
+ * npt_descriptor.h). */
+bool
+npt_cs_cpu_descriptors_valid(struct npt_dispatch_context *ctx, uint64_t ptr,
+                             uint32_t heap_type, uint64_t count);
+
+/* Logs a call the generated dispatch refuses for a CPU descriptor handle:
+ * a dropped one once per heap type, one that owes a reply (and so takes
+ * the context down) always. */
+void
+npt_cs_cpu_descriptor_refused(struct npt_dispatch_context *ctx,
+                              const char *call, bool owes_reply);
 
 /* Safe with id == 0 or obj == NULL. */
 void

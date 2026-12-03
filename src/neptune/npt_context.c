@@ -190,13 +190,19 @@ struct npt_object {
 
 /* Every id registered for one host object, keyed by its IUnknown.  The
  * primary is the id QueryInterface(IID_IUnknown) answers with: the
- * object's first registration while it lives, then the oldest left. */
+ * object's first registration while it lives, then the oldest left.
+ * `unlisted` counts registrations whose id could not be added to `ids`
+ * (out of memory), so the record outlives them all.  `maybe_heap`: some
+ * registration was of a type a D3D12 descriptor heap can be registered
+ * as, so the object may be one npt_descriptor.c records. */
 struct npt_identity {
    void *unknown;
    uint64_t primary_id;
    uint64_t *ids;
    uint32_t count;
    uint32_t cap;
+   uint32_t unlisted;
+   bool maybe_heap;
 };
 
 /* The object behind an interface pointer, as COM defines it. */
@@ -220,10 +226,27 @@ npt_identity_find_locked(struct npt_context *ctx, void *unknown)
    return entry ? entry->data : NULL;
 }
 
-/* Caller holds object_mutex.  Records `id` as a registration of the
- * object `unknown`; the first one becomes the primary. */
+static bool
+npt_object_type_has_ancestor(npt_object_type t, npt_object_type target);
+
+/* Whether an object registered as `type` can be a D3D12 descriptor heap:
+ * CreateDescriptorHeap registers its heap as the interface its riid
+ * names, which may be any the heap derives from, or one the IID table
+ * does not know (IUNKNOWN). */
+static bool
+npt_object_type_may_be_descriptor_heap(npt_object_type type)
+{
+   return type == NPT_OBJECT_TYPE_IUNKNOWN ||
+          npt_object_type_has_ancestor(NPT_OBJECT_TYPE_ID3D12DESCRIPTORHEAP,
+                                       type);
+}
+
+/* Caller holds object_mutex.  Records `id`, registered as `type`, as a
+ * registration of the object `unknown`; the first one becomes the
+ * primary. */
 static void
-npt_identity_add_locked(struct npt_context *ctx, void *unknown, uint64_t id)
+npt_identity_add_locked(struct npt_context *ctx, void *unknown, uint64_t id,
+                        npt_object_type type)
 {
    struct npt_identity *ident = npt_identity_find_locked(ctx, unknown);
    if (!ident) {
@@ -234,11 +257,16 @@ npt_identity_add_locked(struct npt_context *ctx, void *unknown, uint64_t id)
       ident->primary_id = id;
       _mesa_hash_table_insert(ctx->identity_table, ident->unknown, ident);
    }
+   ident->maybe_heap |= npt_object_type_may_be_descriptor_heap(type);
    if (ident->count == ident->cap) {
       const uint32_t cap = ident->cap ? ident->cap * 2 : 4;
       uint64_t *ids = realloc(ident->ids, cap * sizeof(*ids));
-      if (!ids)
+      if (!ids) {
+         /* Still a registration: the record must not count down to its
+          * last one while this id lives. */
+         ident->unlisted++;
          return;
+      }
       ident->ids = ids;
       ident->cap = cap;
    }
@@ -253,17 +281,29 @@ npt_identity_remove_locked(struct npt_context *ctx, const struct npt_object *e)
    if (!e->identity)
       return;
    struct npt_identity *ident = npt_identity_find_locked(ctx, e->identity);
-   if (!ident)
+   if (!ident) {
+      /* Untracked (its record failed to allocate): this may be the last
+       * registration, so a descriptor heap it is takes no more handles. */
+      npt_descriptor_heap_forget(ctx, e->identity);
       return;
+   }
+   bool listed = false;
    for (uint32_t i = 0; i < ident->count; i++) {
       if (ident->ids[i] != e->id)
          continue;
       memmove(&ident->ids[i], &ident->ids[i + 1],
               (ident->count - i - 1) * sizeof(ident->ids[0]));
       ident->count--;
+      listed = true;
       break;
    }
-   if (ident->count == 0) {
+   if (!listed && ident->unlisted)
+      ident->unlisted--;
+   if (ident->count == 0 && ident->unlisted == 0) {
+      /* The context's last registration of the object: a descriptor heap
+       * it is stops taking handles before the release that may free it. */
+      if (ident->maybe_heap)
+         npt_descriptor_heap_forget(ctx, ident->unknown);
       struct hash_entry *entry =
          _mesa_hash_table_search(ctx->identity_table, ident->unknown);
       if (entry)
@@ -272,7 +312,7 @@ npt_identity_remove_locked(struct npt_context *ctx, const struct npt_object *e)
       free(ident);
       return;
    }
-   if (ident->primary_id == e->id)
+   if (ident->primary_id == e->id && ident->count)
       ident->primary_id = ident->ids[0];
 }
 
@@ -281,7 +321,8 @@ npt_identity_primary_locked(struct npt_context *ctx, const struct npt_object *e)
 {
    struct npt_identity *ident =
       e->identity ? npt_identity_find_locked(ctx, e->identity) : NULL;
-   return ident ? ident->primary_id : e->id;
+   /* With only unlisted ids left the primary may be one that is gone. */
+   return ident && ident->count ? ident->primary_id : e->id;
 }
 
 static bool
@@ -368,7 +409,7 @@ npt_object_insert_locked(struct npt_context *ctx, uint64_t id, void *obj,
 
    /* Key points into e->id so the hash key stays valid for e's lifetime. */
    _mesa_hash_table_insert(ctx->object_table, &e->id, e);
-   npt_identity_add_locked(ctx, identity, id);
+   npt_identity_add_locked(ctx, identity, id, type);
    if (ctx->object_waiters)
       cnd_broadcast(&ctx->object_cond);
    return e;
@@ -548,7 +589,7 @@ npt_async_create_execute(struct npt_context *ctx, struct npt_async_create *job)
       if (obj) {
          e->host_ptr = obj;
          e->identity = identity;
-         npt_identity_add_locked(ctx, identity, e->id);
+         npt_identity_add_locked(ctx, identity, e->id, e->type);
          obj = NULL;
       }
    }
@@ -731,6 +772,12 @@ npt_context_unregister_locked(struct npt_context *ctx, struct hash_entry *entry)
     * the id can be reused by a new object. */
    atomic_fetch_add_explicit(&ctx->object_gen[npt_lookup_cache_slot(id)],
                              1, memory_order_release);
+}
+
+void *
+npt_context_object_identity(void *obj)
+{
+   return npt_object_identity_of(obj);
 }
 
 void
@@ -1388,6 +1435,9 @@ npt_context_create(uint32_t ctx_id,
    if (!ctx->identity_table)
       goto err_identity_table;
 
+   if (!npt_descriptor_heaps_init(&ctx->descriptor_heaps))
+      goto err_descriptor_heaps;
+
    if (npt_cs_encoder_init(&ctx->encoder, &ctx->cs_fatal_error))
       goto err_encoder;
 
@@ -1408,6 +1458,8 @@ npt_context_create(uint32_t ctx_id,
 err_decoder:
    npt_cs_encoder_fini(&ctx->encoder);
 err_encoder:
+   npt_descriptor_heaps_fini(&ctx->descriptor_heaps);
+err_descriptor_heaps:
    _mesa_hash_table_destroy(ctx->identity_table, NULL);
 err_identity_table:
    _mesa_hash_table_destroy(ctx->object_table, NULL);
@@ -1514,6 +1566,7 @@ npt_context_destroy(struct npt_context *ctx)
    cnd_destroy(&ctx->async_create.cond);
    cnd_destroy(&ctx->object_cond);
    mtx_destroy(&ctx->object_mutex);
+   npt_descriptor_heaps_fini(&ctx->descriptor_heaps);
 
    npt_feedback_fini(ctx);
 
@@ -1806,6 +1859,10 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
        * duration of the call they were passed to. */
       npt_event_unpin_dispatched(ctx);
    }
+   /* So do the descriptor heaps the call's CPU descriptor handles were
+    * checked in; and a transport command (a COM_RELEASE among them) may
+    * have dropped one this decoder still holds. */
+   npt_descriptor_command_done(ctx, dispatch->decoder);
 
    return !npt_cs_decoder_get_fatal(dec);
 }

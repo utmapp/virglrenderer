@@ -1655,6 +1655,16 @@ npt_replace_ID3D12Device_CreateConstantBufferView_args_handle(struct npt_dispatc
 {
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CreateConstantBufferView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CreateConstantBufferView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12Device_CreateConstantBufferView_reply(struct npt_cs_encoder *enc,
                                                        const struct npt_command_ID3D12Device_CreateConstantBufferView *args)
@@ -1728,6 +1738,23 @@ npt_dispatch_ID3D12Device_CreateConstantBufferView(struct npt_dispatch_context *
         return;
     }
 
+    if (!npt_check_ID3D12Device_CreateConstantBufferView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateConstantBufferView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateConstantBufferView", true);
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
     PFN_ID3D12Device_CreateConstantBufferView _original = NPT_COM_VTBL_FUNC(
         PFN_ID3D12Device_CreateConstantBufferView, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateConstantBufferView);
@@ -1794,6 +1821,16 @@ static inline void
 npt_replace_ID3D12Device_CreateShaderResourceView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CreateShaderResourceView *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+}
+
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CreateShaderResourceView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CreateShaderResourceView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV), (uint64_t)(1)))
+        return false;
+    return true;
 }
 
 static inline void
@@ -1865,6 +1902,23 @@ npt_dispatch_ID3D12Device_CreateShaderResourceView(struct npt_dispatch_context *
         }
         npt_log("ID3D12Device_CreateShaderResourceView: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12Device_CreateShaderResourceView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateShaderResourceView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateShaderResourceView", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -1945,6 +1999,16 @@ npt_replace_ID3D12Device_CreateUnorderedAccessView_args_handle(struct npt_dispat
     args->pCounterResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pCounterResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CreateUnorderedAccessView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CreateUnorderedAccessView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12Device_CreateUnorderedAccessView_reply(struct npt_cs_encoder *enc,
                                                         const struct npt_command_ID3D12Device_CreateUnorderedAccessView *args)
@@ -2018,6 +2082,23 @@ npt_dispatch_ID3D12Device_CreateUnorderedAccessView(struct npt_dispatch_context 
         return;
     }
 
+    if (!npt_check_ID3D12Device_CreateUnorderedAccessView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateUnorderedAccessView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateUnorderedAccessView", true);
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
     PFN_ID3D12Device_CreateUnorderedAccessView _original = NPT_COM_VTBL_FUNC(
         PFN_ID3D12Device_CreateUnorderedAccessView, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateUnorderedAccessView);
@@ -2084,6 +2165,16 @@ static inline void
 npt_replace_ID3D12Device_CreateRenderTargetView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CreateRenderTargetView *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+}
+
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CreateRenderTargetView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CreateRenderTargetView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_RTV), (uint64_t)(1)))
+        return false;
+    return true;
 }
 
 static inline void
@@ -2159,6 +2250,23 @@ npt_dispatch_ID3D12Device_CreateRenderTargetView(struct npt_dispatch_context *ct
         return;
     }
 
+    if (!npt_check_ID3D12Device_CreateRenderTargetView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateRenderTargetView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateRenderTargetView", true);
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
     PFN_ID3D12Device_CreateRenderTargetView _original = NPT_COM_VTBL_FUNC(
         PFN_ID3D12Device_CreateRenderTargetView, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateRenderTargetView);
@@ -2225,6 +2333,16 @@ static inline void
 npt_replace_ID3D12Device_CreateDepthStencilView_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CreateDepthStencilView *args)
 {
     args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
+}
+
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CreateDepthStencilView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CreateDepthStencilView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_DSV), (uint64_t)(1)))
+        return false;
+    return true;
 }
 
 static inline void
@@ -2300,6 +2418,23 @@ npt_dispatch_ID3D12Device_CreateDepthStencilView(struct npt_dispatch_context *ct
         return;
     }
 
+    if (!npt_check_ID3D12Device_CreateDepthStencilView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateDepthStencilView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateDepthStencilView", true);
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
     PFN_ID3D12Device_CreateDepthStencilView _original = NPT_COM_VTBL_FUNC(
         PFN_ID3D12Device_CreateDepthStencilView, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateDepthStencilView);
@@ -2360,6 +2495,16 @@ npt_decode_ID3D12Device_CreateSampler_args_temp(struct npt_cs_decoder *dec,
 static inline void
 npt_replace_ID3D12Device_CreateSampler_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CreateSampler *args)
 {
+}
+
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CreateSampler_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CreateSampler *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER), (uint64_t)(1)))
+        return false;
+    return true;
 }
 
 static inline void
@@ -2431,6 +2576,23 @@ npt_dispatch_ID3D12Device_CreateSampler(struct npt_dispatch_context *ctx,
         }
         npt_log("ID3D12Device_CreateSampler: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12Device_CreateSampler_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateSampler", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CreateSampler", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -2569,6 +2731,33 @@ npt_replace_ID3D12Device_CopyDescriptors_args_handle(struct npt_dispatch_context
 {
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CopyDescriptors_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CopyDescriptors *args)
+{
+    uint64_t _cpud_total_pDestDescriptorRangeStarts = 0;
+    uint64_t _cpud_total_pSrcDescriptorRangeStarts = 0;
+    if (args->pDestDescriptorRangeStarts) {
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumDestDescriptorRanges); _i++) {
+            if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->pDestDescriptorRangeStarts[_i].ptr, (uint32_t)(args->DescriptorHeapsType), (uint64_t)(args->pDestDescriptorRangeSizes ? args->pDestDescriptorRangeSizes[_i] : 1)))
+                return false;
+            _cpud_total_pDestDescriptorRangeStarts += (uint64_t)(args->pDestDescriptorRangeSizes ? args->pDestDescriptorRangeSizes[_i] : 1);
+        }
+    }
+    if (args->pSrcDescriptorRangeStarts) {
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumSrcDescriptorRanges); _i++) {
+            if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->pSrcDescriptorRangeStarts[_i].ptr, (uint32_t)(args->DescriptorHeapsType), (uint64_t)(args->pSrcDescriptorRangeSizes ? args->pSrcDescriptorRangeSizes[_i] : 1)))
+                return false;
+            _cpud_total_pSrcDescriptorRangeStarts += (uint64_t)(args->pSrcDescriptorRangeSizes ? args->pSrcDescriptorRangeSizes[_i] : 1);
+        }
+    }
+    /* Copied ranges hold as many descriptors on both sides. */
+    if (_cpud_total_pDestDescriptorRangeStarts != _cpud_total_pSrcDescriptorRangeStarts)
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12Device_CopyDescriptors_reply(struct npt_cs_encoder *enc,
                                               const struct npt_command_ID3D12Device_CopyDescriptors *args)
@@ -2642,6 +2831,23 @@ npt_dispatch_ID3D12Device_CopyDescriptors(struct npt_dispatch_context *ctx,
         return;
     }
 
+    if (!npt_check_ID3D12Device_CopyDescriptors_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CopyDescriptors", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CopyDescriptors", true);
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
     PFN_ID3D12Device_CopyDescriptors _original = NPT_COM_VTBL_FUNC(
         PFN_ID3D12Device_CopyDescriptors, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CopyDescriptors);
@@ -2700,6 +2906,18 @@ npt_decode_ID3D12Device_CopyDescriptorsSimple_args_temp(struct npt_cs_decoder *d
 static inline void
 npt_replace_ID3D12Device_CopyDescriptorsSimple_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Device_CopyDescriptorsSimple *args)
 {
+}
+
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device_CopyDescriptorsSimple_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device_CopyDescriptorsSimple *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptorRangeStart.ptr, (uint32_t)(args->DescriptorHeapsType), (uint64_t)(args->NumDescriptors)))
+        return false;
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->SrcDescriptorRangeStart.ptr, (uint32_t)(args->DescriptorHeapsType), (uint64_t)(args->NumDescriptors)))
+        return false;
+    return true;
 }
 
 static inline void
@@ -2771,6 +2989,23 @@ npt_dispatch_ID3D12Device_CopyDescriptorsSimple(struct npt_dispatch_context *ctx
         }
         npt_log("ID3D12Device_CopyDescriptorsSimple: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12Device_CopyDescriptorsSimple_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CopyDescriptorsSimple", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device_CopyDescriptorsSimple", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -10514,6 +10749,16 @@ npt_replace_ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView_args_handle(s
     args->pFeedbackResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pFeedbackResource, NPT_OBJECT_TYPE_ID3D12RESOURCE);
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView_reply(struct npt_cs_encoder *enc,
                                                                         const struct npt_command_ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView *args)
@@ -10583,6 +10828,23 @@ npt_dispatch_ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView(struct npt_d
         }
         npt_log("ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device8_CreateSamplerFeedbackUnorderedAccessView", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -12001,6 +12263,16 @@ npt_replace_ID3D12Device11_CreateSampler2_args_handle(struct npt_dispatch_contex
 {
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12Device11_CreateSampler2_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12Device11_CreateSampler2 *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DestDescriptor.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12Device11_CreateSampler2_reply(struct npt_cs_encoder *enc,
                                                const struct npt_command_ID3D12Device11_CreateSampler2 *args)
@@ -12070,6 +12342,23 @@ npt_dispatch_ID3D12Device11_CreateSampler2(struct npt_dispatch_context *ctx,
         }
         npt_log("ID3D12Device11_CreateSampler2: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12Device11_CreateSampler2_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device11_CreateSampler2", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12Device11_CreateSampler2", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }

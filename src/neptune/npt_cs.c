@@ -111,6 +111,8 @@ npt_cs_decoder_init(struct npt_cs_decoder *dec, bool *fatal_error)
 void
 npt_cs_decoder_fini(struct npt_cs_decoder *dec)
 {
+   npt_descriptor_decoder_fini(dec);
+
    struct npt_cs_decoder_temp_pool *pool = &dec->temp_pool;
    for (uint32_t i = 0; i < pool->buffer_count; i++)
       free(pool->buffers[i]);

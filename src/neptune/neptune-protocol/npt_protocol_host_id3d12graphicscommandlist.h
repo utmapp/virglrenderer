@@ -5240,6 +5240,24 @@ npt_replace_ID3D12GraphicsCommandList_OMSetRenderTargets_args_handle(struct npt_
 {
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12GraphicsCommandList_OMSetRenderTargets_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12GraphicsCommandList_OMSetRenderTargets *args)
+{
+    if (!args->pRenderTargetDescriptors && (args->NumRenderTargetDescriptors != 0))
+        return false;
+    if (args->pRenderTargetDescriptors) {
+        for (uint32_t _i = 0; _i < (uint32_t)(args->RTsSingleHandleToDescriptorRange ? 1 : args->NumRenderTargetDescriptors); _i++) {
+            if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->pRenderTargetDescriptors[_i].ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_RTV), (uint64_t)(args->RTsSingleHandleToDescriptorRange ? args->NumRenderTargetDescriptors : 1)))
+                return false;
+        }
+    }
+    if (args->pDepthStencilDescriptor && !npt_cs_cpu_descriptors_valid(ctx, (uint64_t)(*args->pDepthStencilDescriptor).ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_DSV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12GraphicsCommandList_OMSetRenderTargets_reply(struct npt_cs_encoder *enc,
                                                               const struct npt_command_ID3D12GraphicsCommandList_OMSetRenderTargets *args)
@@ -5309,6 +5327,23 @@ npt_dispatch_ID3D12GraphicsCommandList_OMSetRenderTargets(struct npt_dispatch_co
         }
         npt_log("ID3D12GraphicsCommandList_OMSetRenderTargets: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12GraphicsCommandList_OMSetRenderTargets_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_OMSetRenderTargets", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_OMSetRenderTargets", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -5397,6 +5432,16 @@ npt_replace_ID3D12GraphicsCommandList_ClearDepthStencilView_args_handle(struct n
 {
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12GraphicsCommandList_ClearDepthStencilView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12GraphicsCommandList_ClearDepthStencilView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->DepthStencilView.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_DSV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12GraphicsCommandList_ClearDepthStencilView_reply(struct npt_cs_encoder *enc,
                                                                  const struct npt_command_ID3D12GraphicsCommandList_ClearDepthStencilView *args)
@@ -5466,6 +5511,23 @@ npt_dispatch_ID3D12GraphicsCommandList_ClearDepthStencilView(struct npt_dispatch
         }
         npt_log("ID3D12GraphicsCommandList_ClearDepthStencilView: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12GraphicsCommandList_ClearDepthStencilView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearDepthStencilView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearDepthStencilView", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -5551,6 +5613,16 @@ npt_replace_ID3D12GraphicsCommandList_ClearRenderTargetView_args_handle(struct n
 {
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12GraphicsCommandList_ClearRenderTargetView_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12GraphicsCommandList_ClearRenderTargetView *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->RenderTargetView.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_RTV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12GraphicsCommandList_ClearRenderTargetView_reply(struct npt_cs_encoder *enc,
                                                                  const struct npt_command_ID3D12GraphicsCommandList_ClearRenderTargetView *args)
@@ -5620,6 +5692,23 @@ npt_dispatch_ID3D12GraphicsCommandList_ClearRenderTargetView(struct npt_dispatch
         }
         npt_log("ID3D12GraphicsCommandList_ClearRenderTargetView: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12GraphicsCommandList_ClearRenderTargetView_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearRenderTargetView", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearRenderTargetView", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -5718,6 +5807,16 @@ npt_replace_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint_args_handle(s
         npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->ViewCPUHandle.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint_reply(struct npt_cs_encoder *enc,
                                                                         const struct npt_command_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint *args)
@@ -5787,6 +5886,23 @@ npt_dispatch_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint(struct npt_d
         }
         npt_log("ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearUnorderedAccessViewUint", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -5885,6 +6001,16 @@ npt_replace_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat_args_handle(
         npt_cs_decoder_note_handle_miss(ctx->decoder);
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat *args)
+{
+    if (!npt_cs_cpu_descriptors_valid(ctx, (uint64_t)args->ViewCPUHandle.ptr, (uint32_t)(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV), (uint64_t)(1)))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat_reply(struct npt_cs_encoder *enc,
                                                                          const struct npt_command_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat *args)
@@ -5954,6 +6080,23 @@ npt_dispatch_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat(struct npt_
         }
         npt_log("ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList_ClearUnorderedAccessViewFloat", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
@@ -8585,6 +8728,24 @@ npt_replace_ID3D12GraphicsCommandList4_BeginRenderPass_args_handle(struct npt_di
         npt_replace_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC_handle(ctx, (D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *)args->pDepthStencil);
 }
 
+/* Whether every CPU descriptor handle the call carries names descriptors
+ * of a live heap of its type (see npt_cs_cpu_descriptors_valid). */
+static inline bool
+npt_check_ID3D12GraphicsCommandList4_BeginRenderPass_cpu_descriptors(struct npt_dispatch_context *ctx, const struct npt_command_ID3D12GraphicsCommandList4_BeginRenderPass *args)
+{
+    if (!args->pRenderTargets && (args->NumRenderTargets != 0))
+        return false;
+    if (args->pRenderTargets) {
+        for (uint32_t _i = 0; _i < (uint32_t)(args->NumRenderTargets); _i++) {
+            if (!npt_check_D3D12_RENDER_PASS_RENDER_TARGET_DESC_cpu_descriptors(ctx, &args->pRenderTargets[_i]))
+                return false;
+        }
+    }
+    if (args->pDepthStencil && !npt_check_D3D12_RENDER_PASS_DEPTH_STENCIL_DESC_cpu_descriptors(ctx, args->pDepthStencil))
+        return false;
+    return true;
+}
+
 static inline void
 npt_encode_ID3D12GraphicsCommandList4_BeginRenderPass_reply(struct npt_cs_encoder *enc,
                                                             const struct npt_command_ID3D12GraphicsCommandList4_BeginRenderPass *args)
@@ -8654,6 +8815,23 @@ npt_dispatch_ID3D12GraphicsCommandList4_BeginRenderPass(struct npt_dispatch_cont
         }
         npt_log("ID3D12GraphicsCommandList4_BeginRenderPass: an argument handle is unknown to this "
                 "context and the call owes a reply");
+        npt_cs_decoder_set_fatal(ctx->decoder);
+        return;
+    }
+
+    if (!npt_check_ID3D12GraphicsCommandList4_BeginRenderPass_cpu_descriptors(ctx, &args)) {
+        /* A CPU descriptor handle is a host address the back end writes
+         * or reads descriptors through; one outside every live heap of
+         * its type would have it write or read anywhere.  Same policy as
+         * an unknown handle: drop when nothing awaits a reply, go fatal
+         * when something does. */
+        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
+            npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList4_BeginRenderPass", false);
+
+            npt_cs_decoder_reset_temp_pool(ctx->decoder);
+            return;
+        }
+        npt_cs_cpu_descriptor_refused(ctx, "ID3D12GraphicsCommandList4_BeginRenderPass", true);
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
