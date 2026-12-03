@@ -88,6 +88,23 @@
  *   dispatch absorbs it when it drops a call, and the absorb must not erase
  *   an error raised through another decoder.
  *
+ *   -- CPU descriptor handles --
+ *   bool npt_cs_cpu_descriptors_valid(struct npt_dispatch_context *ctx,
+ *                                     uint64_t ptr, uint32_t heap_type,
+ *                                     uint64_t count)
+ *       Whether `count` descriptors from the D3D12 CPU descriptor handle
+ *       `ptr` lie inside one live descriptor heap of `heap_type`, `ptr`
+ *       at a descriptor boundary of it.  True for a count of 0.  The
+ *       handle is a host address the back end writes or reads through,
+ *       so the consumer keeps the address range of every descriptor heap
+ *       it creates.  Called from every call that carries one (the
+ *       overlay's cpu_descriptor), parameters and structure members
+ *       alike; the call is refused at the first false.
+ *   void npt_cs_cpu_descriptor_refused(struct npt_dispatch_context *ctx,
+ *                                      const char *call, bool owes_reply)
+ *       Reports a refused call.  The generated dispatch then drops it,
+ *       or goes decoder-fatal when it owes a reply.
+ *
  *   The host implementation of npt_*_from_id is typically a no-op cast
  *   ((void *)(uintptr_t)id), since the host needs the raw ID stored in
  *   the field for the subsequent npt_replace_*_handle pass to convert

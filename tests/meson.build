@@ -133,6 +133,7 @@ if with_neptune
       ['test_neptune_required_args', 'test_neptune_required_args.c'],
       ['test_neptune_slot_types', 'test_neptune_slot_types.c'],
       ['test_neptune_resource_update', 'test_neptune_resource_update.c'],
+      ['test_neptune_cpu_descriptors', 'test_neptune_cpu_descriptors.c'],
    ]
 
    # Neptune init forks the render server, so point at the in-tree

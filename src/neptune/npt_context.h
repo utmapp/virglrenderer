@@ -10,6 +10,7 @@
 
 #include "npt_common.h"
 #include "npt_cs.h"
+#include "npt_descriptor.h"
 #include "npt_event.h"
 #include "npt_feedback.h"
 #include "npt_renderer.h"
@@ -197,6 +198,9 @@ struct npt_context {
 
    mtx_t pending_blob_mutex;
    struct hash_table *pending_blob_table;  /* blob_id -> npt_pending_blob */
+
+   /* CPU descriptor address ranges owned by this context. */
+   struct npt_descriptor_heaps descriptor_heaps;
 
    /* Shmem-imported D3D12 heaps: heap guest id -> backing SHM
     * npt_resource, consulted on COM_RELEASE to drop that resource's
@@ -478,6 +482,10 @@ npt_context_register_failed_object(struct npt_context *ctx, uint64_t id);
 
 void
 npt_context_unregister_object(struct npt_context *ctx, uint64_t id);
+
+/* Use IUnknown to compare COM identity across interfaces. */
+void *
+npt_context_object_identity(void *obj);
 
 /* A Create the ring thread hands to a worker.  The job owns copies of
  * everything its arguments point at; `run` makes the object (NULL on
