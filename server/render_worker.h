@@ -47,7 +47,7 @@ render_worker_destroy(struct render_worker_jail *jail, struct render_worker *wor
 bool
 render_worker_is_record(const struct render_worker *worker);
 
-#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS) && defined(__APPLE__)
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
 #define RENDER_WORKER_HAS_NEPTUNE_CAPS 1
 /* Start the caps worker, if it is not started yet. */
 void

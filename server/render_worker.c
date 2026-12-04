@@ -250,13 +250,15 @@ create_sigchld_fd(void)
 
 #endif /* !ENABLE_RENDER_SERVER_WORKER_THREAD */
 
-#if defined(__APPLE__) && defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
 
+#include <stdio.h>
+#include <time.h>
+#ifdef __APPLE__
 #include <sys/stat.h>
 #include <limits.h>
 #include <removefile.h>
-#include <stdio.h>
-#include <time.h>
+#endif
 
 static uint64_t
 render_worker_now_ns(void)
@@ -266,6 +268,7 @@ render_worker_now_ns(void)
    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
+#ifdef __APPLE__
 /* D3DMetal keeps an on-disk shader cache which every worker opens when it
  * creates its device, at <user cache dir>/<bundle id>/d3dm/<process>/
  * shaders.cache.  A worker killed or crashed while writing it can leave a
@@ -323,6 +326,7 @@ render_worker_note_early_death(void)
    moved = true;
    render_worker_move_shader_cache_aside();
 }
+#endif /* __APPLE__ */
 
 /* The one Neptune caps worker (render_worker_neptune_caps_start): whether
  * it was started and whether its answer was asked for, its socket, its pid
@@ -430,7 +434,7 @@ render_worker_caps_fini(void)
    }
 }
 
-#endif /* __APPLE__ && ENABLE_RENDER_SERVER_WORKER_PROCESS */
+#endif /* ENABLE_RENDER_SERVER_WORKER_PROCESS */
 
 static void
 render_worker_jail_add_worker(struct render_worker_jail *jail,
@@ -467,7 +471,7 @@ render_worker_jail_reap_any_worker(struct render_worker_jail *jail, bool block)
       pid = ret ? 0 : siginfo.si_pid;
       if (!pid)
          return NULL;
-#if defined(__APPLE__) && defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
       /* Not a jail worker, so not returned: NULL would tell the caller
        * that nothing more has exited, and a worker which died with it
        * would stay a zombie holding its jail slot. */
@@ -574,7 +578,7 @@ render_worker_jail_wait_workers(struct render_worker_jail *jail)
 void
 render_worker_jail_destroy(struct render_worker_jail *jail)
 {
-#if defined(__APPLE__) && defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
    /* Not in the jail, so not among the workers waited for below. */
    render_worker_caps_fini();
 #endif
@@ -768,6 +772,48 @@ render_worker_spawn(const struct render_context_args *ctx_args)
    return pid;
 }
 
+#endif /* ENABLE_RENDER_SERVER_WORKER_PROCESS && __APPLE__ */
+
+#if defined(ENABLE_RENDER_SERVER_WORKER_PROCESS)
+
+#include "render_context.h"
+#include "virglrenderer.h"
+
+#ifndef __APPLE__
+#include <sys/syscall.h>
+#include <syslog.h>
+#include <unistd.h>
+
+/* In the forked caps worker: close every fd it inherited from the server
+ * but its socket (`keep`) and stdio.  It would otherwise hold the server's
+ * socket to the client, its SIGCHLD fd and anything else it had open, and
+ * the client would not see the server's socket hang up while the worker
+ * lives on after the server.  syslog's socket is among them, so it is
+ * closed through syslog, which must not send to an fd number reused later,
+ * and opened again. */
+static void
+render_worker_caps_close_inherited_fds(int keep)
+{
+   closelog();
+#ifdef SYS_close_range
+   if (!syscall(SYS_close_range, (unsigned)keep + 1, ~0u, 0u)) {
+      if (keep > 3)
+         syscall(SYS_close_range, 3u, (unsigned)keep - 1, 0u);
+      render_log_init();
+      return;
+   }
+#endif
+   long max = sysconf(_SC_OPEN_MAX);
+   if (max < 0)
+      max = 1024;
+   for (long fd = 3; fd < max; fd++) {
+      if (fd != keep)
+         close((int)fd);
+   }
+   render_log_init();
+}
+#endif /* !__APPLE__ */
+
 /* The longest the caps worker is given, from when it is started: loading
  * the back end and making its devices takes about a second, and much more
  * with a cold shader cache. */
@@ -796,7 +842,17 @@ render_worker_neptune_caps_start(void)
       .neptune_caps = true,
    };
    snprintf(args.ctx_name, sizeof(args.ctx_name), "neptune-caps");
+#ifdef __APPLE__
    const pid_t pid = render_worker_spawn(&args);
+#else
+   /* A forked worker needs no exec: the child answers and ends here, and
+    * never returns to the server's loop. */
+   const pid_t pid = fork();
+   if (pid == 0) {
+      render_worker_caps_close_inherited_fds(fds[1]);
+      _exit(render_neptune_caps_main(&args) ? 0 : 1);
+   }
+#endif
    close(fds[1]);
    if (pid < 0) {
       close(fds[0]);
@@ -909,7 +965,7 @@ render_worker_neptune_caps_expire(void)
       render_worker_caps_kill();
 }
 
-#endif /* ENABLE_RENDER_SERVER_WORKER_PROCESS && __APPLE__ */
+#endif /* ENABLE_RENDER_SERVER_WORKER_PROCESS */
 
 struct render_worker *
 render_worker_create(struct render_worker_jail *jail,
