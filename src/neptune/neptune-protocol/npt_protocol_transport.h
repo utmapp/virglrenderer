@@ -569,6 +569,7 @@ struct npt_cmd_shared_open_res_reply {
 #define NPT_TRANSPORT_EVENT_ARM_FENCE 1u
 #define NPT_TRANSPORT_EVENT_RELEASE   2u
 #define NPT_TRANSPORT_EVENT_GATE_WAIT 3u
+#define NPT_TRANSPORT_EVENT_FENCE11_SIGNAL 4u
 
 /* Token = (uintptr_t) of the guest-side HANDLE. */
 struct npt_cmd_register_event {
@@ -618,6 +619,30 @@ struct npt_cmd_gate_wait {
 
 struct npt_cmd_gate_wait_reply {
    struct npt_reply_header header;
+};
+
+/* Signal the ID3D11Fence in header.object_id from the CPU when the guest
+ * scheduler submits the command. This releases a queued
+ * ID3D11DeviceContext4::Wait. Send nonzero values through the context. A ring
+ * signal would bypass scheduler ordering and makes the context fatal. An
+ * invalid fence ID is also fatal.
+ *
+ * Probe with value zero and NPT_CMD_FLAG_REPLY before queuing waits. A probe
+ * may run on a ring. S_OK enables signaling, E_NOTIMPL indicates no backend
+ * support and E_OUTOFMEMORY indicates the per-context limit. Signals for
+ * untracked fences have no effect once that limit is reached.
+ *
+ * Signals never lower the fence. Do not also signal it from the GPU. On final
+ * release, fatal ring failure or teardown, the host advances the fence only
+ * to the highest requested wait value because other contexts may share it.
+ * The host also logs and releases waits that exceed the backend timeout. */
+struct npt_cmd_fence11_signal {
+   struct npt_command_header header;
+   uint64_t value;
+};
+
+struct npt_cmd_fence11_signal_reply {
+   struct npt_reply_header header; /* header.cmd_return = HRESULT */
 };
 
 /* ====================================================================== */

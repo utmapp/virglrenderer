@@ -267,19 +267,19 @@ npt_identity_add_locked(struct npt_context *ctx, void *unknown, uint64_t id,
    ident->ids[ident->count++] = id;
 }
 
-/* Caller holds object_mutex.  Forgets `id` as a registration of its
- * object; the primary moves to the oldest remaining id. */
-static void
+/* Under object_mutex, unregister id and promote the oldest remaining ID if
+ * necessary. Return true if this could be the last registration. */
+static bool
 npt_identity_remove_locked(struct npt_context *ctx, const struct npt_object *e)
 {
    if (!e->identity)
-      return;
+      return false;
    struct npt_identity *ident = npt_identity_find_locked(ctx, e->identity);
    if (!ident) {
       /* Allocation failure left this ID untracked. Conservatively handle a
        * possible final release. */
       npt_descriptor_heap_forget(ctx, e->identity);
-      return;
+      return true;
    }
    bool listed = false;
    for (uint32_t i = 0; i < ident->count; i++) {
@@ -303,10 +303,11 @@ npt_identity_remove_locked(struct npt_context *ctx, const struct npt_object *e)
          _mesa_hash_table_remove(ctx->identity_table, entry);
       free(ident->ids);
       free(ident);
-      return;
+      return true;
    }
    if (ident->primary_id == e->id && ident->count)
       ident->primary_id = ident->ids[0];
+   return false;
 }
 
 static uint64_t
@@ -752,19 +753,22 @@ npt_context_await_object_locked(struct npt_context *ctx, uint64_t id)
    }
 }
 
-/* Caller holds object_mutex. */
-static void
+/* Caller holds object_mutex.  Returns the object's identity when this was
+ * the context's last registration of it, for npt_fence11_forget once the
+ * lock is dropped; NULL otherwise. */
+static void *
 npt_context_unregister_locked(struct npt_context *ctx, struct hash_entry *entry)
 {
    struct npt_object *e = entry->data;
    const uint64_t id = e->id;
-   npt_identity_remove_locked(ctx, e);
+   void *last = npt_identity_remove_locked(ctx, e) ? e->identity : NULL;
    free(e);
    _mesa_hash_table_remove(ctx->object_table, entry);
    /* Invalidate this id's slot in every decoder's lookup cache before
     * the id can be reused by a new object. */
    atomic_fetch_add_explicit(&ctx->object_gen[npt_lookup_cache_slot(id)],
                              1, memory_order_release);
+   return last;
 }
 
 void *
@@ -781,9 +785,10 @@ npt_context_unregister_object(struct npt_context *ctx, uint64_t id)
 
    mtx_lock(&ctx->object_mutex);
    struct hash_entry *entry = _mesa_hash_table_search(ctx->object_table, &id);
-   if (entry)
-      npt_context_unregister_locked(ctx, entry);
+   void *last = entry ? npt_context_unregister_locked(ctx, entry) : NULL;
    mtx_unlock(&ctx->object_mutex);
+   if (last)
+      npt_fence11_forget(ctx, last);
 }
 
 /* Accept on exact match, downcast (registered is a descendant of
@@ -1064,8 +1069,13 @@ npt_context_release_object(struct npt_context *ctx, uint64_t guest_id)
    }
    /* The id leaves the table under the lock, so no canonical answer can
     * name it again on its way out. */
-   npt_context_unregister_locked(ctx, entry);
+   void *last = npt_context_unregister_locked(ctx, entry);
    mtx_unlock(&ctx->object_mutex);
+
+   /* Release pending waits when the guest drops its last reference to a
+    * CPU-signaled fence. */
+   if (last)
+      npt_fence11_forget(ctx, last);
 
    /* Order: feedback_unregister BEFORE IUnknown::Release, otherwise a
     * between-commands poll could call GetData / GetCompletedValue on
@@ -1079,6 +1089,51 @@ npt_context_release_object(struct npt_context *ctx, uint64_t guest_id)
 
    /* Release the backing pin only after the backend drops the heap import. */
    npt_heap12_on_release_object(ctx, guest_id);
+}
+
+void *
+npt_context_hold_object_as(struct npt_context *ctx, uint64_t id,
+                           npt_object_type want, void **identity)
+{
+   if (!id)
+      return NULL;
+   void *held = NULL;
+   mtx_lock(&ctx->object_mutex);
+   struct hash_entry *entry = _mesa_hash_table_search(ctx->object_table, &id);
+   struct npt_object *obj = entry ? entry->data : NULL;
+   /* Creation may still be pending on another ring. */
+   if (!obj)
+      obj = npt_context_await_object_locked(ctx, id);
+   obj = npt_context_settle_locked(ctx, obj);
+   if (obj && obj->host_ptr) {
+      /* Require a compatible interface pointer even if this ID names a base
+       * interface. Consult other registrations of the same object. */
+      const struct npt_object *as = obj;
+      if (!npt_object_type_has_slots_of(obj->type, want)) {
+         struct npt_identity *ident =
+            npt_identity_find_locked(ctx, obj->identity);
+         as = ident ? npt_identity_pick_locked(ctx, ident, want) : NULL;
+         if (as && !npt_object_type_has_slots_of(as->type, want))
+            as = NULL;
+      }
+      if (as) {
+         held = as->host_ptr;
+         npt_com_add_ref(held);
+         if (identity)
+            *identity = obj->identity ? obj->identity : held;
+      }
+   }
+   mtx_unlock(&ctx->object_mutex);
+   return held;
+}
+
+bool
+npt_context_identity_registered(struct npt_context *ctx, void *identity)
+{
+   mtx_lock(&ctx->object_mutex);
+   const bool registered = npt_identity_find_locked(ctx, identity) != NULL;
+   mtx_unlock(&ctx->object_mutex);
+   return registered;
 }
 
 HRESULT
@@ -1404,6 +1459,10 @@ npt_context_create(uint32_t ctx_id,
 
    if (mtx_init(&ctx->deferred_mutex, mtx_plain) != thrd_success)
       goto err_deferred_mutex;
+   if (!npt_fence11_init(ctx)) {
+      mtx_destroy(&ctx->deferred_mutex);
+      goto err_deferred_mutex;
+   }
    list_inithead(&ctx->deferred_releases);
 
    ctx->object_table =
@@ -1443,6 +1502,7 @@ err_descriptor_heaps:
 err_identity_table:
    _mesa_hash_table_destroy(ctx->object_table, NULL);
 err_object_table:
+   npt_fence11_fini(ctx);
    mtx_destroy(&ctx->deferred_mutex);
 err_deferred_mutex:
    cnd_destroy(&ctx->async_create.cond);
@@ -1492,6 +1552,10 @@ npt_context_destroy(struct npt_context *ctx)
     * mid-teardown. */
    npt_context_ring_monitor_fini(ctx);
 
+   /* Release fence waits before joining rings. The backend can block a ring
+    * on that GPU work. */
+   npt_fence11_close(ctx);
+
    /* Stop rings without ring_mutex because workers may take it during
     * shutdown. Unlink under the mutex while other threads can still walk the
     * list. Stop all rings before freeing any of them. A worker waking from
@@ -1528,6 +1592,7 @@ npt_context_destroy(struct npt_context *ctx)
    mtx_destroy(&ctx->deferred_mutex);
 
    npt_async_create_fini(ctx);
+   npt_fence11_fini(ctx);
 
    /* Guests are expected to release every COM object before context
     * teardown.  Free any straggler entries to plug a guest leak. */
@@ -1666,6 +1731,8 @@ npt_context_on_ring_fatal(struct npt_context *ctx)
 {
    ctx->cs_fatal_error = true;
    npt_context_set_rings_fatal(ctx);
+   /* Unblock outstanding GPU waits before joining ring threads. */
+   npt_fence11_close(ctx);
 
    mtx_lock(&ctx->wait_ring.mutex);
    cnd_signal(&ctx->wait_ring.cond);

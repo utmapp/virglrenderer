@@ -403,6 +403,51 @@ npt_dispatch_gate_wait(struct npt_context *ctx,
 }
 
 static void
+npt_dispatch_fence11_signal(struct npt_context *ctx,
+                            struct npt_dispatch_context *dispatch,
+                            struct npt_cs_decoder *dec,
+                            struct npt_cs_encoder *enc,
+                            const struct npt_command_header *header)
+{
+   struct npt_cmd_fence11_signal cmd;
+   cmd.header = *header;
+   npt_cs_decoder_read(dec, sizeof(cmd) - sizeof(cmd.header), &cmd.value,
+                       sizeof(cmd) - sizeof(cmd.header));
+   if (npt_cs_decoder_get_fatal(dec))
+      return;
+   /* Only context submissions preserve guest scheduler ordering. Permit a
+    * ring to probe with value zero. */
+   if (cmd.value &&
+       !npt_require_context_origin(ctx, dispatch, dec, "FENCE11_SIGNAL"))
+      return;
+
+   const HRESULT hr = npt_fence11_signal(ctx, header->object_id, cmd.value);
+   /* Reject IDs that do not resolve to a D3D11 fence in this context. */
+   if (hr == NPT_E_FAIL && !atomic_exchange(&ctx->fence11_fail_logged, true))
+      npt_log("fence11_signal: backend failed to signal fence 0x%016" PRIx64
+              " to %" PRIu64 " (further refusals on this context are not "
+              "logged)", header->object_id, cmd.value);
+   if (hr == NPT_E_INVALIDARG &&
+       !npt_context_object_failed(ctx, header->object_id)) {
+      npt_log("fence11_signal: id 0x%016" PRIx64 " is not an ID3D11Fence",
+              header->object_id);
+      npt_cs_decoder_set_fatal(dec);
+      return;
+   }
+
+   if (header->cmd_flags & NPT_CMD_FLAG_REPLY) {
+      struct npt_cmd_fence11_signal_reply reply;
+      memset(&reply, 0, sizeof(reply));
+      reply.header.cmd_type = header->cmd_type;
+      reply.header.cmd_return = (uint32_t)hr;
+      if (npt_cs_encoder_acquire(enc)) {
+         npt_cs_encoder_write(enc, sizeof(reply), &reply, sizeof(reply));
+         npt_cs_encoder_release(enc);
+      }
+   }
+}
+
+static void
 npt_dispatch_arm_event_fence(struct npt_context *ctx,
                              struct npt_cs_decoder *dec,
                              struct npt_cs_encoder *enc,
@@ -914,12 +959,16 @@ npt_dispatch_subgroup_shared(struct npt_context *ctx,
 
 static bool
 npt_dispatch_subgroup_event(struct npt_context *ctx,
+                            struct npt_dispatch_context *dispatch,
                             struct npt_cs_decoder *dec,
                             struct npt_cs_encoder *enc,
                             const struct npt_command_header *header,
                             uint32_t method)
 {
    switch (method) {
+   case NPT_TRANSPORT_EVENT_FENCE11_SIGNAL:
+      npt_dispatch_fence11_signal(ctx, dispatch, dec, enc, header);
+      return true;
    case NPT_TRANSPORT_EVENT_REGISTER:
       npt_dispatch_register_event(ctx, dec, enc, header);
       return true;
@@ -1030,7 +1079,8 @@ npt_transport_dispatch(struct npt_context *ctx,
       matched = npt_dispatch_subgroup_shared(ctx, dec, enc, header, method);
       break;
    case NPT_TRANSPORT_SUBGROUP_EVENT:
-      matched = npt_dispatch_subgroup_event(ctx, dec, enc, header, method);
+      matched = npt_dispatch_subgroup_event(ctx, dispatch, dec, enc, header,
+                                            method);
       break;
    case NPT_TRANSPORT_SUBGROUP_FEEDBACK:
       matched = npt_dispatch_subgroup_feedback(ctx, dec, header, method);

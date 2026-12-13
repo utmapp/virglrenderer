@@ -5505,7 +5505,7 @@ struct D3D12_STATE_SUBOBJECT {
         const D3D12_RASTERIZER_DESC *pRasterizer;
         const D3D12_DEPTH_STENCIL_DESC *pDepthStencil;
         const D3D12_INPUT_LAYOUT_DESC *pInputLayout;
-        const D3D12_INDEX_BUFFER_STRIP_CUT_VALUE *pIBStripCutValue;
+        const D3D12_INDEX_BUFFER_STRIP_CUT_VALUE *pIbStripCutValue;
         const D3D12_PRIMITIVE_TOPOLOGY_TYPE *pPrimitiveTopology;
         const D3D12_RT_FORMAT_ARRAY *pRenderTargetFormats;
         const DXGI_FORMAT *pDepthStencilFormat;
@@ -8625,7 +8625,7 @@ typedef union {
     const D3D12_RASTERIZER_DESC *pRasterizer;
     const D3D12_DEPTH_STENCIL_DESC *pDepthStencil;
     const D3D12_INPUT_LAYOUT_DESC *pInputLayout;
-    const D3D12_INDEX_BUFFER_STRIP_CUT_VALUE *pIBStripCutValue;
+    const D3D12_INDEX_BUFFER_STRIP_CUT_VALUE *pIbStripCutValue;
     const D3D12_PRIMITIVE_TOPOLOGY_TYPE *pPrimitiveTopology;
     const D3D12_RT_FORMAT_ARRAY *pRenderTargetFormats;
     const DXGI_FORMAT *pDepthStencilFormat;

@@ -95,6 +95,8 @@ struct npt_d3d_library {
    PFN_dxn_d3d11_buffer_external_cookie pfn_d3d11_buffer_external_cookie;
    /* Optional immediate-context blit that preserves D3D11 state. */
    PFN_dxn_d3d11_context_blt pfn_d3d11_context_blt;
+   /* Optional CPU signal for EVENT_FENCE11_SIGNAL. */
+   PFN_dxn_d3d11_fence_signal pfn_d3d11_fence_signal;
    /* Optional: names the guest program for the backend's per-application
     * profiles.  NULL => the backend sees virgl_render_server. */
    PFN_dxn_set_executable_path pfn_set_executable_path;

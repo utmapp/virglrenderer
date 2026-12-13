@@ -706,7 +706,11 @@ npt_decode_ID3D11On12Device2_UnwrapUnderlyingResource_args_temp(struct npt_cs_de
         npt_decode_uint64_t(dec, &_id);
         args->pResource11 = (ID3D11Resource *)npt_object_from_id(_id);
     }
-    npt_decode_com_handle(dec, (npt_object_id *)&args->pCommandQueue);
+    {
+        npt_object_id _id;
+        npt_decode_uint64_t(dec, &_id);
+        args->pCommandQueue = (ID3D12CommandQueue *)npt_object_from_id(_id);
+    }
     if (npt_decode_simple_pointer(dec)) {
         args->riid = npt_cs_decoder_alloc_temp(dec, sizeof(IID));
         if (!args->riid) return;

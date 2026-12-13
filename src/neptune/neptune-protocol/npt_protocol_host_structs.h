@@ -25,6 +25,15 @@ npt_mul_sat_u64(uint64_t a, uint64_t b)
     return __builtin_mul_overflow(a, b, &r) ? UINT64_MAX : r;
 }
 
+/* Check inclusive IDL bounds in signed 64-bit arithmetic. In particular,
+ * SLOT_COUNT - StartSlot must become negative for an excessive start slot. A
+ * helper avoids unsigned comparisons against zero at the call site. */
+static inline bool
+npt_range_excludes(int64_t value, int64_t min, int64_t max)
+{
+    return value < min || value > max;
+}
+
 /* State subobject associations can nest recursively. Bound host decoding
  * depth per thread. Guest replies may contain long breadcrumb lists and use a
  * separate decoder. */
@@ -18213,9 +18222,9 @@ npt_sizeof_D3D12_STATE_SUBOBJECT(const D3D12_STATE_SUBOBJECT *val, int max_mode)
                 _arm += npt_sizeof_D3D12_INPUT_LAYOUT_DESC(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pInputLayout, max_mode);
             if (_arm > _arm_max) _arm_max = _arm; }
         { size_t _arm = 0;
-            _arm += npt_sizeof_simple_pointer(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue);
-            if (((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue)
-                _arm += npt_sizeof_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue, max_mode);
+            _arm += npt_sizeof_simple_pointer(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue);
+            if (((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue)
+                _arm += npt_sizeof_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue, max_mode);
             if (_arm > _arm_max) _arm_max = _arm; }
         { size_t _arm = 0;
             _arm += npt_sizeof_simple_pointer(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pPrimitiveTopology);
@@ -18361,9 +18370,9 @@ npt_sizeof_D3D12_STATE_SUBOBJECT(const D3D12_STATE_SUBOBJECT *val, int max_mode)
             size += npt_sizeof_D3D12_INPUT_LAYOUT_DESC(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pInputLayout, max_mode);
         }
         if (val->Type == D3D12_STATE_SUBOBJECT_TYPE_IB_STRIP_CUT_VALUE) {
-        size += npt_sizeof_simple_pointer(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue);
-        if (((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue)
-            size += npt_sizeof_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue, max_mode);
+        size += npt_sizeof_simple_pointer(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue);
+        if (((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue)
+            size += npt_sizeof_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue, max_mode);
         }
         if (val->Type == D3D12_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY) {
         size += npt_sizeof_simple_pointer(((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pPrimitiveTopology);
@@ -18496,8 +18505,8 @@ npt_encode_D3D12_STATE_SUBOBJECT(struct npt_cs_encoder *enc, const D3D12_STATE_S
         npt_encode_D3D12_INPUT_LAYOUT_DESC(enc, ((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pInputLayout);
     }
     if (val->Type == D3D12_STATE_SUBOBJECT_TYPE_IB_STRIP_CUT_VALUE) {
-    if (npt_encode_simple_pointer(enc, ((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue))
-        npt_encode_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(enc, ((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue);
+    if (npt_encode_simple_pointer(enc, ((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue))
+        npt_encode_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(enc, ((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue);
     }
     if (val->Type == D3D12_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY) {
     if (npt_encode_simple_pointer(enc, ((const D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pPrimitiveTopology))
@@ -18734,11 +18743,11 @@ npt_decode_D3D12_STATE_SUBOBJECT_fields(struct npt_cs_decoder *dec, D3D12_STATE_
     }
     if (val->Type == D3D12_STATE_SUBOBJECT_TYPE_IB_STRIP_CUT_VALUE) {
     if (npt_decode_simple_pointer(dec)) {
-        ((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_INDEX_BUFFER_STRIP_CUT_VALUE));
-        if (!((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue) return;
-        npt_decode_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(dec, (D3D12_INDEX_BUFFER_STRIP_CUT_VALUE *)((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue);
+        ((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_INDEX_BUFFER_STRIP_CUT_VALUE));
+        if (!((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue) return;
+        npt_decode_D3D12_INDEX_BUFFER_STRIP_CUT_VALUE(dec, (D3D12_INDEX_BUFFER_STRIP_CUT_VALUE *)((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue);
     } else {
-        ((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIBStripCutValue = NULL;
+        ((D3D12_STATE_SUBOBJECT__anon_1 *)&val->pDesc)->pIbStripCutValue = NULL;
         npt_cs_decoder_set_fatal(dec); /* non-optional pointer is NULL */
     }
     }

@@ -36,8 +36,9 @@ npt_decode_ID3D11DeviceContext_VSSetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -194,8 +195,9 @@ npt_decode_ID3D11DeviceContext_PSSetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -510,8 +512,9 @@ npt_decode_ID3D11DeviceContext_PSSetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -1217,8 +1220,9 @@ npt_decode_ID3D11DeviceContext_PSSetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -1508,8 +1512,9 @@ npt_decode_ID3D11DeviceContext_IASetVertexBuffers_args_temp(struct npt_cs_decode
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -2102,8 +2107,9 @@ npt_decode_ID3D11DeviceContext_GSSetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -2542,8 +2548,9 @@ npt_decode_ID3D11DeviceContext_VSSetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -2700,8 +2707,9 @@ npt_decode_ID3D11DeviceContext_VSSetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -3429,8 +3437,9 @@ npt_decode_ID3D11DeviceContext_GSSetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -3587,8 +3596,9 @@ npt_decode_ID3D11DeviceContext_GSSetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -3744,8 +3754,9 @@ npt_decode_ID3D11DeviceContext_OMSetRenderTargets_args_temp(struct npt_cs_decode
     uint64_t _cnt_ppRenderTargetViews = 0; int _has_cnt_ppRenderTargetViews = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumViews > (uint64_t)(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -4405,8 +4416,9 @@ npt_decode_ID3D11DeviceContext_SOSetTargets_args_temp(struct npt_cs_decoder *dec
     uint64_t _cnt_pOffsets = 0; int _has_cnt_pOffsets = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumBuffers > (uint64_t)(D3D11_SO_BUFFER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_SO_BUFFER_SLOT_COUNT))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -5359,8 +5371,9 @@ npt_decode_ID3D11DeviceContext_RSSetViewports_args_temp(struct npt_cs_decoder *d
     uint64_t _cnt_pViewports = 0; int _has_cnt_pViewports = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumViewports);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumViewports > (uint64_t)(D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViewports, (int64_t)(0),
+                           (int64_t)(D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -5508,8 +5521,9 @@ npt_decode_ID3D11DeviceContext_RSSetScissorRects_args_temp(struct npt_cs_decoder
     uint64_t _cnt_pRects = 0; int _has_cnt_pRects = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumRects);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumRects > (uint64_t)(D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumRects, (int64_t)(0),
+                           (int64_t)(D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -7493,8 +7507,9 @@ npt_decode_ID3D11DeviceContext_HSSetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -7809,8 +7824,9 @@ npt_decode_ID3D11DeviceContext_HSSetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -7967,8 +7983,9 @@ npt_decode_ID3D11DeviceContext_HSSetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -8125,8 +8142,9 @@ npt_decode_ID3D11DeviceContext_DSSetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -8441,8 +8459,9 @@ npt_decode_ID3D11DeviceContext_DSSetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -8599,8 +8618,9 @@ npt_decode_ID3D11DeviceContext_DSSetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -8757,8 +8777,9 @@ npt_decode_ID3D11DeviceContext_CSSetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -8917,8 +8938,9 @@ npt_decode_ID3D11DeviceContext_CSSetUnorderedAccessViews_args_temp(struct npt_cs
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumUAVs);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumUAVs > (uint64_t)(D3D11_1_UAV_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumUAVs, (int64_t)(0),
+                           (int64_t)(D3D11_1_UAV_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -9249,8 +9271,9 @@ npt_decode_ID3D11DeviceContext_CSSetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -9407,8 +9430,9 @@ npt_decode_ID3D11DeviceContext_CSSetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -9571,8 +9595,9 @@ npt_decode_ID3D11DeviceContext_VSGetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -9759,8 +9784,9 @@ npt_decode_ID3D11DeviceContext_PSGetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -10162,8 +10188,9 @@ npt_decode_ID3D11DeviceContext_PSGetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -10565,8 +10592,9 @@ npt_decode_ID3D11DeviceContext_PSGetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -10921,8 +10949,9 @@ npt_decode_ID3D11DeviceContext_IAGetVertexBuffers_args_temp(struct npt_cs_decode
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -11347,8 +11376,9 @@ npt_decode_ID3D11DeviceContext_GSGetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -11878,8 +11908,9 @@ npt_decode_ID3D11DeviceContext_VSGetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -12066,8 +12097,9 @@ npt_decode_ID3D11DeviceContext_VSGetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -12426,8 +12458,9 @@ npt_decode_ID3D11DeviceContext_GSGetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -12614,8 +12647,9 @@ npt_decode_ID3D11DeviceContext_GSGetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -12807,8 +12841,9 @@ npt_decode_ID3D11DeviceContext_OMGetRenderTargets_args_temp(struct npt_cs_decode
     uint64_t _cnt_ppRenderTargetViews = 0; int _has_cnt_ppRenderTargetViews = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumViews > (uint64_t)(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -13029,8 +13064,9 @@ npt_decode_ID3D11DeviceContext_OMGetRenderTargetsAndUnorderedAccessViews_args_te
     uint64_t _cnt_ppUnorderedAccessViews = 0; int _has_cnt_ppUnorderedAccessViews = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumRTVs);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumRTVs > (uint64_t)(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumRTVs, (int64_t)(0),
+                           (int64_t)(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -13646,8 +13682,9 @@ npt_decode_ID3D11DeviceContext_SOGetTargets_args_temp(struct npt_cs_decoder *dec
     uint64_t _cnt_ppSOTargets = 0; int _has_cnt_ppSOTargets = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumBuffers > (uint64_t)(D3D11_SO_BUFFER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_SO_BUFFER_SLOT_COUNT))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -14333,8 +14370,9 @@ npt_decode_ID3D11DeviceContext_HSGetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -14736,8 +14774,9 @@ npt_decode_ID3D11DeviceContext_HSGetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -14924,8 +14963,9 @@ npt_decode_ID3D11DeviceContext_HSGetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -15112,8 +15152,9 @@ npt_decode_ID3D11DeviceContext_DSGetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -15515,8 +15556,9 @@ npt_decode_ID3D11DeviceContext_DSGetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -15703,8 +15745,9 @@ npt_decode_ID3D11DeviceContext_DSGetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -15891,8 +15934,9 @@ npt_decode_ID3D11DeviceContext_CSGetShaderResources_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumViews);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumViews > (uint64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViews, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -16079,8 +16123,9 @@ npt_decode_ID3D11DeviceContext_CSGetUnorderedAccessViews_args_temp(struct npt_cs
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumUAVs);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumUAVs > (uint64_t)(D3D11_1_UAV_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumUAVs, (int64_t)(0),
+                           (int64_t)(D3D11_1_UAV_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -16482,8 +16527,9 @@ npt_decode_ID3D11DeviceContext_CSGetSamplers_args_temp(struct npt_cs_decoder *de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumSamplers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumSamplers > (uint64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumSamplers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -16670,8 +16716,9 @@ npt_decode_ID3D11DeviceContext_CSGetConstantBuffers_args_temp(struct npt_cs_deco
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -18086,8 +18133,9 @@ npt_decode_ID3D11DeviceContext1_VSSetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -18280,8 +18328,9 @@ npt_decode_ID3D11DeviceContext1_HSSetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -18474,8 +18523,9 @@ npt_decode_ID3D11DeviceContext1_DSSetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -18668,8 +18718,9 @@ npt_decode_ID3D11DeviceContext1_GSSetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -18862,8 +18913,9 @@ npt_decode_ID3D11DeviceContext1_PSSetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -19056,8 +19108,9 @@ npt_decode_ID3D11DeviceContext1_CSSetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -19268,8 +19321,9 @@ npt_decode_ID3D11DeviceContext1_VSGetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -19526,8 +19580,9 @@ npt_decode_ID3D11DeviceContext1_HSGetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -19784,8 +19839,9 @@ npt_decode_ID3D11DeviceContext1_DSGetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -20042,8 +20098,9 @@ npt_decode_ID3D11DeviceContext1_GSGetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -20300,8 +20357,9 @@ npt_decode_ID3D11DeviceContext1_PSGetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -20558,8 +20616,9 @@ npt_decode_ID3D11DeviceContext1_CSGetConstantBuffers1_args_temp(struct npt_cs_de
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->StartSlot + (uint64_t)args->NumBuffers > (uint64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumBuffers, (int64_t)(0),
+                           (int64_t)(D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - (int64_t)args->StartSlot))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }

@@ -1724,8 +1724,9 @@ npt_decode_ID3D12GraphicsCommandList_RSSetViewports_args_temp(struct npt_cs_deco
     uint64_t _cnt_pViewports = 0; int _has_cnt_pViewports = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumViewports);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumViewports > (uint64_t)(D3D12_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumViewports, (int64_t)(0),
+                           (int64_t)(D3D12_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }
@@ -1874,8 +1875,9 @@ npt_decode_ID3D12GraphicsCommandList_RSSetScissorRects_args_temp(struct npt_cs_d
     uint64_t _cnt_pRects = 0; int _has_cnt_pRects = -1;
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumRects);
-    /* A binding run must stay inside the slot table the API fixes. */
-    if ((uint64_t)args->NumRects > (uint64_t)(D3D12_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE)) {
+    /* A parameter must stay inside the range the API declares for it. */
+    if (npt_range_excludes((int64_t)args->NumRects, (int64_t)(0),
+                           (int64_t)(D3D12_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE))) {
         npt_cs_decoder_set_fatal(dec);
         return;
     }

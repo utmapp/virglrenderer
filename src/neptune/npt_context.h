@@ -87,6 +87,32 @@ struct npt_resource {
    bool zombie;
 };
 
+/* Maximum CPU-signaled D3D11 fences tracked per context. */
+#define NPT_FENCE11_MAX 64
+#define NPT_FENCE11_HELD_MAX 8
+#define NPT_FENCE11_RETRY_NS (250ull * 1000 * 1000)
+
+/* Keep a host reference to each CPU-signaled D3D11 fence. Track the highest
+ * successful signal in raised and the highest decoded wait in waited. Each
+ * pending wait has its own deadline measured from decode time.
+ *
+ * On S_FALSE, retry the target in short_of at retry_ns. A forgotten fence has
+ * no guest registration but still needs a pending signal. */
+struct npt_fence11 {
+   void *fence;
+   void *identity;
+   uint64_t raised;
+   uint64_t waited;
+   uint64_t short_of;
+   uint64_t retry_ns;
+   bool forgotten;
+   uint32_t held_count;
+   struct {
+      uint64_t value;
+      uint64_t since_ns;
+   } held[NPT_FENCE11_HELD_MAX];
+};
+
 struct npt_context {
    uint32_t ctx_id;
 
@@ -116,6 +142,20 @@ struct npt_context {
    atomic_bool multi_ring;
    /* Suppress repeated blit failures on this context. */
    atomic_bool ext_blt_refusal_logged;
+
+   /* CPU-signaled D3D11 fences protected by fence11_mutex. */
+   mtx_t fence11_mutex;
+   cnd_t fence11_cond;
+   struct npt_fence11 fence11[NPT_FENCE11_MAX];
+   uint32_t fence11_count;
+   atomic_uint fence11_count_seen; /* fence11_count, read without the lock */
+   bool fence11_closed;
+   bool fence11_timer_started;
+   thrd_t fence11_timer;
+   uint64_t fence11_hold_max_ns;
+   bool fence11_hold_logged;
+   bool fence11_refusal_logged;
+   atomic_bool fence11_fail_logged;
 
    /* Watchdog-reporter thread, lazily started by CREATE_RING.  OR-sets
     * NPT_RING_STATUS_ALIVE_BIT on every monitored ring at a period
@@ -570,6 +610,58 @@ npt_context_lookup_object_any(struct npt_context *ctx,
  * first.  Stray RELEASE on an unregistered id is silent. */
 void
 npt_context_release_object(struct npt_context *ctx, uint64_t guest_id);
+
+/* Return a referenced interface and its COM identity in *identity. Resolve
+ * other IDs for the same object and wait for a pending Create if necessary.
+ * The caller releases the result with npt_com_release. Return NULL if no
+ * compatible interface exists. */
+void *
+npt_context_hold_object_as(struct npt_context *ctx, uint64_t id,
+                           npt_object_type want, void **identity);
+
+/* Check whether the guest still holds any registration for this COM identity.
+ */
+bool
+npt_context_identity_registered(struct npt_context *ctx, void *identity);
+
+/* Signal a D3D11 fence from the CPU or probe support with value zero. Return
+ * NPT_E_NOTIMPL for unavailable signaling, NPT_E_OUTOFMEMORY at the tracking
+ * limit, NPT_E_INVALIDARG for a non-fence ID and NPT_E_FAIL on backend
+ * failure. */
+HRESULT
+npt_fence11_signal(struct npt_context *ctx, uint64_t fence_id, uint64_t value);
+
+/* Record the wait before calling the backend so the timeout covers a blocking
+ * Wait. */
+void
+npt_fence11_note_wait(struct npt_context *ctx, void *fence, uint64_t value);
+void
+npt_fence11_after_wait(struct npt_context *ctx, void *fence, uint64_t value);
+
+/* On the last guest release, signal the highest pending wait and retain the
+ * fence until that signal completes. Leave it alone if the guest registered
+ * the same identity again. */
+void
+npt_fence11_forget(struct npt_context *ctx, void *identity);
+
+/* Retry incomplete signals and release expired waits. */
+uint64_t
+npt_fence11_check(struct npt_context *ctx, uint64_t now_ns, void **drop,
+                  uint32_t *ndrop);
+
+/* Backend-specific maximum wait before releasing queued work. */
+uint64_t
+npt_fence11_hold_max_ns(void);
+
+/* At context failure or shutdown, stop accepting fences and signal all
+ * pending waits before stopping the rings. Stop the timer and drop references
+ * once all rings are gone. */
+bool
+npt_fence11_init(struct npt_context *ctx);
+void
+npt_fence11_close(struct npt_context *ctx);
+void
+npt_fence11_fini(struct npt_context *ctx);
 
 /* COM_QUERY_INTERFACE: resolve src_guest_id, call QI for riid, and on
  * success register the returned interface canonically (see
