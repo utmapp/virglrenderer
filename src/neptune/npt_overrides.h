@@ -61,6 +61,14 @@ npt_override_ID3D11Device_CreateGeometryShaderWithStreamOutput(
    struct npt_dispatch_context *ctx,
    struct npt_command_ID3D11Device_CreateGeometryShaderWithStreamOutput *args,
    PFN_ID3D11Device_CreateGeometryShaderWithStreamOutput original);
+/* dxvk's scanout bit goes to dxvk alone (npt_overrides_d3d11_texture.c):
+ * CreateTexture2D here, CreateTexture2D1 in the ID3D11Device3 table. */
+extern struct npt_dispatch_id3d11device3_overrides npt_id3d11device3_overrides;
+HRESULT
+npt_override_ID3D11Device_CreateTexture2D(
+   struct npt_dispatch_context *ctx,
+   struct npt_command_ID3D11Device_CreateTexture2D *args,
+   PFN_ID3D11Device_CreateTexture2D original);
 extern struct npt_dispatch_id3d12pipelinelibrary_overrides
    npt_id3d12pipelinelibrary_overrides;
 extern struct npt_dispatch_id3d12pipelinelibrary1_overrides
