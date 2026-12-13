@@ -121,6 +121,7 @@ neptune_sources = [
    'neptune/npt_overrides_d3d11_ext.c',
    'neptune/npt_overrides_d3d11_fence.c',
    'neptune/npt_overrides_d3d11_query.c',
+   'neptune/npt_overrides_d3d11_texture.c',
    'neptune/npt_queue.c',
    'neptune/npt_renderer.c',
    'neptune/npt_resource.c',

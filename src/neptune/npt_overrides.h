@@ -60,6 +60,13 @@ npt_override_ID3D11Device_CreateGeometryShaderWithStreamOutput(
    struct npt_dispatch_context *ctx,
    struct npt_command_ID3D11Device_CreateGeometryShaderWithStreamOutput *args,
    PFN_ID3D11Device_CreateGeometryShaderWithStreamOutput original);
+/* Forward the private scanout flag only to DXVK. */
+extern struct npt_dispatch_id3d11device3_overrides npt_id3d11device3_overrides;
+HRESULT
+npt_override_ID3D11Device_CreateTexture2D(
+   struct npt_dispatch_context *ctx,
+   struct npt_command_ID3D11Device_CreateTexture2D *args,
+   PFN_ID3D11Device_CreateTexture2D original);
 extern struct npt_dispatch_id3d12pipelinelibrary_overrides
    npt_id3d12pipelinelibrary_overrides;
 extern struct npt_dispatch_id3d12pipelinelibrary1_overrides

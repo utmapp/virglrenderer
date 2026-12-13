@@ -121,6 +121,9 @@ endif
 if with_neptune
    neptune_test_depends = [
       libvirglrenderer_dep,
+      # npt_library.h, for a test which stands in for the back end
+      dependency('directx-native-headers',
+                 fallback : ['directx-native', 'directx_native_headers_dep']),
    ]
 
    neptune_test_inc = include_directories('../src')
@@ -134,6 +137,7 @@ if with_neptune
       ['test_neptune_slot_types', 'test_neptune_slot_types.c'],
       ['test_neptune_resource_update', 'test_neptune_resource_update.c'],
       ['test_neptune_cpu_descriptors', 'test_neptune_cpu_descriptors.c'],
+      ['test_neptune_scanout_bit', 'test_neptune_scanout_bit.c'],
    ]
 
    # Neptune init forks the render server, so point at the in-tree

@@ -151,6 +151,7 @@ npt_context_init_dispatch(struct npt_context *ctx)
    d->idxgiresource1_dispatch_overrides = &npt_idxgiresource1_overrides;
    d->id3d11device_dispatch_overrides = &npt_id3d11device_overrides;
    d->id3d11device1_dispatch_overrides = &npt_id3d11device1_overrides;
+   d->id3d11device3_dispatch_overrides = &npt_id3d11device3_overrides;
    d->id3d11device5_dispatch_overrides = &npt_id3d11device5_overrides;
    d->id3d11fence_dispatch_overrides = &npt_id3d11fence_overrides;
    d->id3d11neptuneextcontext_dispatch_overrides =
