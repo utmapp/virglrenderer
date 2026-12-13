@@ -131,7 +131,15 @@ npt_dispatch_CreateDXGIFactory(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_CreateDXGIFactory_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppFactory)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppFactory);
+                }
             }
         }
     }
@@ -253,7 +261,15 @@ npt_dispatch_CreateDXGIFactory1(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_CreateDXGIFactory1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppFactory)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppFactory);
+                }
             }
         }
     }
@@ -378,7 +394,15 @@ npt_dispatch_CreateDXGIFactory2(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_CreateDXGIFactory2_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppFactory)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppFactory);
+                }
             }
         }
     }
@@ -495,6 +519,9 @@ struct npt_command_D3D11CreateDevice {
     uint64_t _guest_id_ppDevice;
     /* Shadow: guest-allocated id for ppImmediateContext. */
     uint64_t _guest_id_ppImmediateContext;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -503,6 +530,12 @@ npt_decode_D3D11CreateDevice_args_temp(struct npt_cs_decoder *dec,
                                        struct npt_command_D3D11CreateDevice *args)
 {
     uint64_t _cnt_pFeatureLevels = 0; int _has_cnt_pFeatureLevels = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -567,9 +600,13 @@ npt_decode_D3D11CreateDevice_args_temp(struct npt_cs_decoder *dec,
 
 
 
-    args->pFeatureLevel = npt_cs_decoder_alloc_temp(dec, sizeof(D3D_FEATURE_LEVEL));
-    if (!args->pFeatureLevel) return;
-    memset(args->pFeatureLevel, 0, sizeof(D3D_FEATURE_LEVEL));
+    if (args->_present & (1u << 0)) {
+        args->pFeatureLevel = npt_cs_decoder_alloc_temp(dec, sizeof(D3D_FEATURE_LEVEL));
+        if (!args->pFeatureLevel) return;
+        memset(args->pFeatureLevel, 0, sizeof(D3D_FEATURE_LEVEL));
+    } else {
+        args->pFeatureLevel = NULL;
+    }
 
 }
 
@@ -590,8 +627,10 @@ npt_encode_D3D11CreateDevice_reply(struct npt_cs_encoder *enc,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
 /* skip args->ppDevice (guest-allocated id, registered host-side; not in reply) */
-    if (npt_encode_simple_pointer(enc, args->pFeatureLevel))
-        npt_encode_D3D_FEATURE_LEVEL(enc, args->pFeatureLevel);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pFeatureLevel))
+            npt_encode_D3D_FEATURE_LEVEL(enc, args->pFeatureLevel);
+    }
 /* skip args->ppImmediateContext (guest-allocated id, registered host-side; not in reply) */
 }
 
@@ -653,7 +692,17 @@ npt_dispatch_D3D11CreateDevice(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_D3D11CreateDevice_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppDevice)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppDevice);
+                    if (args._guest_id_ppImmediateContext)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppImmediateContext);
+                }
             }
         }
     }
@@ -684,6 +733,9 @@ struct npt_command_D3D11CreateDeviceAndSwapChain {
     uint64_t _guest_id_ppDevice;
     /* Shadow: guest-allocated id for ppImmediateContext. */
     uint64_t _guest_id_ppImmediateContext;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -692,6 +744,12 @@ npt_decode_D3D11CreateDeviceAndSwapChain_args_temp(struct npt_cs_decoder *dec,
                                                    struct npt_command_D3D11CreateDeviceAndSwapChain *args)
 {
     uint64_t _cnt_pFeatureLevels = 0; int _has_cnt_pFeatureLevels = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -777,9 +835,13 @@ npt_decode_D3D11CreateDeviceAndSwapChain_args_temp(struct npt_cs_decoder *dec,
 
 
 
-    args->pFeatureLevel = npt_cs_decoder_alloc_temp(dec, sizeof(D3D_FEATURE_LEVEL));
-    if (!args->pFeatureLevel) return;
-    memset(args->pFeatureLevel, 0, sizeof(D3D_FEATURE_LEVEL));
+    if (args->_present & (1u << 0)) {
+        args->pFeatureLevel = npt_cs_decoder_alloc_temp(dec, sizeof(D3D_FEATURE_LEVEL));
+        if (!args->pFeatureLevel) return;
+        memset(args->pFeatureLevel, 0, sizeof(D3D_FEATURE_LEVEL));
+    } else {
+        args->pFeatureLevel = NULL;
+    }
 
 }
 
@@ -803,8 +865,10 @@ npt_encode_D3D11CreateDeviceAndSwapChain_reply(struct npt_cs_encoder *enc,
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
 /* skip args->ppSwapChain (guest-allocated id, registered host-side; not in reply) */
 /* skip args->ppDevice (guest-allocated id, registered host-side; not in reply) */
-    if (npt_encode_simple_pointer(enc, args->pFeatureLevel))
-        npt_encode_D3D_FEATURE_LEVEL(enc, args->pFeatureLevel);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pFeatureLevel))
+            npt_encode_D3D_FEATURE_LEVEL(enc, args->pFeatureLevel);
+    }
 /* skip args->ppImmediateContext (guest-allocated id, registered host-side; not in reply) */
 }
 
@@ -871,7 +935,19 @@ npt_dispatch_D3D11CreateDeviceAndSwapChain(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_D3D11CreateDeviceAndSwapChain_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppSwapChain)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppSwapChain);
+                    if (args._guest_id_ppDevice)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppDevice);
+                    if (args._guest_id_ppImmediateContext)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppImmediateContext);
+                }
             }
         }
     }
@@ -898,6 +974,9 @@ struct npt_command_D3D11On12CreateDevice {
     uint64_t _guest_id_ppDevice;
     /* Shadow: guest-allocated id for ppImmediateContext. */
     uint64_t _guest_id_ppImmediateContext;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -907,6 +986,12 @@ npt_decode_D3D11On12CreateDevice_args_temp(struct npt_cs_decoder *dec,
 {
     uint64_t _cnt_pFeatureLevels = 0; int _has_cnt_pFeatureLevels = -1;
     uint64_t _cnt_ppCommandQueues = 0; int _has_cnt_ppCommandQueues = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -984,9 +1069,13 @@ npt_decode_D3D11On12CreateDevice_args_temp(struct npt_cs_decoder *dec,
 
 
 
-    args->pChosenFeatureLevel = npt_cs_decoder_alloc_temp(dec, sizeof(D3D_FEATURE_LEVEL));
-    if (!args->pChosenFeatureLevel) return;
-    memset(args->pChosenFeatureLevel, 0, sizeof(D3D_FEATURE_LEVEL));
+    if (args->_present & (1u << 0)) {
+        args->pChosenFeatureLevel = npt_cs_decoder_alloc_temp(dec, sizeof(D3D_FEATURE_LEVEL));
+        if (!args->pChosenFeatureLevel) return;
+        memset(args->pChosenFeatureLevel, 0, sizeof(D3D_FEATURE_LEVEL));
+    } else {
+        args->pChosenFeatureLevel = NULL;
+    }
 }
 
 static inline void
@@ -1016,8 +1105,10 @@ npt_encode_D3D11On12CreateDevice_reply(struct npt_cs_encoder *enc,
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
 /* skip args->ppDevice (guest-allocated id, registered host-side; not in reply) */
 /* skip args->ppImmediateContext (guest-allocated id, registered host-side; not in reply) */
-    if (npt_encode_simple_pointer(enc, args->pChosenFeatureLevel))
-        npt_encode_D3D_FEATURE_LEVEL(enc, args->pChosenFeatureLevel);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pChosenFeatureLevel))
+            npt_encode_D3D_FEATURE_LEVEL(enc, args->pChosenFeatureLevel);
+    }
 }
 
 static inline void
@@ -1078,7 +1169,17 @@ npt_dispatch_D3D11On12CreateDevice(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_D3D11On12CreateDevice_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppDevice)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppDevice);
+                    if (args._guest_id_ppImmediateContext)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppImmediateContext);
+                }
             }
         }
     }
@@ -1211,7 +1312,15 @@ npt_dispatch_D3D12CreateDevice(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_D3D12CreateDevice_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppDevice)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppDevice);
+                }
             }
         }
     }
@@ -1490,6 +1599,9 @@ struct npt_command_D3D12SerializeRootSignature {
     /* Elements allocated for pErrorBlobData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pErrorBlobData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -1497,6 +1609,12 @@ static inline void
 npt_decode_D3D12SerializeRootSignature_args_temp(struct npt_cs_decoder *dec,
                                                  struct npt_command_D3D12SerializeRootSignature *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     if (npt_decode_simple_pointer(dec)) {
         args->pRootSignature = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_ROOT_SIGNATURE_DESC));
@@ -1530,31 +1648,39 @@ npt_decode_D3D12SerializeRootSignature_args_temp(struct npt_cs_decoder *dec,
 
 
 
-    if (*args->pBlobSize) {
-        if ((uint64_t)(*args->pBlobSize) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pBlobSize) {
+            if ((uint64_t)(*args->pBlobSize) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pBlobData = npt_cs_decoder_alloc_temp(dec, *args->pBlobSize);
+            if (!args->pBlobData) return;
+            memset(args->pBlobData, 0, *args->pBlobSize);
+        } else {
+            args->pBlobData = NULL;
         }
-        args->pBlobData = npt_cs_decoder_alloc_temp(dec, *args->pBlobSize);
-        if (!args->pBlobData) return;
-        memset(args->pBlobData, 0, *args->pBlobSize);
+        args->_cap_pBlobData = args->pBlobData ? (uint64_t)(*args->pBlobSize) : 0;
     } else {
         args->pBlobData = NULL;
     }
-    args->_cap_pBlobData = args->pBlobData ? (uint64_t)(*args->pBlobSize) : 0;
 
-    if (*args->pErrorBlobSize) {
-        if ((uint64_t)(*args->pErrorBlobSize) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (*args->pErrorBlobSize) {
+            if ((uint64_t)(*args->pErrorBlobSize) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pErrorBlobData = npt_cs_decoder_alloc_temp(dec, *args->pErrorBlobSize);
+            if (!args->pErrorBlobData) return;
+            memset(args->pErrorBlobData, 0, *args->pErrorBlobSize);
+        } else {
+            args->pErrorBlobData = NULL;
         }
-        args->pErrorBlobData = npt_cs_decoder_alloc_temp(dec, *args->pErrorBlobSize);
-        if (!args->pErrorBlobData) return;
-        memset(args->pErrorBlobData, 0, *args->pErrorBlobSize);
+        args->_cap_pErrorBlobData = args->pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : 0;
     } else {
         args->pErrorBlobData = NULL;
     }
-    args->_cap_pErrorBlobData = args->pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : 0;
 }
 
 static inline void
@@ -1573,24 +1699,28 @@ npt_encode_D3D12SerializeRootSignature_reply(struct npt_cs_encoder *enc,
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
     if (npt_encode_simple_pointer(enc, args->pBlobSize))
         npt_encode_UINT(enc, args->pBlobSize);
-    {
-        const uint64_t _n_pBlobData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pBlobSize) < args->_cap_pBlobData ? (uint64_t)(*args->pBlobSize) : args->_cap_pBlobData);
-        if (args->pBlobData) {
-            npt_encode_array_count(enc, _n_pBlobData);
-            npt_encode_blob_array(enc, args->pBlobData, _n_pBlobData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pBlobData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pBlobSize) < args->_cap_pBlobData ? (uint64_t)(*args->pBlobSize) : args->_cap_pBlobData);
+            if (args->pBlobData) {
+                npt_encode_array_count(enc, _n_pBlobData);
+                npt_encode_blob_array(enc, args->pBlobData, _n_pBlobData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
     if (npt_encode_simple_pointer(enc, args->pErrorBlobSize))
         npt_encode_UINT(enc, args->pErrorBlobSize);
-    {
-        const uint64_t _n_pErrorBlobData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pErrorBlobSize) < args->_cap_pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : args->_cap_pErrorBlobData);
-        if (args->pErrorBlobData) {
-            npt_encode_array_count(enc, _n_pErrorBlobData);
-            npt_encode_blob_array(enc, args->pErrorBlobData, _n_pErrorBlobData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pErrorBlobData = (uint64_t)(*args->pErrorBlobSize) < args->_cap_pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : args->_cap_pErrorBlobData;
+            if (args->pErrorBlobData) {
+                npt_encode_array_count(enc, _n_pErrorBlobData);
+                npt_encode_blob_array(enc, args->pErrorBlobData, _n_pErrorBlobData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -1668,6 +1798,9 @@ struct npt_command_D3D12SerializeVersionedRootSignature {
     /* Elements allocated for pErrorBlobData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pErrorBlobData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -1675,6 +1808,12 @@ static inline void
 npt_decode_D3D12SerializeVersionedRootSignature_args_temp(struct npt_cs_decoder *dec,
                                                           struct npt_command_D3D12SerializeVersionedRootSignature *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     if (npt_decode_simple_pointer(dec)) {
         args->pRootSignature = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_VERSIONED_ROOT_SIGNATURE_DESC));
@@ -1706,31 +1845,39 @@ npt_decode_D3D12SerializeVersionedRootSignature_args_temp(struct npt_cs_decoder 
     /* Allocate temp storage for output-only parameters */
 
 
-    if (*args->pBlobSize) {
-        if ((uint64_t)(*args->pBlobSize) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pBlobSize) {
+            if ((uint64_t)(*args->pBlobSize) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pBlobData = npt_cs_decoder_alloc_temp(dec, *args->pBlobSize);
+            if (!args->pBlobData) return;
+            memset(args->pBlobData, 0, *args->pBlobSize);
+        } else {
+            args->pBlobData = NULL;
         }
-        args->pBlobData = npt_cs_decoder_alloc_temp(dec, *args->pBlobSize);
-        if (!args->pBlobData) return;
-        memset(args->pBlobData, 0, *args->pBlobSize);
+        args->_cap_pBlobData = args->pBlobData ? (uint64_t)(*args->pBlobSize) : 0;
     } else {
         args->pBlobData = NULL;
     }
-    args->_cap_pBlobData = args->pBlobData ? (uint64_t)(*args->pBlobSize) : 0;
 
-    if (*args->pErrorBlobSize) {
-        if ((uint64_t)(*args->pErrorBlobSize) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (*args->pErrorBlobSize) {
+            if ((uint64_t)(*args->pErrorBlobSize) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pErrorBlobData = npt_cs_decoder_alloc_temp(dec, *args->pErrorBlobSize);
+            if (!args->pErrorBlobData) return;
+            memset(args->pErrorBlobData, 0, *args->pErrorBlobSize);
+        } else {
+            args->pErrorBlobData = NULL;
         }
-        args->pErrorBlobData = npt_cs_decoder_alloc_temp(dec, *args->pErrorBlobSize);
-        if (!args->pErrorBlobData) return;
-        memset(args->pErrorBlobData, 0, *args->pErrorBlobSize);
+        args->_cap_pErrorBlobData = args->pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : 0;
     } else {
         args->pErrorBlobData = NULL;
     }
-    args->_cap_pErrorBlobData = args->pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : 0;
 }
 
 static inline void
@@ -1749,24 +1896,28 @@ npt_encode_D3D12SerializeVersionedRootSignature_reply(struct npt_cs_encoder *enc
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
     if (npt_encode_simple_pointer(enc, args->pBlobSize))
         npt_encode_UINT(enc, args->pBlobSize);
-    {
-        const uint64_t _n_pBlobData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pBlobSize) < args->_cap_pBlobData ? (uint64_t)(*args->pBlobSize) : args->_cap_pBlobData);
-        if (args->pBlobData) {
-            npt_encode_array_count(enc, _n_pBlobData);
-            npt_encode_blob_array(enc, args->pBlobData, _n_pBlobData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pBlobData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pBlobSize) < args->_cap_pBlobData ? (uint64_t)(*args->pBlobSize) : args->_cap_pBlobData);
+            if (args->pBlobData) {
+                npt_encode_array_count(enc, _n_pBlobData);
+                npt_encode_blob_array(enc, args->pBlobData, _n_pBlobData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
     if (npt_encode_simple_pointer(enc, args->pErrorBlobSize))
         npt_encode_UINT(enc, args->pErrorBlobSize);
-    {
-        const uint64_t _n_pErrorBlobData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pErrorBlobSize) < args->_cap_pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : args->_cap_pErrorBlobData);
-        if (args->pErrorBlobData) {
-            npt_encode_array_count(enc, _n_pErrorBlobData);
-            npt_encode_blob_array(enc, args->pErrorBlobData, _n_pErrorBlobData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pErrorBlobData = (uint64_t)(*args->pErrorBlobSize) < args->_cap_pErrorBlobData ? (uint64_t)(*args->pErrorBlobSize) : args->_cap_pErrorBlobData;
+            if (args->pErrorBlobData) {
+                npt_encode_array_count(enc, _n_pErrorBlobData);
+                npt_encode_blob_array(enc, args->pErrorBlobData, _n_pErrorBlobData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }

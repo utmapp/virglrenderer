@@ -413,6 +413,9 @@ struct npt_command_ID3D11CryptoSession_GetCertificate {
     /* Elements allocated for pCertificate at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pCertificate;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -420,6 +423,12 @@ static inline void
 npt_decode_ID3D11CryptoSession_GetCertificate_args_temp(struct npt_cs_decoder *dec,
                                                         struct npt_command_ID3D11CryptoSession_GetCertificate *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->CertificateSize);
     /* Allocate temp storage for output-only parameters */
@@ -453,13 +462,15 @@ npt_encode_ID3D11CryptoSession_GetCertificate_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pCertificate = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->CertificateSize) < args->_cap_pCertificate ? (uint64_t)(args->CertificateSize) : args->_cap_pCertificate);
-        if (args->pCertificate) {
-            npt_encode_array_count(enc, _n_pCertificate);
-            npt_encode_BYTE_array(enc, args->pCertificate, _n_pCertificate);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pCertificate = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->CertificateSize) < args->_cap_pCertificate ? (uint64_t)(args->CertificateSize) : args->_cap_pCertificate);
+            if (args->pCertificate) {
+                npt_encode_array_count(enc, _n_pCertificate);
+                npt_encode_BYTE_array(enc, args->pCertificate, _n_pCertificate);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }

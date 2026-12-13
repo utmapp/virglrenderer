@@ -29,9 +29,16 @@
  *   -- Encoder --
  *   bool npt_cs_encoder_acquire(struct npt_cs_encoder *enc)
  *   void npt_cs_encoder_release(struct npt_cs_encoder *enc)
+ *   bool npt_cs_encoder_get_truncated(const struct npt_cs_encoder *enc)
+ *       Whether a reply written since the reply stream was last set was
+ *       cut at its window (and marked NPT_REPLY_FLAG_TRUNCATED, see
+ *       npt_reply_mark_truncated): the reply just encoded, or an earlier
+ *       one whose cut dropped this one too.  Called with the encoder
+ *       acquired, after the reply is encoded.  The guest fails such a
+ *       call, so the generated dispatch then releases the objects it
+ *       registered for it (npt_cs_handle_release_guest_id).
  *
  *   -- Decoder --
- *   bool npt_cs_decoder_get_fatal(const struct npt_cs_decoder *dec)
  *   bool npt_cs_decoder_take_handle_miss(struct npt_cs_decoder *dec)
  *   void npt_cs_decoder_note_handle_miss(struct npt_cs_decoder *dec)
  *   void *npt_cs_decoder_alloc_temp(struct npt_cs_decoder *dec, size_t size)
@@ -47,6 +54,17 @@
  *                                        void *obj, npt_object_type type)
  *   void npt_cs_handle_register_failed_guest_id(struct npt_dispatch_context *ctx,
  *                                               uint64_t guest_id)
+ *   void npt_cs_handle_release_guest_id(struct npt_dispatch_context *ctx,
+ *                                       npt_object_id id)
+ *       Drops one registration of `id` that the call being dispatched
+ *       made, as a COM_RELEASE of it from the guest would: an id
+ *       registered anew leaves the table and its object loses the
+ *       reference the registration held; an object a canonical method
+ *       answered under an id the context already had loses only that
+ *       answer's reference.  An id the context does not know is ignored.
+ *       Called when the call's reply was cut (npt_cs_encoder_get_truncated),
+ *       for the id of each output COM handle slot, as the guest, which
+ *       fails such a call, drops them.
  *   void npt_cs_handle_register_canonical_guest_id(struct npt_dispatch_context *ctx,
  *                                                  npt_object_id guest_id,
  *                                                  void *obj, npt_object_type type,

@@ -96,6 +96,29 @@ struct npt_cmd_set_reply_stream {
 #define NPT_RING_STATUS_HEARTBEAT_SHIFT 8u
 #define NPT_RING_STATUS_HEARTBEAT_ONE   (1u << NPT_RING_STATUS_HEARTBEAT_SHIFT)
 
+/* The host back end's workaround flags (NPT_WA_*), which the host writes
+ * into the ring blob at npt_cmd_create_ring.workaround_offset and
+ * publishes with its capset (NPT_CAPSET_D3D_WORKAROUND_FLAGS).  Each bit
+ * names something the guest does on top of plain translation, only when
+ * the bit is set, because the loaded back end is not fully compatible
+ * there.  A workaround is only something a perfectly compatible host
+ * could leave clear and still get a correct result: a patch the guest
+ * needs for correctness on every host is not one, and is done
+ * unconditionally.  The host decides which bits its back ends get.  The
+ * two ends move in lockstep, so a bit's meaning changes with both, with
+ * no compatibility path.
+ *
+ * NPT_WA_FLAGS_PRESENT is not a workaround bit: it marks the ring's word
+ * as written by the host, and is not part of the flags the back end
+ * reports. */
+#define NPT_WA_FLAGS_PRESENT                     (1u << 31) /* host wrote the word */
+#define NPT_WA_WIDEN_SCALAR_VS_INPUT_MASK        (1u << 0)  /* scalar .x IA VS input -> .xy */
+#define NPT_WA_TYPE_VS_INPUT_FROM_VERTEX_FORMAT  (1u << 1)  /* VS ISGN comp type from bound format */
+#define NPT_WA_LINEARIZE_NOPERSPECTIVE_PS_INPUT  (1u << 2)  /* dcl_input_ps noperspective -> linear */
+#define NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR  (1u << 3)  /* PS vCoverage = the forced count's mask */
+#define NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS    (1u << 4)  /* sample mask ignored with no target bound */
+#define NPT_WA_STREAM_OUTPUT_GAPS                (1u << 5)  /* SO decl gaps refused; SO without a GS dropped */
+
 struct npt_cmd_create_ring {
    struct npt_command_header header;
    uint64_t ring_id;
@@ -116,9 +139,8 @@ struct npt_cmd_create_ring {
    uint32_t priority_valid;
    int32_t  priority;
    /* Guest-chosen byte offset within the ring blob at which the host writes the
-    * workaround-flags word; 0 = the guest does not want them.  The bits are
-    * defined per side against the same wire values: npt_library.h on the host,
-    * npt_workaround.h on the guest. */
+    * workaround-flags word (NPT_WA_*, ORed with NPT_WA_FLAGS_PRESENT); 0 = the
+    * guest does not want them. */
    uint32_t workaround_offset;
 };
 

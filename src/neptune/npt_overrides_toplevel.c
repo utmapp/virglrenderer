@@ -160,15 +160,15 @@ typedef SIZE_T (NPT_STDMETHODCALLTYPE *pfn_npt_blob_get_size)(void *self);
 
 /* Copy a host ID3DBlob into a guest-capacity byte window.  *size_inout
  * carries the guest capacity in and the actual/required size out;
- * *data_inout is the window, cleared when nothing was written.
+ * *data_inout is the window, NULL when the guest did not ask for the data
+ * (its presence bit clear), and cleared here when nothing was written.
  *
- * Both the reply encoder and the guest's reply decoder size the payload
- * from the returned *size_inout, and the guest reserved its reply window
- * from the capacity it sent.  So the returned size may exceed capacity
- * (the guest needs it to retry with an exact allocation) only if the
- * data pointer is cleared with it -- otherwise the encoder reads past
- * the decoder's capacity-sized temp buffer and the guest writes past its
- * own. */
+ * The returned size may exceed the capacity: the guest needs it to retry
+ * with an exact allocation.  The reply never carries more data than the
+ * window the decoder allocated (its _cap_ count), none when the window is
+ * cleared, and none of the blob when the call failed (the error blob,
+ * which a failed call fills, still goes), which the guest's decoder reads
+ * the same way, so a large size reads nothing past either end's buffer. */
 static HRESULT
 npt_blob_copy_out(ID3DBlob *blob, UINT *size_inout, void **data_inout)
 {

@@ -26,6 +26,9 @@ struct npt_command_ID3D12Resource_Map {
     UINT Subresource;
     const D3D12_RANGE * pReadRange;
     void ** ppData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -33,6 +36,12 @@ static inline void
 npt_decode_ID3D12Resource_Map_args_temp(struct npt_cs_decoder *dec,
                                         struct npt_command_ID3D12Resource_Map *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->Subresource);
     if (npt_decode_simple_pointer(dec)) {
@@ -45,9 +54,13 @@ npt_decode_ID3D12Resource_Map_args_temp(struct npt_cs_decoder *dec,
     /* Allocate temp storage for output-only parameters */
 
 
-    args->ppData = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-    if (!args->ppData) return;
-    *args->ppData = NULL;
+    if (args->_present & (1u << 0)) {
+        args->ppData = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppData) return;
+        *args->ppData = NULL;
+    } else {
+        args->ppData = NULL;
+    }
 }
 
 static inline void
@@ -65,8 +78,10 @@ npt_encode_ID3D12Resource_Map_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    if (npt_encode_simple_pointer(enc, args->ppData))
-        npt_encode_void(enc, args->ppData);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->ppData))
+            npt_encode_void(enc, args->ppData);
+    }
 }
 
 static inline void
@@ -684,152 +699,6 @@ npt_dispatch_ID3D12Resource_WriteToSubresource(struct npt_dispatch_context *ctx,
 }
 
 /*
- * ID3D12Resource::ReadFromSubresource
- */
-
-struct npt_command_ID3D12Resource_ReadFromSubresource {
-    void *_self;
-    void * pDstData;
-    UINT DstRowPitch;
-    UINT DstDepthPitch;
-    UINT SrcSubresource;
-    const D3D12_BOX * pSrcBox;
-    HRESULT ret;
-};
-
-static inline void
-npt_decode_ID3D12Resource_ReadFromSubresource_args_temp(struct npt_cs_decoder *dec,
-                                                        struct npt_command_ID3D12Resource_ReadFromSubresource *args)
-{
-    /* Decode input parameters from the wire */
-    npt_decode_UINT(dec, &args->DstRowPitch);
-    npt_decode_UINT(dec, &args->DstDepthPitch);
-    npt_decode_UINT(dec, &args->SrcSubresource);
-    if (npt_decode_simple_pointer(dec)) {
-        args->pSrcBox = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_BOX));
-        if (!args->pSrcBox) return;
-        npt_decode_D3D12_BOX(dec, (D3D12_BOX *)args->pSrcBox);
-    } else {
-        args->pSrcBox = NULL;
-    }
-    /* Allocate temp storage for output-only parameters */
-    /* pDstData (void) is not serializable */
-    npt_cs_decoder_set_fatal(dec);
-    return;
-
-
-
-
-}
-
-static inline void
-npt_replace_ID3D12Resource_ReadFromSubresource_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D12Resource_ReadFromSubresource *args)
-{
-}
-
-static inline void
-npt_encode_ID3D12Resource_ReadFromSubresource_reply(struct npt_cs_encoder *enc,
-                                                    const struct npt_command_ID3D12Resource_ReadFromSubresource *args)
-{
-    struct npt_reply_header _reply = {
-        .cmd_type = NPT_CMD_TYPE(255, NPT_IFACE_ID_ID3D12Resource,
-                                 NPT_METHOD_ID3D12Resource_ReadFromSubresource),
-        .cmd_return = (uint32_t)args->ret,
-    };
-    npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    /* ERROR: pDstData (void) is not serializable */
-    return;
-}
-
-static inline void
-npt_dispatch_ID3D12Resource_ReadFromSubresource(struct npt_dispatch_context *ctx,
-                                                uint32_t cmd_flags,
-                                                uint64_t object_id)
-{
-    struct npt_command_ID3D12Resource_ReadFromSubresource args;
-    memset(&args, 0, sizeof(args));
-
-    npt_decode_ID3D12Resource_ReadFromSubresource_args_temp(ctx->decoder, &args);
-
-    if (npt_cs_decoder_get_fatal(ctx->decoder)) {
-        npt_log("ID3D12Resource_ReadFromSubresource: malformed arguments");
-        return;
-    }
-
-    args._self = npt_cs_handle_lookup(ctx, object_id,
-                                       NPT_OBJECT_TYPE_ID3D12RESOURCE);
-    if (!args._self) {
-        /* The host no longer knows this object -- a guest-side lifetime
-         * bug, or a teardown race between a release and a call already
-         * on the wire.  A reply-less call is dropped: losing one
-         * command on an object that is already gone is a smaller harm
-         * than the context teardown a fatal costs.  A call that owes a
-         * reply still goes fatal; there is no honest answer to encode,
-         * and a silent drop would hang the caller.  Consume the
-         * recorded miss either way so it cannot leak into the next
-         * command. */
-        (void)npt_cs_decoder_take_handle_miss(ctx->decoder);
-        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
-            npt_log("dropping ID3D12Resource_ReadFromSubresource on unregistered object "
-                    "0x%016" PRIx64, (uint64_t)object_id);
-
-            npt_cs_decoder_reset_temp_pool(ctx->decoder);
-            return;
-        }
-        npt_log("ID3D12Resource_ReadFromSubresource on unregistered object 0x%016" PRIx64
-                " owes a reply", (uint64_t)object_id);
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        return;
-    }
-
-    npt_replace_ID3D12Resource_ReadFromSubresource_args_handle(ctx, &args);
-
-    if (npt_cs_decoder_take_handle_miss(ctx->decoder)) {
-        /* An argument handle failed to translate; the backend would
-         * dereference the NULL left in its place.  Same policy as a
-         * missing self: drop when nothing awaits a reply, go fatal
-         * when something does. */
-        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
-            npt_log("dropping ID3D12Resource_ReadFromSubresource: an argument handle is unknown "
-                    "to this context");
-
-            npt_cs_decoder_reset_temp_pool(ctx->decoder);
-            return;
-        }
-        npt_log("ID3D12Resource_ReadFromSubresource: an argument handle is unknown to this "
-                "context and the call owes a reply");
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        return;
-    }
-
-    PFN_ID3D12Resource_ReadFromSubresource _original = NPT_COM_VTBL_FUNC(
-        PFN_ID3D12Resource_ReadFromSubresource, npt_com_vtable(args._self),
-        NPT_VTBL_ID3D12Resource_ReadFromSubresource);
-
-    if (ctx->id3d12resource_dispatch_overrides && ctx->id3d12resource_dispatch_overrides->ReadFromSubresource) {
-        args.ret = ctx->id3d12resource_dispatch_overrides->ReadFromSubresource(ctx, &args, _original);
-    } else {
-        args.ret = _original(args._self, args.pDstData, args.DstRowPitch, args.DstDepthPitch, args.SrcSubresource, args.pSrcBox);
-    }
-
-    /* Register any output COM handles in the context object table so
-     * later commands that reference them can be validated.  A void**
-     * output takes its type from the REFIID input paired with it.  A
-     * canonical method's slots are answered into the reply refs. */
-
-    if (cmd_flags & NPT_CMD_FLAG_REPLY) {
-        if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
-            if (npt_cs_encoder_acquire(ctx->encoder)) {
-                npt_encode_ID3D12Resource_ReadFromSubresource_reply(ctx->encoder, &args);
-                npt_cs_encoder_release(ctx->encoder);
-            }
-        }
-    }
-
-    npt_cs_decoder_reset_temp_pool(ctx->decoder);
-}
-
-/*
  * ID3D12Resource::GetHeapProperties
  */
 
@@ -837,6 +706,9 @@ struct npt_command_ID3D12Resource_GetHeapProperties {
     void *_self;
     D3D12_HEAP_PROPERTIES * pHeapProperties;
     D3D12_HEAP_FLAGS * pHeapFlags;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -844,15 +716,29 @@ static inline void
 npt_decode_ID3D12Resource_GetHeapProperties_args_temp(struct npt_cs_decoder *dec,
                                                       struct npt_command_ID3D12Resource_GetHeapProperties *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
 
     /* Allocate temp storage for output-only parameters */
-    args->pHeapProperties = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_HEAP_PROPERTIES));
-    if (!args->pHeapProperties) return;
-    memset(args->pHeapProperties, 0, sizeof(D3D12_HEAP_PROPERTIES));
-    args->pHeapFlags = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_HEAP_FLAGS));
-    if (!args->pHeapFlags) return;
-    memset(args->pHeapFlags, 0, sizeof(D3D12_HEAP_FLAGS));
+    if (args->_present & (1u << 0)) {
+        args->pHeapProperties = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_HEAP_PROPERTIES));
+        if (!args->pHeapProperties) return;
+        memset(args->pHeapProperties, 0, sizeof(D3D12_HEAP_PROPERTIES));
+    } else {
+        args->pHeapProperties = NULL;
+    }
+    if (args->_present & (1u << 1)) {
+        args->pHeapFlags = npt_cs_decoder_alloc_temp(dec, sizeof(D3D12_HEAP_FLAGS));
+        if (!args->pHeapFlags) return;
+        memset(args->pHeapFlags, 0, sizeof(D3D12_HEAP_FLAGS));
+    } else {
+        args->pHeapFlags = NULL;
+    }
 }
 
 static inline void
@@ -870,10 +756,14 @@ npt_encode_ID3D12Resource_GetHeapProperties_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    if (npt_encode_simple_pointer(enc, args->pHeapProperties))
-        npt_encode_D3D12_HEAP_PROPERTIES(enc, args->pHeapProperties);
-    if (npt_encode_simple_pointer(enc, args->pHeapFlags))
-        npt_encode_D3D12_HEAP_FLAGS(enc, args->pHeapFlags);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pHeapProperties))
+            npt_encode_D3D12_HEAP_PROPERTIES(enc, args->pHeapProperties);
+    }
+    if (args->_present & (1u << 1)) {
+        if (npt_encode_simple_pointer(enc, args->pHeapFlags))
+            npt_encode_D3D12_HEAP_FLAGS(enc, args->pHeapFlags);
+    }
 }
 
 static inline void
@@ -1113,7 +1003,15 @@ npt_dispatch_ID3D12Resource1_GetProtectedResourceSession(struct npt_dispatch_con
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D12Resource1_GetProtectedResourceSession_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppProtectedSession.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppProtectedSession.id);
+                }
             }
         }
     }

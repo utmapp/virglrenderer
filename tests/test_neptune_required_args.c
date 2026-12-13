@@ -322,6 +322,62 @@ test_required_array_element_zero_is_dropped(void)
    return 0;
 }
 
+static int counted_releases;
+
+static ULONG NPT_STDMETHODCALLTYPE
+fake_counted_release(void *self)
+{
+   (void)self;
+   counted_releases++;
+   return 1;
+}
+
+/* The objects a call registered for a reply which was cut: the guest
+ * fails the call and drops their ids, so the host drops what it
+ * registered -- a fresh id leaves the table, and an object a canonical
+ * method answered under an id already there loses that answer only. */
+static int
+test_cut_call_registrations_are_released(void)
+{
+   struct npt_context *ctx = make_context();
+   EXPECT(ctx);
+   static void *obj_vtbl[64];
+   static struct fake fresh = { obj_vtbl }, known = { obj_vtbl };
+   obj_vtbl[0] = (void *)fake_query_interface;
+   obj_vtbl[1] = (void *)fake_add_ref;
+   obj_vtbl[2] = (void *)fake_counted_release;
+
+   npt_context_register_object(ctx, 0x400, &fresh,
+                               NPT_OBJECT_TYPE_ID3D12RESOURCE);
+   counted_releases = 0;
+   npt_cs_handle_release_guest_id(&ctx->dispatch, 0x400);
+   EXPECT(counted_releases == 1);
+   EXPECT(!npt_context_lookup_object(ctx, NULL, 0x400,
+                                     NPT_OBJECT_TYPE_ID3D12RESOURCE));
+
+   struct npt_wire_object_ref first, again;
+   memset(&first, 0, sizeof(first));
+   memset(&again, 0, sizeof(again));
+   npt_context_register_canonical_object(ctx, 0x401, &known,
+                                         NPT_OBJECT_TYPE_ID3D12RESOURCE,
+                                         &first);
+   npt_context_register_canonical_object(ctx, 0x402, &known,
+                                         NPT_OBJECT_TYPE_ID3D12RESOURCE,
+                                         &again);
+   EXPECT(first.id == 0x401 && again.id == 0x401);
+   counted_releases = 0;
+   npt_cs_handle_release_guest_id(&ctx->dispatch, again.id);
+   EXPECT(counted_releases == 1);
+   EXPECT(npt_context_lookup_object(ctx, NULL, 0x401,
+                                    NPT_OBJECT_TYPE_ID3D12RESOURCE) == &known);
+
+   /* An id the context does not know is ignored. */
+   npt_cs_handle_release_guest_id(&ctx->dispatch, 0x4ff);
+   EXPECT(!ctx->cs_fatal_error);
+   npt_context_destroy(ctx);
+   return 0;
+}
+
 int
 main(void)
 {
@@ -333,6 +389,7 @@ main(void)
    RUN(test_optional_argument_zero_is_null);
    RUN(test_self_known_only_as_iunknown);
    RUN(test_required_array_element_zero_is_dropped);
+   RUN(test_cut_call_registrations_are_released);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
 }

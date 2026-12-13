@@ -30,6 +30,9 @@ struct npt_command_ID3D12ShaderCacheSession_FindValue {
     /* Elements allocated for pValue at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pValue;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -38,6 +41,12 @@ npt_decode_ID3D12ShaderCacheSession_FindValue_args_temp(struct npt_cs_decoder *d
                                                         struct npt_command_ID3D12ShaderCacheSession_FindValue *args)
 {
     uint64_t _cnt_pKey = 0; int _has_cnt_pKey = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     _cnt_pKey = npt_decode_array_count_unchecked(dec);
     _has_cnt_pKey = _cnt_pKey != 0;
@@ -67,18 +76,22 @@ npt_decode_ID3D12ShaderCacheSession_FindValue_args_temp(struct npt_cs_decoder *d
     /* Allocate temp storage for output-only parameters */
 
 
-    if (*args->pValueSize) {
-        if ((uint64_t)(*args->pValueSize) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pValueSize) {
+            if ((uint64_t)(*args->pValueSize) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pValue = npt_cs_decoder_alloc_temp(dec, *args->pValueSize);
+            if (!args->pValue) return;
+            memset(args->pValue, 0, *args->pValueSize);
+        } else {
+            args->pValue = NULL;
         }
-        args->pValue = npt_cs_decoder_alloc_temp(dec, *args->pValueSize);
-        if (!args->pValue) return;
-        memset(args->pValue, 0, *args->pValueSize);
+        args->_cap_pValue = args->pValue ? (uint64_t)(*args->pValueSize) : 0;
     } else {
         args->pValue = NULL;
     }
-    args->_cap_pValue = args->pValue ? (uint64_t)(*args->pValueSize) : 0;
 
 }
 
@@ -97,13 +110,15 @@ npt_encode_ID3D12ShaderCacheSession_FindValue_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pValue = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pValueSize) < args->_cap_pValue ? (uint64_t)(*args->pValueSize) : args->_cap_pValue);
-        if (args->pValue) {
-            npt_encode_array_count(enc, _n_pValue);
-            npt_encode_blob_array(enc, args->pValue, _n_pValue);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pValue = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pValueSize) < args->_cap_pValue ? (uint64_t)(*args->pValueSize) : args->_cap_pValue);
+            if (args->pValue) {
+                npt_encode_array_count(enc, _n_pValue);
+                npt_encode_blob_array(enc, args->pValue, _n_pValue);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
     if (npt_encode_simple_pointer(enc, args->pValueSize))

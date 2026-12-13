@@ -157,7 +157,15 @@ npt_dispatch_IDXGIFactory_EnumAdapters(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory_EnumAdapters_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppAdapter.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppAdapter.id);
+                }
             }
         }
     }
@@ -587,7 +595,15 @@ npt_dispatch_IDXGIFactory_CreateSwapChain(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory_CreateSwapChain_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppSwapChain)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppSwapChain);
+                }
             }
         }
     }
@@ -741,7 +757,15 @@ npt_dispatch_IDXGIFactory_CreateSoftwareAdapter(struct npt_dispatch_context *ctx
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory_CreateSoftwareAdapter_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppAdapter)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppAdapter);
+                }
             }
         }
     }
@@ -889,7 +913,15 @@ npt_dispatch_IDXGIFactory1_EnumAdapters1(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory1_EnumAdapters1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppAdapter.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppAdapter.id);
+                }
             }
         }
     }
@@ -1327,7 +1359,15 @@ npt_dispatch_IDXGIFactory2_CreateSwapChainForHwnd(struct npt_dispatch_context *c
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory2_CreateSwapChainForHwnd_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppSwapChain)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppSwapChain);
+                }
             }
         }
     }
@@ -1512,7 +1552,15 @@ npt_dispatch_IDXGIFactory2_CreateSwapChainForCoreWindow(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory2_CreateSwapChainForCoreWindow_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppSwapChain)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppSwapChain);
+                }
             }
         }
     }
@@ -2621,7 +2669,15 @@ npt_dispatch_IDXGIFactory2_CreateSwapChainForComposition(struct npt_dispatch_con
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory2_CreateSwapChainForComposition_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppSwapChain)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppSwapChain);
+                }
             }
         }
     }
@@ -2904,7 +2960,15 @@ npt_dispatch_IDXGIFactory4_EnumAdapterByLuid(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory4_EnumAdapterByLuid_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppvAdapter.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppvAdapter.id);
+                }
             }
         }
     }
@@ -3061,7 +3125,15 @@ npt_dispatch_IDXGIFactory4_EnumWarpAdapter(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory4_EnumWarpAdapter_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppvAdapter.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppvAdapter.id);
+                }
             }
         }
     }
@@ -3376,7 +3448,15 @@ npt_dispatch_IDXGIFactory6_EnumAdapterByGpuPreference(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIFactory6_EnumAdapterByGpuPreference_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppvAdapter.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppvAdapter.id);
+                }
             }
         }
     }

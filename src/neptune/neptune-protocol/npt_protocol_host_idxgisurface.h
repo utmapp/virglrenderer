@@ -270,137 +270,6 @@ npt_dispatch_IDXGISurface_Unmap(struct npt_dispatch_context *ctx,
 }
 
 /*
- * IDXGISurface1::GetDC
- */
-
-struct npt_command_IDXGISurface1_GetDC {
-    void *_self;
-    BOOL Discard;
-    HDC * phdc;
-    HRESULT ret;
-};
-
-static inline void
-npt_decode_IDXGISurface1_GetDC_args_temp(struct npt_cs_decoder *dec,
-                                         struct npt_command_IDXGISurface1_GetDC *args)
-{
-    /* Decode input parameters from the wire */
-    npt_decode_BOOL(dec, &args->Discard);
-    /* Allocate temp storage for output-only parameters */
-
-    args->phdc = npt_cs_decoder_alloc_temp(dec, sizeof(HDC));
-    if (!args->phdc) return;
-    memset(args->phdc, 0, sizeof(HDC));
-}
-
-static inline void
-npt_replace_IDXGISurface1_GetDC_args_handle(struct npt_dispatch_context *ctx, struct npt_command_IDXGISurface1_GetDC *args)
-{
-}
-
-static inline void
-npt_encode_IDXGISurface1_GetDC_reply(struct npt_cs_encoder *enc,
-                                     const struct npt_command_IDXGISurface1_GetDC *args)
-{
-    struct npt_reply_header _reply = {
-        .cmd_type = NPT_CMD_TYPE(255, NPT_IFACE_ID_IDXGISurface1,
-                                 NPT_METHOD_IDXGISurface1_GetDC),
-        .cmd_return = (uint32_t)args->ret,
-    };
-    npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    /* ERROR: phdc (HDC) is not serializable */
-    return;
-}
-
-static inline void
-npt_dispatch_IDXGISurface1_GetDC(struct npt_dispatch_context *ctx,
-                                 uint32_t cmd_flags,
-                                 uint64_t object_id)
-{
-    struct npt_command_IDXGISurface1_GetDC args;
-    memset(&args, 0, sizeof(args));
-
-    npt_decode_IDXGISurface1_GetDC_args_temp(ctx->decoder, &args);
-
-    if (npt_cs_decoder_get_fatal(ctx->decoder)) {
-        npt_log("IDXGISurface1_GetDC: malformed arguments");
-        return;
-    }
-
-    args._self = npt_cs_handle_lookup(ctx, object_id,
-                                       NPT_OBJECT_TYPE_IDXGISURFACE1);
-    if (!args._self) {
-        /* The host no longer knows this object -- a guest-side lifetime
-         * bug, or a teardown race between a release and a call already
-         * on the wire.  A reply-less call is dropped: losing one
-         * command on an object that is already gone is a smaller harm
-         * than the context teardown a fatal costs.  A call that owes a
-         * reply still goes fatal; there is no honest answer to encode,
-         * and a silent drop would hang the caller.  Consume the
-         * recorded miss either way so it cannot leak into the next
-         * command. */
-        (void)npt_cs_decoder_take_handle_miss(ctx->decoder);
-        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
-            npt_log("dropping IDXGISurface1_GetDC on unregistered object "
-                    "0x%016" PRIx64, (uint64_t)object_id);
-
-            npt_cs_decoder_reset_temp_pool(ctx->decoder);
-            return;
-        }
-        npt_log("IDXGISurface1_GetDC on unregistered object 0x%016" PRIx64
-                " owes a reply", (uint64_t)object_id);
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        return;
-    }
-
-    npt_replace_IDXGISurface1_GetDC_args_handle(ctx, &args);
-
-    if (npt_cs_decoder_take_handle_miss(ctx->decoder)) {
-        /* An argument handle failed to translate; the backend would
-         * dereference the NULL left in its place.  Same policy as a
-         * missing self: drop when nothing awaits a reply, go fatal
-         * when something does. */
-        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
-            npt_log("dropping IDXGISurface1_GetDC: an argument handle is unknown "
-                    "to this context");
-
-            npt_cs_decoder_reset_temp_pool(ctx->decoder);
-            return;
-        }
-        npt_log("IDXGISurface1_GetDC: an argument handle is unknown to this "
-                "context and the call owes a reply");
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        return;
-    }
-
-    PFN_IDXGISurface1_GetDC _original = NPT_COM_VTBL_FUNC(
-        PFN_IDXGISurface1_GetDC, npt_com_vtable(args._self),
-        NPT_VTBL_IDXGISurface1_GetDC);
-
-    if (ctx->idxgisurface1_dispatch_overrides && ctx->idxgisurface1_dispatch_overrides->GetDC) {
-        args.ret = ctx->idxgisurface1_dispatch_overrides->GetDC(ctx, &args, _original);
-    } else {
-        args.ret = _original(args._self, args.Discard, args.phdc);
-    }
-
-    /* Register any output COM handles in the context object table so
-     * later commands that reference them can be validated.  A void**
-     * output takes its type from the REFIID input paired with it.  A
-     * canonical method's slots are answered into the reply refs. */
-
-    if (cmd_flags & NPT_CMD_FLAG_REPLY) {
-        if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
-            if (npt_cs_encoder_acquire(ctx->encoder)) {
-                npt_encode_IDXGISurface1_GetDC_reply(ctx->encoder, &args);
-                npt_cs_encoder_release(ctx->encoder);
-            }
-        }
-    }
-
-    npt_cs_decoder_reset_temp_pool(ctx->decoder);
-}
-
-/*
  * IDXGISurface1::ReleaseDC
  */
 
@@ -686,7 +555,15 @@ npt_dispatch_IDXGISurface2_GetResource(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGISurface2_GetResource_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppParentResource.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppParentResource.id);
+                }
             }
         }
     }

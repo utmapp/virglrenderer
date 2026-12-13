@@ -9,6 +9,7 @@
 #include "npt_cs.h"
 
 #include "npt_context.h"
+#include "neptune-protocol/npt_protocol_defs.h"
 
 void
 npt_cs_encoder_set_stream_locked(struct npt_cs_encoder *enc,
@@ -66,22 +67,44 @@ npt_cs_encoder_seek_stream_locked(struct npt_cs_encoder *enc, size_t pos)
    enc->reply_start = NULL;
 }
 
-/* Logs a reply cut at its window, once per encoder for each kind of
- * command (the first few kinds), with the window's size and how much more
- * the reply had.  The kind is the reply's own header: in the window when
- * it was written, else the write being cut is the header. */
+/* Marks a reply cut at its window for the guest, and logs it once per
+ * encoder for each kind of command (the first few kinds), with the
+ * window's size and how much more the reply had.  The kind is the reply's
+ * own header: in the window when it was written, else the write being
+ * cut begins with it. */
 void
 npt_cs_encoder_note_truncated(struct npt_cs_encoder *enc, size_t size,
                               const void *val, size_t val_size)
 {
    uint32_t cmd_type = 0;
    const uint8_t *start = enc->reply_start;
-   const size_t in_reply = start ? (size_t)(enc->cur - start) : 0;
+   size_t in_reply = start ? (size_t)(enc->cur - start) : 0;
+
+   /* A reply written as one structure (a transport reply) is cut before
+    * any of it is in the window.  Its header goes there when it fits, so
+    * that the guest finds the reply marked as it finds any other. */
+   if (start && !in_reply && val &&
+       val_size >= sizeof(struct npt_reply_header) &&
+       (size_t)(enc->end - enc->cur) >= sizeof(struct npt_reply_header)) {
+      if (val != enc->cur)
+         memcpy(enc->cur, val, sizeof(struct npt_reply_header));
+      enc->cur += sizeof(struct npt_reply_header);
+      in_reply = sizeof(struct npt_reply_header);
+   }
+
    if (start && in_reply >= sizeof(cmd_type))
       memcpy(&cmd_type, start, sizeof(cmd_type));
    else if (!in_reply && val && val != enc->cur &&
             val_size >= sizeof(cmd_type))
       memcpy(&cmd_type, val, sizeof(cmd_type));
+
+   /* Tell the guest the reply is cut, so that it fails the call rather
+    * than hand back part of its outputs.  Every cut reply whose header is
+    * in the window is marked, not only the first of its kind that is
+    * logged; one whose header did not fit is not, and the guest, which
+    * finds no header it knows, fails the call on that. */
+   if (start)
+      npt_reply_mark_truncated((void *)start, in_reply);
 
    bool first =
       enc->truncated_logged_count < ARRAY_SIZE(enc->truncated_logged);

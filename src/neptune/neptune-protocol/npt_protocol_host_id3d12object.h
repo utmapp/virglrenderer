@@ -29,6 +29,9 @@ struct npt_command_ID3D12Object_GetPrivateData {
     /* Elements allocated for pData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -36,6 +39,12 @@ static inline void
 npt_decode_ID3D12Object_GetPrivateData_args_temp(struct npt_cs_decoder *dec,
                                                  struct npt_command_ID3D12Object_GetPrivateData *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     if (npt_decode_simple_pointer(dec)) {
         args->guid = npt_cs_decoder_alloc_temp(dec, sizeof(GUID));
@@ -58,18 +67,22 @@ npt_decode_ID3D12Object_GetPrivateData_args_temp(struct npt_cs_decoder *dec,
     /* Allocate temp storage for output-only parameters */
 
 
-    if (*args->pDataSize) {
-        if ((uint64_t)(*args->pDataSize) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pDataSize) {
+            if ((uint64_t)(*args->pDataSize) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pData = npt_cs_decoder_alloc_temp(dec, *args->pDataSize);
+            if (!args->pData) return;
+            memset(args->pData, 0, *args->pDataSize);
+        } else {
+            args->pData = NULL;
         }
-        args->pData = npt_cs_decoder_alloc_temp(dec, *args->pDataSize);
-        if (!args->pData) return;
-        memset(args->pData, 0, *args->pDataSize);
+        args->_cap_pData = args->pData ? (uint64_t)(*args->pDataSize) : 0;
     } else {
         args->pData = NULL;
     }
-    args->_cap_pData = args->pData ? (uint64_t)(*args->pDataSize) : 0;
 }
 
 static inline void
@@ -89,13 +102,15 @@ npt_encode_ID3D12Object_GetPrivateData_reply(struct npt_cs_encoder *enc,
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
     if (npt_encode_simple_pointer(enc, args->pDataSize))
         npt_encode_UINT(enc, args->pDataSize);
-    {
-        const uint64_t _n_pData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pDataSize) < args->_cap_pData ? (uint64_t)(*args->pDataSize) : args->_cap_pData);
-        if (args->pData) {
-            npt_encode_array_count(enc, _n_pData);
-            npt_encode_blob_array(enc, args->pData, _n_pData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(*args->pDataSize) < args->_cap_pData ? (uint64_t)(*args->pDataSize) : args->_cap_pData);
+            if (args->pData) {
+                npt_encode_array_count(enc, _n_pData);
+                npt_encode_blob_array(enc, args->pData, _n_pData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }

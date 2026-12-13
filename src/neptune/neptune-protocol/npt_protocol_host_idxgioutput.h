@@ -159,6 +159,9 @@ struct npt_command_IDXGIOutput_GetDisplayModeList {
     /* Elements allocated for pDesc at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pDesc;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -166,6 +169,12 @@ static inline void
 npt_decode_IDXGIOutput_GetDisplayModeList_args_temp(struct npt_cs_decoder *dec,
                                                     struct npt_command_IDXGIOutput_GetDisplayModeList *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_DXGI_FORMAT(dec, &args->EnumFormat);
     npt_decode_UINT(dec, &args->Flags);
@@ -182,18 +191,22 @@ npt_decode_IDXGIOutput_GetDisplayModeList_args_temp(struct npt_cs_decoder *dec,
 
 
 
-    if (*args->pNumModes) {
-        if ((uint64_t)(*args->pNumModes) > (UINT64_C(64) << 20) / sizeof(DXGI_MODE_DESC)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pNumModes) {
+            if ((uint64_t)(*args->pNumModes) > (UINT64_C(64) << 20) / sizeof(DXGI_MODE_DESC)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pDesc = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_MODE_DESC), *args->pNumModes);
+            if (!args->pDesc) return;
+            memset(args->pDesc, 0, sizeof(DXGI_MODE_DESC) * *args->pNumModes);
+        } else {
+            args->pDesc = NULL;
         }
-        args->pDesc = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_MODE_DESC), *args->pNumModes);
-        if (!args->pDesc) return;
-        memset(args->pDesc, 0, sizeof(DXGI_MODE_DESC) * *args->pNumModes);
+        args->_cap_pDesc = args->pDesc ? (uint64_t)(*args->pNumModes) : 0;
     } else {
         args->pDesc = NULL;
     }
-    args->_cap_pDesc = args->pDesc ? (uint64_t)(*args->pNumModes) : 0;
 }
 
 static inline void
@@ -213,22 +226,24 @@ npt_encode_IDXGIOutput_GetDisplayModeList_reply(struct npt_cs_encoder *enc,
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
     if (npt_encode_simple_pointer(enc, args->pNumModes))
         npt_encode_UINT(enc, args->pNumModes);
-    /* pDesc: array sized by output count 'pNumModes'.  On
-     * failure the host may have written the required count but left the
-     * array contents unpopulated, so only encode elements on success. */
-    if ((HRESULT)args->ret >= 0) {
-        {
-        const uint64_t _n_pDesc = (uint64_t)(*args->pNumModes) < args->_cap_pDesc ? (uint64_t)(*args->pNumModes) : args->_cap_pDesc;
-        if (args->pDesc) {
-            npt_encode_array_count(enc, _n_pDesc);
-            for (uint32_t _i = 0; _i < (uint32_t)(_n_pDesc); _i++)
-                npt_encode_DXGI_MODE_DESC(enc, &args->pDesc[_i]);
+    if (args->_present & (1u << 0)) {
+        /* pDesc: array sized by output count 'pNumModes'.  On
+         * failure the host may have written the required count but left the
+         * array contents unpopulated, so only encode elements on success. */
+        if ((HRESULT)args->ret >= 0) {
+            {
+            const uint64_t _n_pDesc = (uint64_t)(*args->pNumModes) < args->_cap_pDesc ? (uint64_t)(*args->pNumModes) : args->_cap_pDesc;
+            if (args->pDesc) {
+                npt_encode_array_count(enc, _n_pDesc);
+                for (uint32_t _i = 0; _i < (uint32_t)(_n_pDesc); _i++)
+                    npt_encode_DXGI_MODE_DESC(enc, &args->pDesc[_i]);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
+        }
         } else {
             npt_encode_array_count(enc, 0);
         }
-    }
-    } else {
-        npt_encode_array_count(enc, 0);
     }
 }
 
@@ -1644,6 +1659,9 @@ struct npt_command_IDXGIOutput1_GetDisplayModeList1 {
     /* Elements allocated for pDesc at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pDesc;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -1651,6 +1669,12 @@ static inline void
 npt_decode_IDXGIOutput1_GetDisplayModeList1_args_temp(struct npt_cs_decoder *dec,
                                                       struct npt_command_IDXGIOutput1_GetDisplayModeList1 *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_DXGI_FORMAT(dec, &args->EnumFormat);
     npt_decode_UINT(dec, &args->Flags);
@@ -1667,18 +1691,22 @@ npt_decode_IDXGIOutput1_GetDisplayModeList1_args_temp(struct npt_cs_decoder *dec
 
 
 
-    if (*args->pNumModes) {
-        if ((uint64_t)(*args->pNumModes) > (UINT64_C(64) << 20) / sizeof(DXGI_MODE_DESC1)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pNumModes) {
+            if ((uint64_t)(*args->pNumModes) > (UINT64_C(64) << 20) / sizeof(DXGI_MODE_DESC1)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pDesc = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_MODE_DESC1), *args->pNumModes);
+            if (!args->pDesc) return;
+            memset(args->pDesc, 0, sizeof(DXGI_MODE_DESC1) * *args->pNumModes);
+        } else {
+            args->pDesc = NULL;
         }
-        args->pDesc = npt_cs_decoder_alloc_temp_array(dec, sizeof(DXGI_MODE_DESC1), *args->pNumModes);
-        if (!args->pDesc) return;
-        memset(args->pDesc, 0, sizeof(DXGI_MODE_DESC1) * *args->pNumModes);
+        args->_cap_pDesc = args->pDesc ? (uint64_t)(*args->pNumModes) : 0;
     } else {
         args->pDesc = NULL;
     }
-    args->_cap_pDesc = args->pDesc ? (uint64_t)(*args->pNumModes) : 0;
 }
 
 static inline void
@@ -1698,22 +1726,24 @@ npt_encode_IDXGIOutput1_GetDisplayModeList1_reply(struct npt_cs_encoder *enc,
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
     if (npt_encode_simple_pointer(enc, args->pNumModes))
         npt_encode_UINT(enc, args->pNumModes);
-    /* pDesc: array sized by output count 'pNumModes'.  On
-     * failure the host may have written the required count but left the
-     * array contents unpopulated, so only encode elements on success. */
-    if ((HRESULT)args->ret >= 0) {
-        {
-        const uint64_t _n_pDesc = (uint64_t)(*args->pNumModes) < args->_cap_pDesc ? (uint64_t)(*args->pNumModes) : args->_cap_pDesc;
-        if (args->pDesc) {
-            npt_encode_array_count(enc, _n_pDesc);
-            for (uint32_t _i = 0; _i < (uint32_t)(_n_pDesc); _i++)
-                npt_encode_DXGI_MODE_DESC1(enc, &args->pDesc[_i]);
+    if (args->_present & (1u << 0)) {
+        /* pDesc: array sized by output count 'pNumModes'.  On
+         * failure the host may have written the required count but left the
+         * array contents unpopulated, so only encode elements on success. */
+        if ((HRESULT)args->ret >= 0) {
+            {
+            const uint64_t _n_pDesc = (uint64_t)(*args->pNumModes) < args->_cap_pDesc ? (uint64_t)(*args->pNumModes) : args->_cap_pDesc;
+            if (args->pDesc) {
+                npt_encode_array_count(enc, _n_pDesc);
+                for (uint32_t _i = 0; _i < (uint32_t)(_n_pDesc); _i++)
+                    npt_encode_DXGI_MODE_DESC1(enc, &args->pDesc[_i]);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
+        }
         } else {
             npt_encode_array_count(enc, 0);
         }
-    }
-    } else {
-        npt_encode_array_count(enc, 0);
     }
 }
 
@@ -2231,7 +2261,15 @@ npt_dispatch_IDXGIOutput1_DuplicateOutput(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIOutput1_DuplicateOutput_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppOutputDuplication.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppOutputDuplication.id);
+                }
             }
         }
     }
@@ -2820,7 +2858,15 @@ npt_dispatch_IDXGIOutput5_DuplicateOutput1(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIOutput5_DuplicateOutput1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppOutputDuplication.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppOutputDuplication.id);
+                }
             }
         }
     }

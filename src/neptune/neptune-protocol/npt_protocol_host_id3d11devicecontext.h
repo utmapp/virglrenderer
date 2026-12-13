@@ -1065,153 +1065,6 @@ npt_dispatch_ID3D11DeviceContext_Draw(struct npt_dispatch_context *ctx,
 }
 
 /*
- * ID3D11DeviceContext::Map
- */
-
-struct npt_command_ID3D11DeviceContext_Map {
-    void *_self;
-    ID3D11Resource * pResource;
-    UINT Subresource;
-    D3D11_MAP MapType;
-    UINT MapFlags;
-    D3D11_MAPPED_SUBRESOURCE * pMappedResource;
-    HRESULT ret;
-};
-
-static inline void
-npt_decode_ID3D11DeviceContext_Map_args_temp(struct npt_cs_decoder *dec,
-                                             struct npt_command_ID3D11DeviceContext_Map *args)
-{
-    /* Decode input parameters from the wire */
-    {
-        npt_object_id _id;
-        npt_decode_uint64_t(dec, &_id);
-        args->pResource = (ID3D11Resource *)npt_object_from_id(_id);
-    }
-    npt_decode_UINT(dec, &args->Subresource);
-    npt_decode_D3D11_MAP(dec, &args->MapType);
-    npt_decode_UINT(dec, &args->MapFlags);
-    /* Allocate temp storage for output-only parameters */
-
-
-
-
-    args->pMappedResource = npt_cs_decoder_alloc_temp(dec, sizeof(D3D11_MAPPED_SUBRESOURCE));
-    if (!args->pMappedResource) return;
-    memset(args->pMappedResource, 0, sizeof(D3D11_MAPPED_SUBRESOURCE));
-}
-
-static inline void
-npt_replace_ID3D11DeviceContext_Map_args_handle(struct npt_dispatch_context *ctx, struct npt_command_ID3D11DeviceContext_Map *args)
-{
-    args->pResource = npt_cs_handle_lookup(ctx, (npt_object_id)(uintptr_t)args->pResource, NPT_OBJECT_TYPE_ID3D11RESOURCE);
-    if (!args->pResource)
-        npt_cs_decoder_note_handle_miss(ctx->decoder);
-}
-
-static inline void
-npt_encode_ID3D11DeviceContext_Map_reply(struct npt_cs_encoder *enc,
-                                         const struct npt_command_ID3D11DeviceContext_Map *args)
-{
-    /* ID3D11DeviceContext::Map: reply contains a type with
-     * runtime-unbounded wire size (e.g. DRED chain pointers, root-
-     * signature parameter arrays).  A pre-reserved fixed-size reply
-     * slot cannot represent this without truncating the host data, so
-     * the guest gets a clean reply-mismatch via the encoder fatal
-     * flag rather than a corrupted stream. */
-    npt_cs_encoder_set_fatal(enc);
-    return;
-}
-
-static inline void
-npt_dispatch_ID3D11DeviceContext_Map(struct npt_dispatch_context *ctx,
-                                     uint32_t cmd_flags,
-                                     uint64_t object_id)
-{
-    struct npt_command_ID3D11DeviceContext_Map args;
-    memset(&args, 0, sizeof(args));
-
-    npt_decode_ID3D11DeviceContext_Map_args_temp(ctx->decoder, &args);
-
-    if (npt_cs_decoder_get_fatal(ctx->decoder)) {
-        npt_log("ID3D11DeviceContext_Map: malformed arguments");
-        return;
-    }
-
-    args._self = npt_cs_handle_lookup(ctx, object_id,
-                                       NPT_OBJECT_TYPE_ID3D11DEVICECONTEXT);
-    if (!args._self) {
-        /* The host no longer knows this object -- a guest-side lifetime
-         * bug, or a teardown race between a release and a call already
-         * on the wire.  A reply-less call is dropped: losing one
-         * command on an object that is already gone is a smaller harm
-         * than the context teardown a fatal costs.  A call that owes a
-         * reply still goes fatal; there is no honest answer to encode,
-         * and a silent drop would hang the caller.  Consume the
-         * recorded miss either way so it cannot leak into the next
-         * command. */
-        (void)npt_cs_decoder_take_handle_miss(ctx->decoder);
-        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
-            npt_log("dropping ID3D11DeviceContext_Map on unregistered object "
-                    "0x%016" PRIx64, (uint64_t)object_id);
-
-            npt_cs_decoder_reset_temp_pool(ctx->decoder);
-            return;
-        }
-        npt_log("ID3D11DeviceContext_Map on unregistered object 0x%016" PRIx64
-                " owes a reply", (uint64_t)object_id);
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        return;
-    }
-
-    npt_replace_ID3D11DeviceContext_Map_args_handle(ctx, &args);
-
-    if (npt_cs_decoder_take_handle_miss(ctx->decoder)) {
-        /* An argument handle failed to translate; the backend would
-         * dereference the NULL left in its place.  Same policy as a
-         * missing self: drop when nothing awaits a reply, go fatal
-         * when something does. */
-        if (!(cmd_flags & NPT_CMD_FLAG_REPLY)) {
-            npt_log("dropping ID3D11DeviceContext_Map: an argument handle is unknown "
-                    "to this context");
-
-            npt_cs_decoder_reset_temp_pool(ctx->decoder);
-            return;
-        }
-        npt_log("ID3D11DeviceContext_Map: an argument handle is unknown to this "
-                "context and the call owes a reply");
-        npt_cs_decoder_set_fatal(ctx->decoder);
-        return;
-    }
-
-    PFN_ID3D11DeviceContext_Map _original = NPT_COM_VTBL_FUNC(
-        PFN_ID3D11DeviceContext_Map, npt_com_vtable(args._self),
-        NPT_VTBL_ID3D11DeviceContext_Map);
-
-    if (ctx->id3d11devicecontext_dispatch_overrides && ctx->id3d11devicecontext_dispatch_overrides->Map) {
-        args.ret = ctx->id3d11devicecontext_dispatch_overrides->Map(ctx, &args, _original);
-    } else {
-        args.ret = _original(args._self, args.pResource, args.Subresource, args.MapType, args.MapFlags, args.pMappedResource);
-    }
-
-    /* Register any output COM handles in the context object table so
-     * later commands that reference them can be validated.  A void**
-     * output takes its type from the REFIID input paired with it.  A
-     * canonical method's slots are answered into the reply refs. */
-
-    if (cmd_flags & NPT_CMD_FLAG_REPLY) {
-        if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
-            if (npt_cs_encoder_acquire(ctx->encoder)) {
-                npt_encode_ID3D11DeviceContext_Map_reply(ctx->encoder, &args);
-                npt_cs_encoder_release(ctx->encoder);
-            }
-        }
-    }
-
-    npt_cs_decoder_reset_temp_pool(ctx->decoder);
-}
-
-/*
  * ID3D11DeviceContext::Unmap
  */
 
@@ -3261,6 +3114,9 @@ struct npt_command_ID3D11DeviceContext_GetData {
     /* Elements allocated for pData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -3268,6 +3124,12 @@ static inline void
 npt_decode_ID3D11DeviceContext_GetData_args_temp(struct npt_cs_decoder *dec,
                                                  struct npt_command_ID3D11DeviceContext_GetData *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -3278,18 +3140,22 @@ npt_decode_ID3D11DeviceContext_GetData_args_temp(struct npt_cs_decoder *dec,
     npt_decode_UINT(dec, &args->GetDataFlags);
     /* Allocate temp storage for output-only parameters */
 
-    if (args->DataSize) {
-        if ((uint64_t)(args->DataSize) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->DataSize) {
+            if ((uint64_t)(args->DataSize) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pData = npt_cs_decoder_alloc_temp(dec, args->DataSize);
+            if (!args->pData) return;
+            memset(args->pData, 0, args->DataSize);
+        } else {
+            args->pData = NULL;
         }
-        args->pData = npt_cs_decoder_alloc_temp(dec, args->DataSize);
-        if (!args->pData) return;
-        memset(args->pData, 0, args->DataSize);
+        args->_cap_pData = args->pData ? (uint64_t)(args->DataSize) : 0;
     } else {
         args->pData = NULL;
     }
-    args->_cap_pData = args->pData ? (uint64_t)(args->DataSize) : 0;
 
 
 }
@@ -3312,13 +3178,15 @@ npt_encode_ID3D11DeviceContext_GetData_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->DataSize) < args->_cap_pData ? (uint64_t)(args->DataSize) : args->_cap_pData);
-        if (args->pData) {
-            npt_encode_array_count(enc, _n_pData);
-            npt_encode_blob_array(enc, args->pData, _n_pData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->DataSize) < args->_cap_pData ? (uint64_t)(args->DataSize) : args->_cap_pData);
+            if (args->pData) {
+                npt_encode_array_count(enc, _n_pData);
+                npt_encode_blob_array(enc, args->pData, _n_pData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -9847,7 +9715,19 @@ npt_dispatch_ID3D11DeviceContext_VSGetConstantBuffers(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_VSGetConstantBuffers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -10023,7 +9903,19 @@ npt_dispatch_ID3D11DeviceContext_PSGetShaderResources(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_PSGetShaderResources_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppShaderResourceViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppShaderResourceViews; _i++) {
+                            if (args._refs_ppShaderResourceViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppShaderResourceViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -10224,7 +10116,21 @@ npt_dispatch_ID3D11DeviceContext_PSGetShader(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_PSGetShader_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppPixelShader.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppPixelShader.id);
+                    if (args._refs_ppClassInstances) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppClassInstances; _i++) {
+                            if (args._refs_ppClassInstances[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppClassInstances[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -10400,7 +10306,19 @@ npt_dispatch_ID3D11DeviceContext_PSGetSamplers(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_PSGetSamplers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppSamplers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSamplers; _i++) {
+                            if (args._refs_ppSamplers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppSamplers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -10601,7 +10519,21 @@ npt_dispatch_ID3D11DeviceContext_VSGetShader(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_VSGetShader_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppVertexShader.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppVertexShader.id);
+                    if (args._refs_ppClassInstances) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppClassInstances; _i++) {
+                            if (args._refs_ppClassInstances[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppClassInstances[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -10777,7 +10709,19 @@ npt_dispatch_ID3D11DeviceContext_PSGetConstantBuffers(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_PSGetConstantBuffers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -10921,7 +10865,15 @@ npt_dispatch_ID3D11DeviceContext_IAGetInputLayout(struct npt_dispatch_context *c
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_IAGetInputLayout_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppInputLayout.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppInputLayout.id);
+                }
             }
         }
     }
@@ -10952,6 +10904,9 @@ struct npt_command_ID3D11DeviceContext_IAGetVertexBuffers {
     /* Elements allocated for pOffsets at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pOffsets;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
@@ -10959,6 +10914,12 @@ npt_decode_ID3D11DeviceContext_IAGetVertexBuffers_args_temp(struct npt_cs_decode
                                                             struct npt_command_ID3D11DeviceContext_IAGetVertexBuffers *args)
 {
     uint64_t _cnt_ppVertexBuffers = 0; int _has_cnt_ppVertexBuffers = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
@@ -10992,30 +10953,38 @@ npt_decode_ID3D11DeviceContext_IAGetVertexBuffers_args_temp(struct npt_cs_decode
 
 
 
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pStrides = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pStrides) return;
+            memset(args->pStrides, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pStrides = NULL;
         }
-        args->pStrides = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pStrides) return;
-        memset(args->pStrides, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pStrides = args->pStrides ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pStrides = NULL;
     }
-    args->_cap_pStrides = args->pStrides ? (uint64_t)(args->NumBuffers) : 0;
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pOffsets = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pOffsets) return;
+            memset(args->pOffsets, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pOffsets = NULL;
         }
-        args->pOffsets = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pOffsets) return;
-        memset(args->pOffsets, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pOffsets = args->pOffsets ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pOffsets = NULL;
     }
-    args->_cap_pOffsets = args->pOffsets ? (uint64_t)(args->NumBuffers) : 0;
 }
 
 static inline void
@@ -11039,22 +11008,26 @@ npt_encode_ID3D11DeviceContext_IAGetVertexBuffers_reply(struct npt_cs_encoder *e
     for (uint32_t _i = 0; _i < _n; _i++)
         npt_encode_npt_wire_object_ref(enc, &args->_refs_ppVertexBuffers[_i]);
 }
-    {
-        const uint64_t _n_pStrides = (uint64_t)(args->NumBuffers) < args->_cap_pStrides ? (uint64_t)(args->NumBuffers) : args->_cap_pStrides;
-        if (args->pStrides) {
-            npt_encode_array_count(enc, _n_pStrides);
-            npt_encode_UINT_array(enc, args->pStrides, _n_pStrides);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pStrides = (uint64_t)(args->NumBuffers) < args->_cap_pStrides ? (uint64_t)(args->NumBuffers) : args->_cap_pStrides;
+            if (args->pStrides) {
+                npt_encode_array_count(enc, _n_pStrides);
+                npt_encode_UINT_array(enc, args->pStrides, _n_pStrides);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
-    {
-        const uint64_t _n_pOffsets = (uint64_t)(args->NumBuffers) < args->_cap_pOffsets ? (uint64_t)(args->NumBuffers) : args->_cap_pOffsets;
-        if (args->pOffsets) {
-            npt_encode_array_count(enc, _n_pOffsets);
-            npt_encode_UINT_array(enc, args->pOffsets, _n_pOffsets);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pOffsets = (uint64_t)(args->NumBuffers) < args->_cap_pOffsets ? (uint64_t)(args->NumBuffers) : args->_cap_pOffsets;
+            if (args->pOffsets) {
+                npt_encode_array_count(enc, _n_pOffsets);
+                npt_encode_UINT_array(enc, args->pOffsets, _n_pOffsets);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -11147,7 +11120,19 @@ npt_dispatch_ID3D11DeviceContext_IAGetVertexBuffers(struct npt_dispatch_context 
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_IAGetVertexBuffers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppVertexBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppVertexBuffers; _i++) {
+                            if (args._refs_ppVertexBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppVertexBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -11170,12 +11155,21 @@ struct npt_command_ID3D11DeviceContext_IAGetIndexBuffer {
      * context object table. */
     uint64_t _guest_id_pIndexBuffer;
     struct npt_wire_object_ref _ref_pIndexBuffer;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11DeviceContext_IAGetIndexBuffer_args_temp(struct npt_cs_decoder *dec,
                                                           struct npt_command_ID3D11DeviceContext_IAGetIndexBuffer *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         uint64_t _gid;
@@ -11191,12 +11185,20 @@ npt_decode_ID3D11DeviceContext_IAGetIndexBuffer_args_temp(struct npt_cs_decoder 
     }
     /* Allocate temp storage for output-only parameters */
 
-    args->Format = npt_cs_decoder_alloc_temp(dec, sizeof(DXGI_FORMAT));
-    if (!args->Format) return;
-    memset(args->Format, 0, sizeof(DXGI_FORMAT));
-    args->Offset = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
-    if (!args->Offset) return;
-    memset(args->Offset, 0, sizeof(UINT));
+    if (args->_present & (1u << 0)) {
+        args->Format = npt_cs_decoder_alloc_temp(dec, sizeof(DXGI_FORMAT));
+        if (!args->Format) return;
+        memset(args->Format, 0, sizeof(DXGI_FORMAT));
+    } else {
+        args->Format = NULL;
+    }
+    if (args->_present & (1u << 1)) {
+        args->Offset = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
+        if (!args->Offset) return;
+        memset(args->Offset, 0, sizeof(UINT));
+    } else {
+        args->Offset = NULL;
+    }
 }
 
 static inline void
@@ -11215,10 +11217,14 @@ npt_encode_ID3D11DeviceContext_IAGetIndexBuffer_reply(struct npt_cs_encoder *enc
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
 npt_encode_npt_wire_object_ref(enc, &args->_ref_pIndexBuffer);
-    if (npt_encode_simple_pointer(enc, args->Format))
-        npt_encode_DXGI_FORMAT(enc, args->Format);
-    if (npt_encode_simple_pointer(enc, args->Offset))
-        npt_encode_UINT(enc, args->Offset);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->Format))
+            npt_encode_DXGI_FORMAT(enc, args->Format);
+    }
+    if (args->_present & (1u << 1)) {
+        if (npt_encode_simple_pointer(enc, args->Offset))
+            npt_encode_UINT(enc, args->Offset);
+    }
 }
 
 static inline void
@@ -11303,7 +11309,15 @@ npt_dispatch_ID3D11DeviceContext_IAGetIndexBuffer(struct npt_dispatch_context *c
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_IAGetIndexBuffer_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_pIndexBuffer.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_pIndexBuffer.id);
+                }
             }
         }
     }
@@ -11479,7 +11493,19 @@ npt_dispatch_ID3D11DeviceContext_GSGetConstantBuffers(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_GSGetConstantBuffers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -11680,7 +11706,21 @@ npt_dispatch_ID3D11DeviceContext_GSGetShader(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_GSGetShader_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppGeometryShader.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppGeometryShader.id);
+                    if (args._refs_ppClassInstances) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppClassInstances; _i++) {
+                            if (args._refs_ppClassInstances[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppClassInstances[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -11984,7 +12024,19 @@ npt_dispatch_ID3D11DeviceContext_VSGetShaderResources(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_VSGetShaderResources_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppShaderResourceViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppShaderResourceViews; _i++) {
+                            if (args._refs_ppShaderResourceViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppShaderResourceViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -12160,7 +12212,19 @@ npt_dispatch_ID3D11DeviceContext_VSGetSamplers(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_VSGetSamplers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppSamplers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSamplers; _i++) {
+                            if (args._refs_ppSamplers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppSamplers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -12182,12 +12246,21 @@ struct npt_command_ID3D11DeviceContext_GetPredication {
      * context object table. */
     uint64_t _guest_id_ppPredicate;
     struct npt_wire_object_ref _ref_ppPredicate;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11DeviceContext_GetPredication_args_temp(struct npt_cs_decoder *dec,
                                                         struct npt_command_ID3D11DeviceContext_GetPredication *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         uint64_t _gid;
@@ -12203,9 +12276,13 @@ npt_decode_ID3D11DeviceContext_GetPredication_args_temp(struct npt_cs_decoder *d
     }
     /* Allocate temp storage for output-only parameters */
 
-    args->pPredicateValue = npt_cs_decoder_alloc_temp(dec, sizeof(BOOL));
-    if (!args->pPredicateValue) return;
-    memset(args->pPredicateValue, 0, sizeof(BOOL));
+    if (args->_present & (1u << 0)) {
+        args->pPredicateValue = npt_cs_decoder_alloc_temp(dec, sizeof(BOOL));
+        if (!args->pPredicateValue) return;
+        memset(args->pPredicateValue, 0, sizeof(BOOL));
+    } else {
+        args->pPredicateValue = NULL;
+    }
 }
 
 static inline void
@@ -12224,8 +12301,10 @@ npt_encode_ID3D11DeviceContext_GetPredication_reply(struct npt_cs_encoder *enc,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
 npt_encode_npt_wire_object_ref(enc, &args->_ref_ppPredicate);
-    if (npt_encode_simple_pointer(enc, args->pPredicateValue))
-        npt_encode_BOOL(enc, args->pPredicateValue);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pPredicateValue))
+            npt_encode_BOOL(enc, args->pPredicateValue);
+    }
 }
 
 static inline void
@@ -12310,7 +12389,15 @@ npt_dispatch_ID3D11DeviceContext_GetPredication(struct npt_dispatch_context *ctx
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_GetPredication_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppPredicate.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppPredicate.id);
+                }
             }
         }
     }
@@ -12486,7 +12573,19 @@ npt_dispatch_ID3D11DeviceContext_GSGetShaderResources(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_GSGetShaderResources_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppShaderResourceViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppShaderResourceViews; _i++) {
+                            if (args._refs_ppShaderResourceViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppShaderResourceViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -12662,7 +12761,19 @@ npt_dispatch_ID3D11DeviceContext_GSGetSamplers(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_GSGetSamplers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppSamplers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSamplers; _i++) {
+                            if (args._refs_ppSamplers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppSamplers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -12860,7 +12971,21 @@ npt_dispatch_ID3D11DeviceContext_OMGetRenderTargets(struct npt_dispatch_context 
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_OMGetRenderTargets_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppRenderTargetViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppRenderTargetViews; _i++) {
+                            if (args._refs_ppRenderTargetViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppRenderTargetViews[_i].id);
+                        }
+                    }
+                    if (args._ref_ppDepthStencilView.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppDepthStencilView.id);
+                }
             }
         }
     }
@@ -13114,7 +13239,27 @@ npt_dispatch_ID3D11DeviceContext_OMGetRenderTargetsAndUnorderedAccessViews(struc
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_OMGetRenderTargetsAndUnorderedAccessViews_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppRenderTargetViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppRenderTargetViews; _i++) {
+                            if (args._refs_ppRenderTargetViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppRenderTargetViews[_i].id);
+                        }
+                    }
+                    if (args._ref_ppDepthStencilView.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppDepthStencilView.id);
+                    if (args._refs_ppUnorderedAccessViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppUnorderedAccessViews; _i++) {
+                            if (args._refs_ppUnorderedAccessViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppUnorderedAccessViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -13137,12 +13282,21 @@ struct npt_command_ID3D11DeviceContext_OMGetBlendState {
      * context object table. */
     uint64_t _guest_id_ppBlendState;
     struct npt_wire_object_ref _ref_ppBlendState;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11DeviceContext_OMGetBlendState_args_temp(struct npt_cs_decoder *dec,
                                                          struct npt_command_ID3D11DeviceContext_OMGetBlendState *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         uint64_t _gid;
@@ -13158,12 +13312,20 @@ npt_decode_ID3D11DeviceContext_OMGetBlendState_args_temp(struct npt_cs_decoder *
     }
     /* Allocate temp storage for output-only parameters */
 
-    args->BlendFactor = npt_cs_decoder_alloc_temp_array(dec, sizeof(FLOAT), 4);
-    if (!args->BlendFactor) return;
-    memset(args->BlendFactor, 0, sizeof(FLOAT) * (4));
-    args->pSampleMask = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
-    if (!args->pSampleMask) return;
-    memset(args->pSampleMask, 0, sizeof(UINT));
+    if (args->_present & (1u << 0)) {
+        args->BlendFactor = npt_cs_decoder_alloc_temp_array(dec, sizeof(FLOAT), 4);
+        if (!args->BlendFactor) return;
+        memset(args->BlendFactor, 0, sizeof(FLOAT) * (4));
+    } else {
+        args->BlendFactor = NULL;
+    }
+    if (args->_present & (1u << 1)) {
+        args->pSampleMask = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
+        if (!args->pSampleMask) return;
+        memset(args->pSampleMask, 0, sizeof(UINT));
+    } else {
+        args->pSampleMask = NULL;
+    }
 }
 
 static inline void
@@ -13182,14 +13344,18 @@ npt_encode_ID3D11DeviceContext_OMGetBlendState_reply(struct npt_cs_encoder *enc,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
 npt_encode_npt_wire_object_ref(enc, &args->_ref_ppBlendState);
-    if (args->BlendFactor) {
-        npt_encode_array_count(enc, 4);
-        npt_encode_FLOAT_array(enc, (const FLOAT *)args->BlendFactor, 4);
-    } else {
-        npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        if (args->BlendFactor) {
+            npt_encode_array_count(enc, 4);
+            npt_encode_FLOAT_array(enc, (const FLOAT *)args->BlendFactor, 4);
+        } else {
+            npt_encode_array_count(enc, 0);
+        }
     }
-    if (npt_encode_simple_pointer(enc, args->pSampleMask))
-        npt_encode_UINT(enc, args->pSampleMask);
+    if (args->_present & (1u << 1)) {
+        if (npt_encode_simple_pointer(enc, args->pSampleMask))
+            npt_encode_UINT(enc, args->pSampleMask);
+    }
 }
 
 static inline void
@@ -13274,7 +13440,15 @@ npt_dispatch_ID3D11DeviceContext_OMGetBlendState(struct npt_dispatch_context *ct
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_OMGetBlendState_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppBlendState.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppBlendState.id);
+                }
             }
         }
     }
@@ -13296,12 +13470,21 @@ struct npt_command_ID3D11DeviceContext_OMGetDepthStencilState {
      * context object table. */
     uint64_t _guest_id_ppDepthStencilState;
     struct npt_wire_object_ref _ref_ppDepthStencilState;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11DeviceContext_OMGetDepthStencilState_args_temp(struct npt_cs_decoder *dec,
                                                                 struct npt_command_ID3D11DeviceContext_OMGetDepthStencilState *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         uint64_t _gid;
@@ -13317,9 +13500,13 @@ npt_decode_ID3D11DeviceContext_OMGetDepthStencilState_args_temp(struct npt_cs_de
     }
     /* Allocate temp storage for output-only parameters */
 
-    args->pStencilRef = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
-    if (!args->pStencilRef) return;
-    memset(args->pStencilRef, 0, sizeof(UINT));
+    if (args->_present & (1u << 0)) {
+        args->pStencilRef = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
+        if (!args->pStencilRef) return;
+        memset(args->pStencilRef, 0, sizeof(UINT));
+    } else {
+        args->pStencilRef = NULL;
+    }
 }
 
 static inline void
@@ -13338,8 +13525,10 @@ npt_encode_ID3D11DeviceContext_OMGetDepthStencilState_reply(struct npt_cs_encode
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
 npt_encode_npt_wire_object_ref(enc, &args->_ref_ppDepthStencilState);
-    if (npt_encode_simple_pointer(enc, args->pStencilRef))
-        npt_encode_UINT(enc, args->pStencilRef);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pStencilRef))
+            npt_encode_UINT(enc, args->pStencilRef);
+    }
 }
 
 static inline void
@@ -13424,7 +13613,15 @@ npt_dispatch_ID3D11DeviceContext_OMGetDepthStencilState(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_OMGetDepthStencilState_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppDepthStencilState.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppDepthStencilState.id);
+                }
             }
         }
     }
@@ -13597,7 +13794,19 @@ npt_dispatch_ID3D11DeviceContext_SOGetTargets(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_SOGetTargets_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppSOTargets) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSOTargets; _i++) {
+                            if (args._refs_ppSOTargets[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppSOTargets[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -13741,7 +13950,15 @@ npt_dispatch_ID3D11DeviceContext_RSGetState(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_RSGetState_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppRasterizerState.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppRasterizerState.id);
+                }
             }
         }
     }
@@ -13760,12 +13977,21 @@ struct npt_command_ID3D11DeviceContext_RSGetViewports {
     /* Elements allocated for pViewports at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pViewports;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11DeviceContext_RSGetViewports_args_temp(struct npt_cs_decoder *dec,
                                                         struct npt_command_ID3D11DeviceContext_RSGetViewports *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     if (npt_decode_simple_pointer(dec)) {
         args->pNumViewports = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
@@ -13778,18 +14004,22 @@ npt_decode_ID3D11DeviceContext_RSGetViewports_args_temp(struct npt_cs_decoder *d
     }
     /* Allocate temp storage for output-only parameters */
 
-    if (*args->pNumViewports) {
-        if ((uint64_t)(*args->pNumViewports) > (UINT64_C(64) << 20) / sizeof(D3D11_VIEWPORT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pNumViewports) {
+            if ((uint64_t)(*args->pNumViewports) > (UINT64_C(64) << 20) / sizeof(D3D11_VIEWPORT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pViewports = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D11_VIEWPORT), *args->pNumViewports);
+            if (!args->pViewports) return;
+            memset(args->pViewports, 0, sizeof(D3D11_VIEWPORT) * *args->pNumViewports);
+        } else {
+            args->pViewports = NULL;
         }
-        args->pViewports = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D11_VIEWPORT), *args->pNumViewports);
-        if (!args->pViewports) return;
-        memset(args->pViewports, 0, sizeof(D3D11_VIEWPORT) * *args->pNumViewports);
+        args->_cap_pViewports = args->pViewports ? (uint64_t)(*args->pNumViewports) : 0;
     } else {
         args->pViewports = NULL;
     }
-    args->_cap_pViewports = args->pViewports ? (uint64_t)(*args->pNumViewports) : 0;
 }
 
 static inline void
@@ -13809,14 +14039,16 @@ npt_encode_ID3D11DeviceContext_RSGetViewports_reply(struct npt_cs_encoder *enc,
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
     if (npt_encode_simple_pointer(enc, args->pNumViewports))
         npt_encode_UINT(enc, args->pNumViewports);
-    {
-        const uint64_t _n_pViewports = (uint64_t)(*args->pNumViewports) < args->_cap_pViewports ? (uint64_t)(*args->pNumViewports) : args->_cap_pViewports;
-        if (args->pViewports) {
-            npt_encode_array_count(enc, _n_pViewports);
-            for (uint32_t _i = 0; _i < (uint32_t)(_n_pViewports); _i++)
-                npt_encode_D3D11_VIEWPORT(enc, &args->pViewports[_i]);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pViewports = (uint64_t)(*args->pNumViewports) < args->_cap_pViewports ? (uint64_t)(*args->pNumViewports) : args->_cap_pViewports;
+            if (args->pViewports) {
+                npt_encode_array_count(enc, _n_pViewports);
+                for (uint32_t _i = 0; _i < (uint32_t)(_n_pViewports); _i++)
+                    npt_encode_D3D11_VIEWPORT(enc, &args->pViewports[_i]);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -13920,12 +14152,21 @@ struct npt_command_ID3D11DeviceContext_RSGetScissorRects {
     /* Elements allocated for pRects at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pRects;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11DeviceContext_RSGetScissorRects_args_temp(struct npt_cs_decoder *dec,
                                                            struct npt_command_ID3D11DeviceContext_RSGetScissorRects *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     if (npt_decode_simple_pointer(dec)) {
         args->pNumRects = npt_cs_decoder_alloc_temp(dec, sizeof(UINT));
@@ -13938,18 +14179,22 @@ npt_decode_ID3D11DeviceContext_RSGetScissorRects_args_temp(struct npt_cs_decoder
     }
     /* Allocate temp storage for output-only parameters */
 
-    if (*args->pNumRects) {
-        if ((uint64_t)(*args->pNumRects) > (UINT64_C(64) << 20) / sizeof(D3D11_RECT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pNumRects) {
+            if ((uint64_t)(*args->pNumRects) > (UINT64_C(64) << 20) / sizeof(D3D11_RECT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pRects = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D11_RECT), *args->pNumRects);
+            if (!args->pRects) return;
+            memset(args->pRects, 0, sizeof(D3D11_RECT) * *args->pNumRects);
+        } else {
+            args->pRects = NULL;
         }
-        args->pRects = npt_cs_decoder_alloc_temp_array(dec, sizeof(D3D11_RECT), *args->pNumRects);
-        if (!args->pRects) return;
-        memset(args->pRects, 0, sizeof(D3D11_RECT) * *args->pNumRects);
+        args->_cap_pRects = args->pRects ? (uint64_t)(*args->pNumRects) : 0;
     } else {
         args->pRects = NULL;
     }
-    args->_cap_pRects = args->pRects ? (uint64_t)(*args->pNumRects) : 0;
 }
 
 static inline void
@@ -13969,14 +14214,16 @@ npt_encode_ID3D11DeviceContext_RSGetScissorRects_reply(struct npt_cs_encoder *en
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
     if (npt_encode_simple_pointer(enc, args->pNumRects))
         npt_encode_UINT(enc, args->pNumRects);
-    {
-        const uint64_t _n_pRects = (uint64_t)(*args->pNumRects) < args->_cap_pRects ? (uint64_t)(*args->pNumRects) : args->_cap_pRects;
-        if (args->pRects) {
-            npt_encode_array_count(enc, _n_pRects);
-            for (uint32_t _i = 0; _i < (uint32_t)(_n_pRects); _i++)
-                npt_encode_D3D11_RECT(enc, &args->pRects[_i]);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pRects = (uint64_t)(*args->pNumRects) < args->_cap_pRects ? (uint64_t)(*args->pNumRects) : args->_cap_pRects;
+            if (args->pRects) {
+                npt_encode_array_count(enc, _n_pRects);
+                for (uint32_t _i = 0; _i < (uint32_t)(_n_pRects); _i++)
+                    npt_encode_D3D11_RECT(enc, &args->pRects[_i]);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -14237,7 +14484,19 @@ npt_dispatch_ID3D11DeviceContext_HSGetShaderResources(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_HSGetShaderResources_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppShaderResourceViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppShaderResourceViews; _i++) {
+                            if (args._refs_ppShaderResourceViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppShaderResourceViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -14438,7 +14697,21 @@ npt_dispatch_ID3D11DeviceContext_HSGetShader(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_HSGetShader_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppHullShader.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppHullShader.id);
+                    if (args._refs_ppClassInstances) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppClassInstances; _i++) {
+                            if (args._refs_ppClassInstances[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppClassInstances[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -14614,7 +14887,19 @@ npt_dispatch_ID3D11DeviceContext_HSGetSamplers(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_HSGetSamplers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppSamplers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSamplers; _i++) {
+                            if (args._refs_ppSamplers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppSamplers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -14790,7 +15075,19 @@ npt_dispatch_ID3D11DeviceContext_HSGetConstantBuffers(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_HSGetConstantBuffers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -14966,7 +15263,19 @@ npt_dispatch_ID3D11DeviceContext_DSGetShaderResources(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_DSGetShaderResources_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppShaderResourceViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppShaderResourceViews; _i++) {
+                            if (args._refs_ppShaderResourceViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppShaderResourceViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -15167,7 +15476,21 @@ npt_dispatch_ID3D11DeviceContext_DSGetShader(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_DSGetShader_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppDomainShader.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppDomainShader.id);
+                    if (args._refs_ppClassInstances) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppClassInstances; _i++) {
+                            if (args._refs_ppClassInstances[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppClassInstances[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -15343,7 +15666,19 @@ npt_dispatch_ID3D11DeviceContext_DSGetSamplers(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_DSGetSamplers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppSamplers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSamplers; _i++) {
+                            if (args._refs_ppSamplers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppSamplers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -15519,7 +15854,19 @@ npt_dispatch_ID3D11DeviceContext_DSGetConstantBuffers(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_DSGetConstantBuffers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -15695,7 +16042,19 @@ npt_dispatch_ID3D11DeviceContext_CSGetShaderResources(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_CSGetShaderResources_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppShaderResourceViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppShaderResourceViews; _i++) {
+                            if (args._refs_ppShaderResourceViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppShaderResourceViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -15871,7 +16230,19 @@ npt_dispatch_ID3D11DeviceContext_CSGetUnorderedAccessViews(struct npt_dispatch_c
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_CSGetUnorderedAccessViews_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppUnorderedAccessViews) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppUnorderedAccessViews; _i++) {
+                            if (args._refs_ppUnorderedAccessViews[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppUnorderedAccessViews[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -16072,7 +16443,21 @@ npt_dispatch_ID3D11DeviceContext_CSGetShader(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_CSGetShader_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppComputeShader.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppComputeShader.id);
+                    if (args._refs_ppClassInstances) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppClassInstances; _i++) {
+                            if (args._refs_ppClassInstances[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppClassInstances[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -16248,7 +16633,19 @@ npt_dispatch_ID3D11DeviceContext_CSGetSamplers(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_CSGetSamplers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppSamplers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppSamplers; _i++) {
+                            if (args._refs_ppSamplers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppSamplers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -16424,7 +16821,19 @@ npt_dispatch_ID3D11DeviceContext_CSGetConstantBuffers(struct npt_dispatch_contex
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_CSGetConstantBuffers_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -17062,7 +17471,15 @@ npt_dispatch_ID3D11DeviceContext_FinishCommandList(struct npt_dispatch_context *
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext_FinishCommandList_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppCommandList.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppCommandList.id);
+                }
             }
         }
     }
@@ -18841,6 +19258,9 @@ struct npt_command_ID3D11DeviceContext1_VSGetConstantBuffers1 {
     /* Elements allocated for pNumConstants at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pNumConstants;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
@@ -18848,6 +19268,12 @@ npt_decode_ID3D11DeviceContext1_VSGetConstantBuffers1_args_temp(struct npt_cs_de
                                                                 struct npt_command_ID3D11DeviceContext1_VSGetConstantBuffers1 *args)
 {
     uint64_t _cnt_ppConstantBuffers = 0; int _has_cnt_ppConstantBuffers = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
@@ -18881,30 +19307,38 @@ npt_decode_ID3D11DeviceContext1_VSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
 
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pFirstConstant) return;
+            memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pFirstConstant = NULL;
         }
-        args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pFirstConstant) return;
-        memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pFirstConstant = NULL;
     }
-    args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pNumConstants) return;
+            memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pNumConstants = NULL;
         }
-        args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pNumConstants) return;
-        memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pNumConstants = NULL;
     }
-    args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
 }
 
 static inline void
@@ -18928,22 +19362,26 @@ npt_encode_ID3D11DeviceContext1_VSGetConstantBuffers1_reply(struct npt_cs_encode
     for (uint32_t _i = 0; _i < _n; _i++)
         npt_encode_npt_wire_object_ref(enc, &args->_refs_ppConstantBuffers[_i]);
 }
-    {
-        const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
-        if (args->pFirstConstant) {
-            npt_encode_array_count(enc, _n_pFirstConstant);
-            npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
+            if (args->pFirstConstant) {
+                npt_encode_array_count(enc, _n_pFirstConstant);
+                npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
-    {
-        const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
-        if (args->pNumConstants) {
-            npt_encode_array_count(enc, _n_pNumConstants);
-            npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
+            if (args->pNumConstants) {
+                npt_encode_array_count(enc, _n_pNumConstants);
+                npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -19036,7 +19474,19 @@ npt_dispatch_ID3D11DeviceContext1_VSGetConstantBuffers1(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext1_VSGetConstantBuffers1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -19067,6 +19517,9 @@ struct npt_command_ID3D11DeviceContext1_HSGetConstantBuffers1 {
     /* Elements allocated for pNumConstants at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pNumConstants;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
@@ -19074,6 +19527,12 @@ npt_decode_ID3D11DeviceContext1_HSGetConstantBuffers1_args_temp(struct npt_cs_de
                                                                 struct npt_command_ID3D11DeviceContext1_HSGetConstantBuffers1 *args)
 {
     uint64_t _cnt_ppConstantBuffers = 0; int _has_cnt_ppConstantBuffers = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
@@ -19107,30 +19566,38 @@ npt_decode_ID3D11DeviceContext1_HSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
 
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pFirstConstant) return;
+            memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pFirstConstant = NULL;
         }
-        args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pFirstConstant) return;
-        memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pFirstConstant = NULL;
     }
-    args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pNumConstants) return;
+            memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pNumConstants = NULL;
         }
-        args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pNumConstants) return;
-        memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pNumConstants = NULL;
     }
-    args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
 }
 
 static inline void
@@ -19154,22 +19621,26 @@ npt_encode_ID3D11DeviceContext1_HSGetConstantBuffers1_reply(struct npt_cs_encode
     for (uint32_t _i = 0; _i < _n; _i++)
         npt_encode_npt_wire_object_ref(enc, &args->_refs_ppConstantBuffers[_i]);
 }
-    {
-        const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
-        if (args->pFirstConstant) {
-            npt_encode_array_count(enc, _n_pFirstConstant);
-            npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
+            if (args->pFirstConstant) {
+                npt_encode_array_count(enc, _n_pFirstConstant);
+                npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
-    {
-        const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
-        if (args->pNumConstants) {
-            npt_encode_array_count(enc, _n_pNumConstants);
-            npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
+            if (args->pNumConstants) {
+                npt_encode_array_count(enc, _n_pNumConstants);
+                npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -19262,7 +19733,19 @@ npt_dispatch_ID3D11DeviceContext1_HSGetConstantBuffers1(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext1_HSGetConstantBuffers1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -19293,6 +19776,9 @@ struct npt_command_ID3D11DeviceContext1_DSGetConstantBuffers1 {
     /* Elements allocated for pNumConstants at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pNumConstants;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
@@ -19300,6 +19786,12 @@ npt_decode_ID3D11DeviceContext1_DSGetConstantBuffers1_args_temp(struct npt_cs_de
                                                                 struct npt_command_ID3D11DeviceContext1_DSGetConstantBuffers1 *args)
 {
     uint64_t _cnt_ppConstantBuffers = 0; int _has_cnt_ppConstantBuffers = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
@@ -19333,30 +19825,38 @@ npt_decode_ID3D11DeviceContext1_DSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
 
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pFirstConstant) return;
+            memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pFirstConstant = NULL;
         }
-        args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pFirstConstant) return;
-        memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pFirstConstant = NULL;
     }
-    args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pNumConstants) return;
+            memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pNumConstants = NULL;
         }
-        args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pNumConstants) return;
-        memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pNumConstants = NULL;
     }
-    args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
 }
 
 static inline void
@@ -19380,22 +19880,26 @@ npt_encode_ID3D11DeviceContext1_DSGetConstantBuffers1_reply(struct npt_cs_encode
     for (uint32_t _i = 0; _i < _n; _i++)
         npt_encode_npt_wire_object_ref(enc, &args->_refs_ppConstantBuffers[_i]);
 }
-    {
-        const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
-        if (args->pFirstConstant) {
-            npt_encode_array_count(enc, _n_pFirstConstant);
-            npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
+            if (args->pFirstConstant) {
+                npt_encode_array_count(enc, _n_pFirstConstant);
+                npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
-    {
-        const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
-        if (args->pNumConstants) {
-            npt_encode_array_count(enc, _n_pNumConstants);
-            npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
+            if (args->pNumConstants) {
+                npt_encode_array_count(enc, _n_pNumConstants);
+                npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -19488,7 +19992,19 @@ npt_dispatch_ID3D11DeviceContext1_DSGetConstantBuffers1(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext1_DSGetConstantBuffers1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -19519,6 +20035,9 @@ struct npt_command_ID3D11DeviceContext1_GSGetConstantBuffers1 {
     /* Elements allocated for pNumConstants at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pNumConstants;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
@@ -19526,6 +20045,12 @@ npt_decode_ID3D11DeviceContext1_GSGetConstantBuffers1_args_temp(struct npt_cs_de
                                                                 struct npt_command_ID3D11DeviceContext1_GSGetConstantBuffers1 *args)
 {
     uint64_t _cnt_ppConstantBuffers = 0; int _has_cnt_ppConstantBuffers = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
@@ -19559,30 +20084,38 @@ npt_decode_ID3D11DeviceContext1_GSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
 
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pFirstConstant) return;
+            memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pFirstConstant = NULL;
         }
-        args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pFirstConstant) return;
-        memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pFirstConstant = NULL;
     }
-    args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pNumConstants) return;
+            memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pNumConstants = NULL;
         }
-        args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pNumConstants) return;
-        memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pNumConstants = NULL;
     }
-    args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
 }
 
 static inline void
@@ -19606,22 +20139,26 @@ npt_encode_ID3D11DeviceContext1_GSGetConstantBuffers1_reply(struct npt_cs_encode
     for (uint32_t _i = 0; _i < _n; _i++)
         npt_encode_npt_wire_object_ref(enc, &args->_refs_ppConstantBuffers[_i]);
 }
-    {
-        const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
-        if (args->pFirstConstant) {
-            npt_encode_array_count(enc, _n_pFirstConstant);
-            npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
+            if (args->pFirstConstant) {
+                npt_encode_array_count(enc, _n_pFirstConstant);
+                npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
-    {
-        const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
-        if (args->pNumConstants) {
-            npt_encode_array_count(enc, _n_pNumConstants);
-            npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
+            if (args->pNumConstants) {
+                npt_encode_array_count(enc, _n_pNumConstants);
+                npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -19714,7 +20251,19 @@ npt_dispatch_ID3D11DeviceContext1_GSGetConstantBuffers1(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext1_GSGetConstantBuffers1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -19745,6 +20294,9 @@ struct npt_command_ID3D11DeviceContext1_PSGetConstantBuffers1 {
     /* Elements allocated for pNumConstants at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pNumConstants;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
@@ -19752,6 +20304,12 @@ npt_decode_ID3D11DeviceContext1_PSGetConstantBuffers1_args_temp(struct npt_cs_de
                                                                 struct npt_command_ID3D11DeviceContext1_PSGetConstantBuffers1 *args)
 {
     uint64_t _cnt_ppConstantBuffers = 0; int _has_cnt_ppConstantBuffers = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
@@ -19785,30 +20343,38 @@ npt_decode_ID3D11DeviceContext1_PSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
 
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pFirstConstant) return;
+            memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pFirstConstant = NULL;
         }
-        args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pFirstConstant) return;
-        memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pFirstConstant = NULL;
     }
-    args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pNumConstants) return;
+            memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pNumConstants = NULL;
         }
-        args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pNumConstants) return;
-        memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pNumConstants = NULL;
     }
-    args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
 }
 
 static inline void
@@ -19832,22 +20398,26 @@ npt_encode_ID3D11DeviceContext1_PSGetConstantBuffers1_reply(struct npt_cs_encode
     for (uint32_t _i = 0; _i < _n; _i++)
         npt_encode_npt_wire_object_ref(enc, &args->_refs_ppConstantBuffers[_i]);
 }
-    {
-        const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
-        if (args->pFirstConstant) {
-            npt_encode_array_count(enc, _n_pFirstConstant);
-            npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
+            if (args->pFirstConstant) {
+                npt_encode_array_count(enc, _n_pFirstConstant);
+                npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
-    {
-        const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
-        if (args->pNumConstants) {
-            npt_encode_array_count(enc, _n_pNumConstants);
-            npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
+            if (args->pNumConstants) {
+                npt_encode_array_count(enc, _n_pNumConstants);
+                npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -19940,7 +20510,19 @@ npt_dispatch_ID3D11DeviceContext1_PSGetConstantBuffers1(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext1_PSGetConstantBuffers1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -19971,6 +20553,9 @@ struct npt_command_ID3D11DeviceContext1_CSGetConstantBuffers1 {
     /* Elements allocated for pNumConstants at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pNumConstants;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
@@ -19978,6 +20563,12 @@ npt_decode_ID3D11DeviceContext1_CSGetConstantBuffers1_args_temp(struct npt_cs_de
                                                                 struct npt_command_ID3D11DeviceContext1_CSGetConstantBuffers1 *args)
 {
     uint64_t _cnt_ppConstantBuffers = 0; int _has_cnt_ppConstantBuffers = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->StartSlot);
     npt_decode_UINT(dec, &args->NumBuffers);
@@ -20011,30 +20602,38 @@ npt_decode_ID3D11DeviceContext1_CSGetConstantBuffers1_args_temp(struct npt_cs_de
 
 
 
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pFirstConstant) return;
+            memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pFirstConstant = NULL;
         }
-        args->pFirstConstant = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pFirstConstant) return;
-        memset(args->pFirstConstant, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pFirstConstant = NULL;
     }
-    args->_cap_pFirstConstant = args->pFirstConstant ? (uint64_t)(args->NumBuffers) : 0;
-    if (args->NumBuffers) {
-        if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->NumBuffers) {
+            if ((uint64_t)(args->NumBuffers) > (UINT64_C(64) << 20) / sizeof(UINT)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
+            if (!args->pNumConstants) return;
+            memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        } else {
+            args->pNumConstants = NULL;
         }
-        args->pNumConstants = npt_cs_decoder_alloc_temp_array(dec, sizeof(UINT), args->NumBuffers);
-        if (!args->pNumConstants) return;
-        memset(args->pNumConstants, 0, sizeof(UINT) * args->NumBuffers);
+        args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
     } else {
         args->pNumConstants = NULL;
     }
-    args->_cap_pNumConstants = args->pNumConstants ? (uint64_t)(args->NumBuffers) : 0;
 }
 
 static inline void
@@ -20058,22 +20657,26 @@ npt_encode_ID3D11DeviceContext1_CSGetConstantBuffers1_reply(struct npt_cs_encode
     for (uint32_t _i = 0; _i < _n; _i++)
         npt_encode_npt_wire_object_ref(enc, &args->_refs_ppConstantBuffers[_i]);
 }
-    {
-        const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
-        if (args->pFirstConstant) {
-            npt_encode_array_count(enc, _n_pFirstConstant);
-            npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pFirstConstant = (uint64_t)(args->NumBuffers) < args->_cap_pFirstConstant ? (uint64_t)(args->NumBuffers) : args->_cap_pFirstConstant;
+            if (args->pFirstConstant) {
+                npt_encode_array_count(enc, _n_pFirstConstant);
+                npt_encode_UINT_array(enc, args->pFirstConstant, _n_pFirstConstant);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
-    {
-        const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
-        if (args->pNumConstants) {
-            npt_encode_array_count(enc, _n_pNumConstants);
-            npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pNumConstants = (uint64_t)(args->NumBuffers) < args->_cap_pNumConstants ? (uint64_t)(args->NumBuffers) : args->_cap_pNumConstants;
+            if (args->pNumConstants) {
+                npt_encode_array_count(enc, _n_pNumConstants);
+                npt_encode_UINT_array(enc, args->pNumConstants, _n_pNumConstants);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -20166,7 +20769,19 @@ npt_dispatch_ID3D11DeviceContext1_CSGetConstantBuffers1(struct npt_dispatch_cont
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext1_CSGetConstantBuffers1_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._refs_ppConstantBuffers) {
+                        for (uint32_t _i = 0; _i < args._guest_id_count_ppConstantBuffers; _i++) {
+                            if (args._refs_ppConstantBuffers[_i].id)
+                                npt_cs_handle_release_guest_id(ctx, args._refs_ppConstantBuffers[_i].id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -20320,7 +20935,15 @@ npt_dispatch_ID3D11DeviceContext1_SwapDeviceContextState(struct npt_dispatch_con
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11DeviceContext1_SwapDeviceContextState_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppPreviousState.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppPreviousState.id);
+                }
             }
         }
     }

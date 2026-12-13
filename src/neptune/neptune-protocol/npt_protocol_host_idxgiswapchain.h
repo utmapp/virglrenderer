@@ -297,7 +297,15 @@ npt_dispatch_IDXGISwapChain_GetBuffer(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGISwapChain_GetBuffer_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppSurface.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppSurface.id);
+                }
             }
         }
     }
@@ -452,6 +460,9 @@ struct npt_command_IDXGISwapChain_GetFullscreenState {
      * context object table. */
     uint64_t _guest_id_ppTarget;
     struct npt_wire_object_ref _ref_ppTarget;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -459,6 +470,12 @@ static inline void
 npt_decode_IDXGISwapChain_GetFullscreenState_args_temp(struct npt_cs_decoder *dec,
                                                        struct npt_command_IDXGISwapChain_GetFullscreenState *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         uint64_t _gid;
@@ -473,9 +490,13 @@ npt_decode_IDXGISwapChain_GetFullscreenState_args_temp(struct npt_cs_decoder *de
         }
     }
     /* Allocate temp storage for output-only parameters */
-    args->pFullscreen = npt_cs_decoder_alloc_temp(dec, sizeof(BOOL));
-    if (!args->pFullscreen) return;
-    memset(args->pFullscreen, 0, sizeof(BOOL));
+    if (args->_present & (1u << 0)) {
+        args->pFullscreen = npt_cs_decoder_alloc_temp(dec, sizeof(BOOL));
+        if (!args->pFullscreen) return;
+        memset(args->pFullscreen, 0, sizeof(BOOL));
+    } else {
+        args->pFullscreen = NULL;
+    }
 
 }
 
@@ -494,8 +515,10 @@ npt_encode_IDXGISwapChain_GetFullscreenState_reply(struct npt_cs_encoder *enc,
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    if (npt_encode_simple_pointer(enc, args->pFullscreen))
-        npt_encode_BOOL(enc, args->pFullscreen);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pFullscreen))
+            npt_encode_BOOL(enc, args->pFullscreen);
+    }
 npt_encode_npt_wire_object_ref(enc, &args->_ref_ppTarget);
 }
 
@@ -581,7 +604,15 @@ npt_dispatch_IDXGISwapChain_GetFullscreenState(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGISwapChain_GetFullscreenState_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppTarget.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppTarget.id);
+                }
             }
         }
     }
@@ -1127,7 +1158,15 @@ npt_dispatch_IDXGISwapChain_GetContainingOutput(struct npt_dispatch_context *ctx
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGISwapChain_GetContainingOutput_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppOutput.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppOutput.id);
+                }
             }
         }
     }
@@ -1928,7 +1967,15 @@ npt_dispatch_IDXGISwapChain1_GetCoreWindow(struct npt_dispatch_context *ctx,
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGISwapChain1_GetCoreWindow_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppUnk.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppUnk.id);
+                }
             }
         }
     }
@@ -2335,7 +2382,15 @@ npt_dispatch_IDXGISwapChain1_GetRestrictToOutput(struct npt_dispatch_context *ct
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGISwapChain1_GetRestrictToOutput_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppRestrictToOutput.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppRestrictToOutput.id);
+                }
             }
         }
     }

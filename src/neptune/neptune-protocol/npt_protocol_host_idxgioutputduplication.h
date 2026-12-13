@@ -291,7 +291,15 @@ npt_dispatch_IDXGIOutputDuplication_AcquireNextFrame(struct npt_dispatch_context
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_IDXGIOutputDuplication_AcquireNextFrame_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppDesktopResource.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppDesktopResource.id);
+                }
             }
         }
     }
@@ -311,6 +319,9 @@ struct npt_command_IDXGIOutputDuplication_GetFrameDirtyRects {
     /* Elements allocated for pDirtyRectsBuffer at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pDirtyRectsBuffer;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -318,6 +329,12 @@ static inline void
 npt_decode_IDXGIOutputDuplication_GetFrameDirtyRects_args_temp(struct npt_cs_decoder *dec,
                                                                struct npt_command_IDXGIOutputDuplication_GetFrameDirtyRects *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->DirtyRectsBufferSize);
     /* Allocate temp storage for output-only parameters */
@@ -354,24 +371,28 @@ npt_encode_IDXGIOutputDuplication_GetFrameDirtyRects_reply(struct npt_cs_encoder
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    /* pDirtyRectsBuffer: array sized by output count 'pDirtyRectsBufferSizeRequired'.  On
-     * failure the host may have written the required count but left the
-     * array contents unpopulated, so only encode elements on success. */
-    if ((HRESULT)args->ret >= 0) {
-        {
-        const uint64_t _n_pDirtyRectsBuffer = (uint64_t)(*args->pDirtyRectsBufferSizeRequired) < args->_cap_pDirtyRectsBuffer ? (uint64_t)(*args->pDirtyRectsBufferSizeRequired) : args->_cap_pDirtyRectsBuffer;
-        if (args->pDirtyRectsBuffer) {
-            npt_encode_array_count(enc, _n_pDirtyRectsBuffer);
-            npt_encode_blob_array(enc, args->pDirtyRectsBuffer, _n_pDirtyRectsBuffer);
+    if (args->_present & (1u << 0)) {
+        /* pDirtyRectsBuffer: array sized by output count 'pDirtyRectsBufferSizeRequired'.  On
+         * failure the host may have written the required count but left the
+         * array contents unpopulated, so only encode elements on success. */
+        if ((HRESULT)args->ret >= 0) {
+            {
+            const uint64_t _n_pDirtyRectsBuffer = (uint64_t)(*args->pDirtyRectsBufferSizeRequired) < args->_cap_pDirtyRectsBuffer ? (uint64_t)(*args->pDirtyRectsBufferSizeRequired) : args->_cap_pDirtyRectsBuffer;
+            if (args->pDirtyRectsBuffer) {
+                npt_encode_array_count(enc, _n_pDirtyRectsBuffer);
+                npt_encode_blob_array(enc, args->pDirtyRectsBuffer, _n_pDirtyRectsBuffer);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
+        }
         } else {
             npt_encode_array_count(enc, 0);
         }
     }
-    } else {
-        npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        if (npt_encode_simple_pointer(enc, args->pDirtyRectsBufferSizeRequired))
+            npt_encode_UINT(enc, args->pDirtyRectsBufferSizeRequired);
     }
-    if (npt_encode_simple_pointer(enc, args->pDirtyRectsBufferSizeRequired))
-        npt_encode_UINT(enc, args->pDirtyRectsBufferSizeRequired);
 }
 
 static inline void
@@ -474,6 +495,9 @@ struct npt_command_IDXGIOutputDuplication_GetFrameMoveRects {
     /* Elements allocated for pMoveRectBuffer at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pMoveRectBuffer;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -481,6 +505,12 @@ static inline void
 npt_decode_IDXGIOutputDuplication_GetFrameMoveRects_args_temp(struct npt_cs_decoder *dec,
                                                               struct npt_command_IDXGIOutputDuplication_GetFrameMoveRects *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->MoveRectsBufferSize);
     /* Allocate temp storage for output-only parameters */
@@ -517,24 +547,28 @@ npt_encode_IDXGIOutputDuplication_GetFrameMoveRects_reply(struct npt_cs_encoder 
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    /* pMoveRectBuffer: array sized by output count 'pMoveRectsBufferSizeRequired'.  On
-     * failure the host may have written the required count but left the
-     * array contents unpopulated, so only encode elements on success. */
-    if ((HRESULT)args->ret >= 0) {
-        {
-        const uint64_t _n_pMoveRectBuffer = (uint64_t)(*args->pMoveRectsBufferSizeRequired) < args->_cap_pMoveRectBuffer ? (uint64_t)(*args->pMoveRectsBufferSizeRequired) : args->_cap_pMoveRectBuffer;
-        if (args->pMoveRectBuffer) {
-            npt_encode_array_count(enc, _n_pMoveRectBuffer);
-            npt_encode_blob_array(enc, args->pMoveRectBuffer, _n_pMoveRectBuffer);
+    if (args->_present & (1u << 0)) {
+        /* pMoveRectBuffer: array sized by output count 'pMoveRectsBufferSizeRequired'.  On
+         * failure the host may have written the required count but left the
+         * array contents unpopulated, so only encode elements on success. */
+        if ((HRESULT)args->ret >= 0) {
+            {
+            const uint64_t _n_pMoveRectBuffer = (uint64_t)(*args->pMoveRectsBufferSizeRequired) < args->_cap_pMoveRectBuffer ? (uint64_t)(*args->pMoveRectsBufferSizeRequired) : args->_cap_pMoveRectBuffer;
+            if (args->pMoveRectBuffer) {
+                npt_encode_array_count(enc, _n_pMoveRectBuffer);
+                npt_encode_blob_array(enc, args->pMoveRectBuffer, _n_pMoveRectBuffer);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
+        }
         } else {
             npt_encode_array_count(enc, 0);
         }
     }
-    } else {
-        npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        if (npt_encode_simple_pointer(enc, args->pMoveRectsBufferSizeRequired))
+            npt_encode_UINT(enc, args->pMoveRectsBufferSizeRequired);
     }
-    if (npt_encode_simple_pointer(enc, args->pMoveRectsBufferSizeRequired))
-        npt_encode_UINT(enc, args->pMoveRectsBufferSizeRequired);
 }
 
 static inline void
@@ -638,6 +672,9 @@ struct npt_command_IDXGIOutputDuplication_GetFramePointerShape {
     /* Elements allocated for pPointerShapeBuffer at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pPointerShapeBuffer;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -645,6 +682,12 @@ static inline void
 npt_decode_IDXGIOutputDuplication_GetFramePointerShape_args_temp(struct npt_cs_decoder *dec,
                                                                  struct npt_command_IDXGIOutputDuplication_GetFramePointerShape *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x7u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->PointerShapeBufferSize);
     /* Allocate temp storage for output-only parameters */
@@ -684,26 +727,32 @@ npt_encode_IDXGIOutputDuplication_GetFramePointerShape_reply(struct npt_cs_encod
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    /* pPointerShapeBuffer: array sized by output count 'pPointerShapeBufferSizeRequired'.  On
-     * failure the host may have written the required count but left the
-     * array contents unpopulated, so only encode elements on success. */
-    if ((HRESULT)args->ret >= 0) {
-        {
-        const uint64_t _n_pPointerShapeBuffer = (uint64_t)(*args->pPointerShapeBufferSizeRequired) < args->_cap_pPointerShapeBuffer ? (uint64_t)(*args->pPointerShapeBufferSizeRequired) : args->_cap_pPointerShapeBuffer;
-        if (args->pPointerShapeBuffer) {
-            npt_encode_array_count(enc, _n_pPointerShapeBuffer);
-            npt_encode_blob_array(enc, args->pPointerShapeBuffer, _n_pPointerShapeBuffer);
+    if (args->_present & (1u << 0)) {
+        /* pPointerShapeBuffer: array sized by output count 'pPointerShapeBufferSizeRequired'.  On
+         * failure the host may have written the required count but left the
+         * array contents unpopulated, so only encode elements on success. */
+        if ((HRESULT)args->ret >= 0) {
+            {
+            const uint64_t _n_pPointerShapeBuffer = (uint64_t)(*args->pPointerShapeBufferSizeRequired) < args->_cap_pPointerShapeBuffer ? (uint64_t)(*args->pPointerShapeBufferSizeRequired) : args->_cap_pPointerShapeBuffer;
+            if (args->pPointerShapeBuffer) {
+                npt_encode_array_count(enc, _n_pPointerShapeBuffer);
+                npt_encode_blob_array(enc, args->pPointerShapeBuffer, _n_pPointerShapeBuffer);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
+        }
         } else {
             npt_encode_array_count(enc, 0);
         }
     }
-    } else {
-        npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 1)) {
+        if (npt_encode_simple_pointer(enc, args->pPointerShapeBufferSizeRequired))
+            npt_encode_UINT(enc, args->pPointerShapeBufferSizeRequired);
     }
-    if (npt_encode_simple_pointer(enc, args->pPointerShapeBufferSizeRequired))
-        npt_encode_UINT(enc, args->pPointerShapeBufferSizeRequired);
-    if (npt_encode_simple_pointer(enc, args->pPointerShapeInfo))
-        npt_encode_DXGI_OUTDUPL_POINTER_SHAPE_INFO(enc, args->pPointerShapeInfo);
+    if (args->_present & (1u << 2)) {
+        if (npt_encode_simple_pointer(enc, args->pPointerShapeInfo))
+            npt_encode_DXGI_OUTDUPL_POINTER_SHAPE_INFO(enc, args->pPointerShapeInfo);
+    }
 }
 
 static inline void

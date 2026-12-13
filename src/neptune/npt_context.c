@@ -1262,6 +1262,15 @@ npt_cs_handle_register_failed_guest_id(struct npt_dispatch_context *dispatch,
                                       guest_id);
 }
 
+void
+npt_cs_handle_release_guest_id(struct npt_dispatch_context *dispatch,
+                               uint64_t guest_id)
+{
+   /* The call ran on this ring, and the guest learnt nothing of the id,
+    * so nothing else can name it: no ordering with other rings. */
+   npt_context_release_object(npt_context_from_dispatch(dispatch), guest_id);
+}
+
 /* ---------------------------------------------------------------------- */
 /* Deferred COM_RELEASE                                                   */
 /* ---------------------------------------------------------------------- */

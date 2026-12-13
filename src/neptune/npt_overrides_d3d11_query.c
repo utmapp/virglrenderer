@@ -44,8 +44,12 @@ npt_override_DC_GetData(struct npt_dispatch_context *dctx,
                         struct npt_command_ID3D11DeviceContext_GetData *args,
                         PFN_ID3D11DeviceContext_GetData original)
 {
+   /* A guest which asks only whether the query is done leaves pData out
+    * (its presence bit clear) whatever DataSize says: the API pairs a NULL
+    * pData with a DataSize of 0. */
    HRESULT hr = original(args->_self, args->pAsync, args->pData,
-                         args->DataSize, args->GetDataFlags);
+                         args->pData ? args->DataSize : 0,
+                         args->GetDataFlags);
    if (hr == 0 /* S_OK */) {
       struct npt_context *ctx = npt_context_from_dispatch(dctx);
       if (ctx)

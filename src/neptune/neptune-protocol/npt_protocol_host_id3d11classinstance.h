@@ -153,7 +153,15 @@ npt_dispatch_ID3D11ClassInstance_GetClassLinkage(struct npt_dispatch_context *ct
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11ClassInstance_GetClassLinkage_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppLinkage.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppLinkage.id);
+                }
             }
         }
     }
@@ -300,12 +308,21 @@ struct npt_command_ID3D11ClassInstance_GetInstanceName {
     /* Elements allocated for pInstanceName at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pInstanceName;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11ClassInstance_GetInstanceName_args_temp(struct npt_cs_decoder *dec,
                                                          struct npt_command_ID3D11ClassInstance_GetInstanceName *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     if (npt_decode_simple_pointer(dec)) {
         args->pBufferLength = npt_cs_decoder_alloc_temp(dec, sizeof(SIZE_T));
@@ -317,18 +334,22 @@ npt_decode_ID3D11ClassInstance_GetInstanceName_args_temp(struct npt_cs_decoder *
         return;
     }
     /* Allocate temp storage for output-only parameters */
-    if (*args->pBufferLength) {
-        if ((uint64_t)(*args->pBufferLength) > (UINT64_C(64) << 20) / sizeof(CHAR)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pBufferLength) {
+            if ((uint64_t)(*args->pBufferLength) > (UINT64_C(64) << 20) / sizeof(CHAR)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pInstanceName = npt_cs_decoder_alloc_temp_array(dec, sizeof(CHAR), *args->pBufferLength);
+            if (!args->pInstanceName) return;
+            memset(args->pInstanceName, 0, sizeof(CHAR) * *args->pBufferLength);
+        } else {
+            args->pInstanceName = NULL;
         }
-        args->pInstanceName = npt_cs_decoder_alloc_temp_array(dec, sizeof(CHAR), *args->pBufferLength);
-        if (!args->pInstanceName) return;
-        memset(args->pInstanceName, 0, sizeof(CHAR) * *args->pBufferLength);
+        args->_cap_pInstanceName = args->pInstanceName ? (uint64_t)(*args->pBufferLength) : 0;
     } else {
         args->pInstanceName = NULL;
     }
-    args->_cap_pInstanceName = args->pInstanceName ? (uint64_t)(*args->pBufferLength) : 0;
 
 }
 
@@ -347,13 +368,15 @@ npt_encode_ID3D11ClassInstance_GetInstanceName_reply(struct npt_cs_encoder *enc,
         .cmd_return = 0,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pInstanceName = (uint64_t)(*args->pBufferLength) < args->_cap_pInstanceName ? (uint64_t)(*args->pBufferLength) : args->_cap_pInstanceName;
-        if (args->pInstanceName) {
-            npt_encode_array_count(enc, _n_pInstanceName);
-            npt_encode_CHAR_array(enc, args->pInstanceName, _n_pInstanceName);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pInstanceName = (uint64_t)(*args->pBufferLength) < args->_cap_pInstanceName ? (uint64_t)(*args->pBufferLength) : args->_cap_pInstanceName;
+            if (args->pInstanceName) {
+                npt_encode_array_count(enc, _n_pInstanceName);
+                npt_encode_CHAR_array(enc, args->pInstanceName, _n_pInstanceName);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
     if (npt_encode_simple_pointer(enc, args->pBufferLength))
@@ -459,12 +482,21 @@ struct npt_command_ID3D11ClassInstance_GetTypeName {
     /* Elements allocated for pTypeName at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pTypeName;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11ClassInstance_GetTypeName_args_temp(struct npt_cs_decoder *dec,
                                                      struct npt_command_ID3D11ClassInstance_GetTypeName *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     if (npt_decode_simple_pointer(dec)) {
         args->pBufferLength = npt_cs_decoder_alloc_temp(dec, sizeof(SIZE_T));
@@ -476,18 +508,22 @@ npt_decode_ID3D11ClassInstance_GetTypeName_args_temp(struct npt_cs_decoder *dec,
         return;
     }
     /* Allocate temp storage for output-only parameters */
-    if (*args->pBufferLength) {
-        if ((uint64_t)(*args->pBufferLength) > (UINT64_C(64) << 20) / sizeof(CHAR)) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 0)) {
+        if (*args->pBufferLength) {
+            if ((uint64_t)(*args->pBufferLength) > (UINT64_C(64) << 20) / sizeof(CHAR)) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pTypeName = npt_cs_decoder_alloc_temp_array(dec, sizeof(CHAR), *args->pBufferLength);
+            if (!args->pTypeName) return;
+            memset(args->pTypeName, 0, sizeof(CHAR) * *args->pBufferLength);
+        } else {
+            args->pTypeName = NULL;
         }
-        args->pTypeName = npt_cs_decoder_alloc_temp_array(dec, sizeof(CHAR), *args->pBufferLength);
-        if (!args->pTypeName) return;
-        memset(args->pTypeName, 0, sizeof(CHAR) * *args->pBufferLength);
+        args->_cap_pTypeName = args->pTypeName ? (uint64_t)(*args->pBufferLength) : 0;
     } else {
         args->pTypeName = NULL;
     }
-    args->_cap_pTypeName = args->pTypeName ? (uint64_t)(*args->pBufferLength) : 0;
 
 }
 
@@ -506,13 +542,15 @@ npt_encode_ID3D11ClassInstance_GetTypeName_reply(struct npt_cs_encoder *enc,
         .cmd_return = 0,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pTypeName = (uint64_t)(*args->pBufferLength) < args->_cap_pTypeName ? (uint64_t)(*args->pBufferLength) : args->_cap_pTypeName;
-        if (args->pTypeName) {
-            npt_encode_array_count(enc, _n_pTypeName);
-            npt_encode_CHAR_array(enc, args->pTypeName, _n_pTypeName);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pTypeName = (uint64_t)(*args->pBufferLength) < args->_cap_pTypeName ? (uint64_t)(*args->pBufferLength) : args->_cap_pTypeName;
+            if (args->pTypeName) {
+                npt_encode_array_count(enc, _n_pTypeName);
+                npt_encode_CHAR_array(enc, args->pTypeName, _n_pTypeName);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
     if (npt_encode_simple_pointer(enc, args->pBufferLength))

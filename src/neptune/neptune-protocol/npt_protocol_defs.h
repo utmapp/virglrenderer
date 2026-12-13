@@ -18,6 +18,9 @@
  */
 #include "npt_cs.h"
 
+#include <stddef.h>
+#include <string.h>
+
 /* ================================================================== */
 /* Command/reply headers                                               */
 /* ================================================================== */
@@ -30,12 +33,40 @@ struct npt_command_header {
     uint32_t reserved;
 };
 
+/* 16 bytes, so what follows a reply header (a transport reply's 64-bit
+ * fields) sits at the same offset for a 32-bit and a 64-bit end. */
 struct npt_reply_header {
     uint32_t cmd_type;
     uint32_t cmd_return;
+    uint32_t reply_flags;  /* NPT_REPLY_FLAG_* */
+    uint32_t reserved;     /* 0 */
 };
 
 #define NPT_CMD_FLAG_REPLY  0x1u
+
+/* The host cut the reply at the window the guest gave it: whatever did
+ * not fit is gone.  The guest fails the call instead of handing back
+ * part of its outputs. */
+#define NPT_REPLY_FLAG_TRUNCATED  0x1u
+
+/* For the host, where its encoder cuts a reply at the window: mark the
+ * reply that starts at `reply`, `written` bytes of which are in the
+ * window.  A reply whose header did not fit is not marked; its guest
+ * finds no header it recognises and fails the call on that.  Plain
+ * loads and stores: the window is shared memory a guest may map
+ * write-combined. */
+static inline void
+npt_reply_mark_truncated(void *reply, size_t written)
+{
+    uint8_t *flags_at = (uint8_t *)reply + offsetof(struct npt_reply_header,
+                                                    reply_flags);
+    uint32_t flags;
+    if (written < sizeof(struct npt_reply_header))
+        return;
+    memcpy(&flags, flags_at, sizeof(flags));
+    flags |= NPT_REPLY_FLAG_TRUNCATED;
+    memcpy(flags_at, &flags, sizeof(flags));
+}
 
 /*
  * One returned COM object in the reply of a method whose registry entry

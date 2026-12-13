@@ -177,7 +177,15 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoDecoder(struct npt_dispatch_context *c
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateVideoDecoder_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppDecoder)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppDecoder);
+                }
             }
         }
     }
@@ -336,7 +344,15 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessor(struct npt_dispatch_context 
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateVideoProcessor_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppVideoProcessor)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppVideoProcessor);
+                }
             }
         }
     }
@@ -485,7 +501,15 @@ npt_dispatch_ID3D11VideoDevice_CreateAuthenticatedChannel(struct npt_dispatch_co
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateAuthenticatedChannel_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppAuthenticatedChannel)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppAuthenticatedChannel);
+                }
             }
         }
     }
@@ -662,7 +686,15 @@ npt_dispatch_ID3D11VideoDevice_CreateCryptoSession(struct npt_dispatch_context *
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateCryptoSession_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppCryptoSession)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppCryptoSession);
+                }
             }
         }
     }
@@ -829,7 +861,15 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoDecoderOutputView(struct npt_dispatch_
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateVideoDecoderOutputView_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppVDOVView)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppVDOVView);
+                }
             }
         }
     }
@@ -1006,7 +1046,15 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessorInputView(struct npt_dispatch
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateVideoProcessorInputView_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppVPIView)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppVPIView);
+                }
             }
         }
     }
@@ -1183,7 +1231,15 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessorOutputView(struct npt_dispatc
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateVideoProcessorOutputView_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppVPOView)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppVPOView);
+                }
             }
         }
     }
@@ -1340,7 +1396,15 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessorEnumerator(struct npt_dispatc
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D11VideoDevice_CreateVideoProcessorEnumerator_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppEnum)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppEnum);
+                }
             }
         }
     }
@@ -3306,6 +3370,9 @@ struct npt_command_ID3D11VideoDevice2_CheckFeatureSupport {
     /* Elements allocated for pFeatureSupportData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pFeatureSupportData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -3313,6 +3380,12 @@ static inline void
 npt_decode_ID3D11VideoDevice2_CheckFeatureSupport_args_temp(struct npt_cs_decoder *dec,
                                                             struct npt_command_ID3D11VideoDevice2_CheckFeatureSupport *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_D3D11_FEATURE_VIDEO(dec, &args->Feature);
     npt_decode_UINT(dec, &args->FeatureSupportDataSize);
@@ -3348,13 +3421,15 @@ npt_encode_ID3D11VideoDevice2_CheckFeatureSupport_reply(struct npt_cs_encoder *e
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pFeatureSupportData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->FeatureSupportDataSize) < args->_cap_pFeatureSupportData ? (uint64_t)(args->FeatureSupportDataSize) : args->_cap_pFeatureSupportData);
-        if (args->pFeatureSupportData) {
-            npt_encode_array_count(enc, _n_pFeatureSupportData);
-            npt_encode_blob_array(enc, args->pFeatureSupportData, _n_pFeatureSupportData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pFeatureSupportData = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->FeatureSupportDataSize) < args->_cap_pFeatureSupportData ? (uint64_t)(args->FeatureSupportDataSize) : args->_cap_pFeatureSupportData);
+            if (args->pFeatureSupportData) {
+                npt_encode_array_count(enc, _n_pFeatureSupportData);
+                npt_encode_blob_array(enc, args->pFeatureSupportData, _n_pFeatureSupportData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }

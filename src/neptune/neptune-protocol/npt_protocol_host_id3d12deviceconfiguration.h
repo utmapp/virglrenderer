@@ -154,6 +154,9 @@ struct npt_command_ID3D12DeviceConfiguration_GetEnabledExperimentalFeatures {
     /* Elements allocated for pGuids at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pGuids;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -161,6 +164,12 @@ static inline void
 npt_decode_ID3D12DeviceConfiguration_GetEnabledExperimentalFeatures_args_temp(struct npt_cs_decoder *dec,
                                                                               struct npt_command_ID3D12DeviceConfiguration_GetEnabledExperimentalFeatures *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     npt_decode_UINT(dec, &args->NumGuids);
     /* Allocate temp storage for output-only parameters */
@@ -194,14 +203,16 @@ npt_encode_ID3D12DeviceConfiguration_GetEnabledExperimentalFeatures_reply(struct
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pGuids = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumGuids) < args->_cap_pGuids ? (uint64_t)(args->NumGuids) : args->_cap_pGuids);
-        if (args->pGuids) {
-            npt_encode_array_count(enc, _n_pGuids);
-            for (uint32_t _i = 0; _i < (uint32_t)(_n_pGuids); _i++)
-                npt_encode_GUID(enc, &args->pGuids[_i]);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pGuids = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->NumGuids) < args->_cap_pGuids ? (uint64_t)(args->NumGuids) : args->_cap_pGuids);
+            if (args->pGuids) {
+                npt_encode_array_count(enc, _n_pGuids);
+                for (uint32_t _i = 0; _i < (uint32_t)(_n_pGuids); _i++)
+                    npt_encode_GUID(enc, &args->pGuids[_i]);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -467,7 +478,17 @@ npt_dispatch_ID3D12DeviceConfiguration_SerializeVersionedRootSignature(struct np
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D12DeviceConfiguration_SerializeVersionedRootSignature_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._ref_ppResult.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppResult.id);
+                    if (args._ref_ppError.id)
+                        npt_cs_handle_release_guest_id(ctx, args._ref_ppError.id);
+                }
             }
         }
     }
@@ -646,7 +667,15 @@ npt_dispatch_ID3D12DeviceConfiguration_CreateVersionedRootSignatureDeserializer(
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D12DeviceConfiguration_CreateVersionedRootSignatureDeserializer_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppvDeserializer)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppvDeserializer);
+                }
             }
         }
     }
@@ -837,7 +866,15 @@ npt_dispatch_ID3D12DeviceConfiguration1_CreateVersionedRootSignatureDeserializer
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D12DeviceConfiguration1_CreateVersionedRootSignatureDeserializerFromSubobjectInLibrary_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppvDeserializer)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppvDeserializer);
+                }
             }
         }
     }

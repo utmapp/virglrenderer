@@ -2460,6 +2460,9 @@ struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputExtension {
     /* Elements allocated for pData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     APP_DEPRECATED_HRESULT ret;
 };
 
@@ -2467,6 +2470,12 @@ static inline void
 npt_decode_ID3D11VideoContext_VideoProcessorGetOutputExtension_args_temp(struct npt_cs_decoder *dec,
                                                                          struct npt_command_ID3D11VideoContext_VideoProcessorGetOutputExtension *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -2519,13 +2528,15 @@ npt_encode_ID3D11VideoContext_VideoProcessorGetOutputExtension_reply(struct npt_
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pData = (uint64_t)(args->DataSize) < args->_cap_pData ? (uint64_t)(args->DataSize) : args->_cap_pData;
-        if (args->pData) {
-            npt_encode_array_count(enc, _n_pData);
-            npt_encode_blob_array(enc, args->pData, _n_pData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pData = (uint64_t)(args->DataSize) < args->_cap_pData ? (uint64_t)(args->DataSize) : args->_cap_pData;
+            if (args->pData) {
+                npt_encode_array_count(enc, _n_pData);
+                npt_encode_blob_array(enc, args->pData, _n_pData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -5404,12 +5415,21 @@ struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamPalette {
     /* Elements allocated for pEntries at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pEntries;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11VideoContext_VideoProcessorGetStreamPalette_args_temp(struct npt_cs_decoder *dec,
                                                                        struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamPalette *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -5454,13 +5474,15 @@ npt_encode_ID3D11VideoContext_VideoProcessorGetStreamPalette_reply(struct npt_cs
         .cmd_return = 0,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pEntries = (uint64_t)(args->Count) < args->_cap_pEntries ? (uint64_t)(args->Count) : args->_cap_pEntries;
-        if (args->pEntries) {
-            npt_encode_array_count(enc, _n_pEntries);
-            npt_encode_UINT_array(enc, args->pEntries, _n_pEntries);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pEntries = (uint64_t)(args->Count) < args->_cap_pEntries ? (uint64_t)(args->Count) : args->_cap_pEntries;
+            if (args->pEntries) {
+                npt_encode_array_count(enc, _n_pEntries);
+                npt_encode_UINT_array(enc, args->pEntries, _n_pEntries);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -6330,6 +6352,9 @@ struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamExtension {
     /* Elements allocated for pData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     APP_DEPRECATED_HRESULT ret;
 };
 
@@ -6337,6 +6362,12 @@ static inline void
 npt_decode_ID3D11VideoContext_VideoProcessorGetStreamExtension_args_temp(struct npt_cs_decoder *dec,
                                                                          struct npt_command_ID3D11VideoContext_VideoProcessorGetStreamExtension *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -6391,13 +6422,15 @@ npt_encode_ID3D11VideoContext_VideoProcessorGetStreamExtension_reply(struct npt_
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pData = (uint64_t)(args->DataSize) < args->_cap_pData ? (uint64_t)(args->DataSize) : args->_cap_pData;
-        if (args->pData) {
-            npt_encode_array_count(enc, _n_pData);
-            npt_encode_blob_array(enc, args->pData, _n_pData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pData = (uint64_t)(args->DataSize) < args->_cap_pData ? (uint64_t)(args->DataSize) : args->_cap_pData;
+            if (args->pData) {
+                npt_encode_array_count(enc, _n_pData);
+                npt_encode_blob_array(enc, args->pData, _n_pData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -7216,12 +7249,21 @@ struct npt_command_ID3D11VideoContext_StartSessionKeyRefresh {
     /* Elements allocated for pRandomNumber at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pRandomNumber;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11VideoContext_StartSessionKeyRefresh_args_temp(struct npt_cs_decoder *dec,
                                                                struct npt_command_ID3D11VideoContext_StartSessionKeyRefresh *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -7264,13 +7306,15 @@ npt_encode_ID3D11VideoContext_StartSessionKeyRefresh_reply(struct npt_cs_encoder
         .cmd_return = 0,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pRandomNumber = (uint64_t)(args->RandomNumberSize) < args->_cap_pRandomNumber ? (uint64_t)(args->RandomNumberSize) : args->_cap_pRandomNumber;
-        if (args->pRandomNumber) {
-            npt_encode_array_count(enc, _n_pRandomNumber);
-            npt_encode_blob_array(enc, args->pRandomNumber, _n_pRandomNumber);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pRandomNumber = (uint64_t)(args->RandomNumberSize) < args->_cap_pRandomNumber ? (uint64_t)(args->RandomNumberSize) : args->_cap_pRandomNumber;
+            if (args->pRandomNumber) {
+                npt_encode_array_count(enc, _n_pRandomNumber);
+                npt_encode_blob_array(enc, args->pRandomNumber, _n_pRandomNumber);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -7506,6 +7550,9 @@ struct npt_command_ID3D11VideoContext_GetEncryptionBltKey {
     /* Elements allocated for pReadbackKey at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pReadbackKey;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -7513,6 +7560,12 @@ static inline void
 npt_decode_ID3D11VideoContext_GetEncryptionBltKey_args_temp(struct npt_cs_decoder *dec,
                                                             struct npt_command_ID3D11VideoContext_GetEncryptionBltKey *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -7555,13 +7608,15 @@ npt_encode_ID3D11VideoContext_GetEncryptionBltKey_reply(struct npt_cs_encoder *e
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pReadbackKey = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->KeySize) < args->_cap_pReadbackKey ? (uint64_t)(args->KeySize) : args->_cap_pReadbackKey);
-        if (args->pReadbackKey) {
-            npt_encode_array_count(enc, _n_pReadbackKey);
-            npt_encode_blob_array(enc, args->pReadbackKey, _n_pReadbackKey);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pReadbackKey = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->KeySize) < args->_cap_pReadbackKey ? (uint64_t)(args->KeySize) : args->_cap_pReadbackKey);
+            if (args->pReadbackKey) {
+                npt_encode_array_count(enc, _n_pReadbackKey);
+                npt_encode_blob_array(enc, args->pReadbackKey, _n_pReadbackKey);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -7827,6 +7882,9 @@ struct npt_command_ID3D11VideoContext_QueryAuthenticatedChannel {
     /* Elements allocated for pOutput at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pOutput;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
     HRESULT ret;
 };
 
@@ -7835,6 +7893,12 @@ npt_decode_ID3D11VideoContext_QueryAuthenticatedChannel_args_temp(struct npt_cs_
                                                                   struct npt_command_ID3D11VideoContext_QueryAuthenticatedChannel *args)
 {
     uint64_t _cnt_pInput = 0; int _has_cnt_pInput = -1;
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x1u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -7895,13 +7959,15 @@ npt_encode_ID3D11VideoContext_QueryAuthenticatedChannel_reply(struct npt_cs_enco
         .cmd_return = (uint32_t)args->ret,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    {
-        const uint64_t _n_pOutput = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->OutputSize) < args->_cap_pOutput ? (uint64_t)(args->OutputSize) : args->_cap_pOutput);
-        if (args->pOutput) {
-            npt_encode_array_count(enc, _n_pOutput);
-            npt_encode_blob_array(enc, args->pOutput, _n_pOutput);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        {
+            const uint64_t _n_pOutput = ((HRESULT)args->ret < 0) ? 0 : ((uint64_t)(args->OutputSize) < args->_cap_pOutput ? (uint64_t)(args->OutputSize) : args->_cap_pOutput);
+            if (args->pOutput) {
+                npt_encode_array_count(enc, _n_pOutput);
+                npt_encode_blob_array(enc, args->pOutput, _n_pOutput);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -10638,12 +10704,21 @@ struct npt_command_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData {
     /* Elements allocated for pMetaData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pMetaData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData_args_temp(struct npt_cs_decoder *dec,
                                                                             struct npt_command_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -10657,18 +10732,22 @@ npt_decode_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData_args_temp(stru
     if (!args->pType) return;
     memset(args->pType, 0, sizeof(DXGI_HDR_METADATA_TYPE));
 
-    if (args->Size) {
-        if ((uint64_t)(args->Size) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->Size) {
+            if ((uint64_t)(args->Size) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pMetaData = npt_cs_decoder_alloc_temp(dec, args->Size);
+            if (!args->pMetaData) return;
+            memset(args->pMetaData, 0, args->Size);
+        } else {
+            args->pMetaData = NULL;
         }
-        args->pMetaData = npt_cs_decoder_alloc_temp(dec, args->Size);
-        if (!args->pMetaData) return;
-        memset(args->pMetaData, 0, args->Size);
+        args->_cap_pMetaData = args->pMetaData ? (uint64_t)(args->Size) : 0;
     } else {
         args->pMetaData = NULL;
     }
-    args->_cap_pMetaData = args->pMetaData ? (uint64_t)(args->Size) : 0;
 }
 
 static inline void
@@ -10689,15 +10768,19 @@ npt_encode_ID3D11VideoContext2_VideoProcessorGetOutputHDRMetaData_reply(struct n
         .cmd_return = 0,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    if (npt_encode_simple_pointer(enc, args->pType))
-        npt_encode_DXGI_HDR_METADATA_TYPE(enc, args->pType);
-    {
-        const uint64_t _n_pMetaData = (uint64_t)(args->Size) < args->_cap_pMetaData ? (uint64_t)(args->Size) : args->_cap_pMetaData;
-        if (args->pMetaData) {
-            npt_encode_array_count(enc, _n_pMetaData);
-            npt_encode_blob_array(enc, args->pMetaData, _n_pMetaData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pType))
+            npt_encode_DXGI_HDR_METADATA_TYPE(enc, args->pType);
+    }
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pMetaData = (uint64_t)(args->Size) < args->_cap_pMetaData ? (uint64_t)(args->Size) : args->_cap_pMetaData;
+            if (args->pMetaData) {
+                npt_encode_array_count(enc, _n_pMetaData);
+                npt_encode_blob_array(enc, args->pMetaData, _n_pMetaData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }
@@ -10961,12 +11044,21 @@ struct npt_command_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData {
     /* Elements allocated for pMetaData at decode; the reply never
      * encodes more, whatever count the callee wrote back. */
     uint64_t _cap_pMetaData;
+    /* Presence word: bit i set when the caller wants the i-th output it
+     * covers (npt_registry.presence_params). */
+    uint32_t _present;
 };
 
 static inline void
 npt_decode_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData_args_temp(struct npt_cs_decoder *dec,
                                                                             struct npt_command_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData *args)
 {
+    /* The outputs the caller wants: the presence word leads the body */
+    npt_decode_uint32_t(dec, &args->_present);
+    if (args->_present & ~0x3u) {
+        npt_cs_decoder_set_fatal(dec);
+        return;
+    }
     /* Decode input parameters from the wire */
     {
         npt_object_id _id;
@@ -10982,18 +11074,22 @@ npt_decode_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData_args_temp(stru
     if (!args->pType) return;
     memset(args->pType, 0, sizeof(DXGI_HDR_METADATA_TYPE));
 
-    if (args->Size) {
-        if ((uint64_t)(args->Size) > (UINT64_C(64) << 20) / 1) {
-            npt_cs_decoder_set_fatal(dec);
-            return;
+    if (args->_present & (1u << 1)) {
+        if (args->Size) {
+            if ((uint64_t)(args->Size) > (UINT64_C(64) << 20) / 1) {
+                npt_cs_decoder_set_fatal(dec);
+                return;
+            }
+            args->pMetaData = npt_cs_decoder_alloc_temp(dec, args->Size);
+            if (!args->pMetaData) return;
+            memset(args->pMetaData, 0, args->Size);
+        } else {
+            args->pMetaData = NULL;
         }
-        args->pMetaData = npt_cs_decoder_alloc_temp(dec, args->Size);
-        if (!args->pMetaData) return;
-        memset(args->pMetaData, 0, args->Size);
+        args->_cap_pMetaData = args->pMetaData ? (uint64_t)(args->Size) : 0;
     } else {
         args->pMetaData = NULL;
     }
-    args->_cap_pMetaData = args->pMetaData ? (uint64_t)(args->Size) : 0;
 }
 
 static inline void
@@ -11014,15 +11110,19 @@ npt_encode_ID3D11VideoContext2_VideoProcessorGetStreamHDRMetaData_reply(struct n
         .cmd_return = 0,
     };
     npt_cs_encoder_write(enc, sizeof(_reply), &_reply, sizeof(_reply));
-    if (npt_encode_simple_pointer(enc, args->pType))
-        npt_encode_DXGI_HDR_METADATA_TYPE(enc, args->pType);
-    {
-        const uint64_t _n_pMetaData = (uint64_t)(args->Size) < args->_cap_pMetaData ? (uint64_t)(args->Size) : args->_cap_pMetaData;
-        if (args->pMetaData) {
-            npt_encode_array_count(enc, _n_pMetaData);
-            npt_encode_blob_array(enc, args->pMetaData, _n_pMetaData);
-        } else {
-            npt_encode_array_count(enc, 0);
+    if (args->_present & (1u << 0)) {
+        if (npt_encode_simple_pointer(enc, args->pType))
+            npt_encode_DXGI_HDR_METADATA_TYPE(enc, args->pType);
+    }
+    if (args->_present & (1u << 1)) {
+        {
+            const uint64_t _n_pMetaData = (uint64_t)(args->Size) < args->_cap_pMetaData ? (uint64_t)(args->Size) : args->_cap_pMetaData;
+            if (args->pMetaData) {
+                npt_encode_array_count(enc, _n_pMetaData);
+                npt_encode_blob_array(enc, args->pMetaData, _n_pMetaData);
+            } else {
+                npt_encode_array_count(enc, 0);
+            }
         }
     }
 }

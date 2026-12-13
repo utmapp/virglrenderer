@@ -32,7 +32,6 @@ struct npt_command_IDXGIKeyedMutex_AcquireSync;
 struct npt_command_IDXGIKeyedMutex_ReleaseSync;
 struct npt_command_IDXGISurface_GetDesc;
 struct npt_command_IDXGISurface_Unmap;
-struct npt_command_IDXGISurface1_GetDC;
 struct npt_command_IDXGISurface1_ReleaseDC;
 struct npt_command_IDXGIAdapter_EnumOutputs;
 struct npt_command_IDXGIAdapter_GetDesc;
@@ -205,7 +204,6 @@ struct npt_command_ID3D11DeviceContext_PSSetSamplers;
 struct npt_command_ID3D11DeviceContext_VSSetShader;
 struct npt_command_ID3D11DeviceContext_DrawIndexed;
 struct npt_command_ID3D11DeviceContext_Draw;
-struct npt_command_ID3D11DeviceContext_Map;
 struct npt_command_ID3D11DeviceContext_Unmap;
 struct npt_command_ID3D11DeviceContext_PSSetConstantBuffers;
 struct npt_command_ID3D11DeviceContext_IASetInputLayout;
@@ -530,7 +528,6 @@ struct npt_command_ID3D11Device3_CreateQuery1;
 struct npt_command_ID3D11Device3_GetImmediateContext3;
 struct npt_command_ID3D11Device3_CreateDeferredContext3;
 struct npt_command_ID3D11Device3_WriteToSubresource;
-struct npt_command_ID3D11Device3_ReadFromSubresource;
 struct npt_command_ID3D11Device4_RegisterDeviceRemovedEvent;
 struct npt_command_ID3D11Device4_UnregisterDeviceRemoved;
 struct npt_command_ID3D11Device5_OpenSharedFence;
@@ -553,7 +550,6 @@ struct npt_command_ID3D11On12Device_AcquireWrappedResources;
 struct npt_command_ID3D11On12Device1_GetD3D12Device;
 struct npt_command_ID3D11On12Device2_UnwrapUnderlyingResource;
 struct npt_command_ID3D11On12Device2_ReturnUnderlyingResource;
-struct npt_command_ID3D12VersionedRootSignatureDeserializer_GetRootSignatureDescAtVersion;
 struct npt_command_ID3D12Object_GetPrivateData;
 struct npt_command_ID3D12Object_SetPrivateData;
 struct npt_command_ID3D12Object_SetPrivateDataInterface;
@@ -565,7 +561,6 @@ struct npt_command_ID3D12Resource_Unmap;
 struct npt_command_ID3D12Resource_GetDesc;
 struct npt_command_ID3D12Resource_GetGPUVirtualAddress;
 struct npt_command_ID3D12Resource_WriteToSubresource;
-struct npt_command_ID3D12Resource_ReadFromSubresource;
 struct npt_command_ID3D12Resource_GetHeapProperties;
 struct npt_command_ID3D12CommandAllocator_Reset;
 struct npt_command_ID3D12Fence_GetCompletedValue;
@@ -718,18 +713,14 @@ struct npt_command_ID3D12StateObjectProperties1_GetProgramIdentifier;
 struct npt_command_ID3D12WorkGraphProperties_GetNumWorkGraphs;
 struct npt_command_ID3D12WorkGraphProperties_GetWorkGraphIndex;
 struct npt_command_ID3D12WorkGraphProperties_GetNumNodes;
-struct npt_command_ID3D12WorkGraphProperties_GetNodeID;
 struct npt_command_ID3D12WorkGraphProperties_GetNodeIndex;
 struct npt_command_ID3D12WorkGraphProperties_GetNodeLocalRootArgumentsTableIndex;
 struct npt_command_ID3D12WorkGraphProperties_GetNumEntrypoints;
-struct npt_command_ID3D12WorkGraphProperties_GetEntrypointID;
 struct npt_command_ID3D12WorkGraphProperties_GetEntrypointIndex;
 struct npt_command_ID3D12WorkGraphProperties_GetEntrypointRecordSizeInBytes;
 struct npt_command_ID3D12WorkGraphProperties_GetWorkGraphMemoryRequirements;
 struct npt_command_ID3D12Device5_CreateLifetimeTracker;
 struct npt_command_ID3D12Device5_RemoveDevice;
-struct npt_command_ID3D12Device5_EnumerateMetaCommands;
-struct npt_command_ID3D12Device5_EnumerateMetaCommandParameters;
 struct npt_command_ID3D12Device5_CreateMetaCommand;
 struct npt_command_ID3D12Device5_CreateStateObject;
 struct npt_command_ID3D12Device5_GetRaytracingAccelerationStructurePrebuildInfo;
@@ -739,11 +730,6 @@ struct npt_command_ID3D12DeviceRemovedExtendedDataSettings_SetPageFaultEnablemen
 struct npt_command_ID3D12DeviceRemovedExtendedDataSettings_SetWatsonDumpEnablement;
 struct npt_command_ID3D12DeviceRemovedExtendedDataSettings1_SetBreadcrumbContextEnablement;
 struct npt_command_ID3D12DeviceRemovedExtendedDataSettings2_UseMarkersOnlyAutoBreadcrumbs;
-struct npt_command_ID3D12DeviceRemovedExtendedData_GetAutoBreadcrumbsOutput;
-struct npt_command_ID3D12DeviceRemovedExtendedData_GetPageFaultAllocationOutput;
-struct npt_command_ID3D12DeviceRemovedExtendedData1_GetAutoBreadcrumbsOutput1;
-struct npt_command_ID3D12DeviceRemovedExtendedData1_GetPageFaultAllocationOutput1;
-struct npt_command_ID3D12DeviceRemovedExtendedData2_GetPageFaultAllocationOutput2;
 struct npt_command_ID3D12DeviceRemovedExtendedData2_GetDeviceState;
 struct npt_command_ID3D12Device6_SetBackgroundProcessingMode;
 struct npt_command_ID3D12ProtectedResourceSession1_GetDesc1;
@@ -828,6 +814,10 @@ struct npt_command_D3D12SerializeVersionedRootSignature;
 /* COM vtable function pointer typedefs                                */
 /* ================================================================== */
 
+/* Every vtable slot a back end can be called through, on the wire or
+ * not: a host calls some directly (virglrenderer maps resources through
+ * ID3D11DeviceContext::Map, which the guest never sends).  A method
+ * returning a pointer has none. */
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIObject_SetPrivateData)(void *, const GUID *, UINT, const void *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIObject_SetPrivateDataInterface)(void *, const GUID *, const IUnknown *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIObject_GetPrivateData)(void *, const GUID *, UINT *, void *);
@@ -840,6 +830,7 @@ typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIResource_GetEvictionPriority)(v
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIKeyedMutex_AcquireSync)(void *, UINT64, DWORD);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIKeyedMutex_ReleaseSync)(void *, UINT64);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGISurface_GetDesc)(void *, DXGI_SURFACE_DESC *);
+typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGISurface_Map)(void *, DXGI_MAPPED_RECT *, UINT);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGISurface_Unmap)(void *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGISurface1_GetDC)(void *, BOOL, HDC *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGISurface1_ReleaseDC)(void *, RECT *);
@@ -890,6 +881,7 @@ typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIOutputDuplication_AcquireNextFr
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIOutputDuplication_GetFrameDirtyRects)(void *, UINT, void *, UINT *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIOutputDuplication_GetFrameMoveRects)(void *, UINT, void *, UINT *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIOutputDuplication_GetFramePointerShape)(void *, UINT, void *, UINT *, DXGI_OUTDUPL_POINTER_SHAPE_INFO *);
+typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIOutputDuplication_MapDesktopSurface)(void *, DXGI_MAPPED_RECT *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIOutputDuplication_UnMapDesktopSurface)(void *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGIOutputDuplication_ReleaseFrame)(void *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_IDXGISurface2_GetResource)(void *, const IID *, void **, UINT *);
@@ -1136,6 +1128,8 @@ typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D11CryptoSession_GetCryptoSessionHan
 typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoDecoderOutputView_GetDesc)(void *, D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC *);
 typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoProcessorInputView_GetDesc)(void *, D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC *);
 typedef void (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoProcessorOutputView_GetDesc)(void *, D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC *);
+typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoContext_GetDecoderBuffer)(void *, ID3D11VideoDecoder *, D3D11_VIDEO_DECODER_BUFFER_TYPE, UINT *, void **);
+typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoContext_ReleaseDecoderBuffer)(void *, ID3D11VideoDecoder *, D3D11_VIDEO_DECODER_BUFFER_TYPE);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoContext_DecoderBeginFrame)(void *, ID3D11VideoDecoder *, ID3D11VideoDecoderOutputView *, UINT, const void *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoContext_DecoderEndFrame)(void *, ID3D11VideoDecoder *);
 typedef HRESULT (NPT_STDMETHODCALLTYPE *PFN_ID3D11VideoContext_SubmitDecoderBuffers)(void *, ID3D11VideoDecoder *, UINT, const D3D11_VIDEO_DECODER_BUFFER_DESC *);
@@ -1697,9 +1691,6 @@ struct npt_dispatch_idxgisurface_overrides {
 };
 
 struct npt_dispatch_idxgisurface1_overrides {
-    HRESULT (*GetDC)(struct npt_dispatch_context *ctx,
-                  struct npt_command_IDXGISurface1_GetDC *args,
-                  PFN_IDXGISurface1_GetDC original);
     HRESULT (*ReleaseDC)(struct npt_dispatch_context *ctx,
                           struct npt_command_IDXGISurface1_ReleaseDC *args,
                           PFN_IDXGISurface1_ReleaseDC original);
@@ -2399,9 +2390,6 @@ struct npt_dispatch_id3d11devicecontext_overrides {
     void (*Draw)(struct npt_dispatch_context *ctx,
                 struct npt_command_ID3D11DeviceContext_Draw *args,
                 PFN_ID3D11DeviceContext_Draw original);
-    HRESULT (*Map)(struct npt_dispatch_context *ctx,
-              struct npt_command_ID3D11DeviceContext_Map *args,
-              PFN_ID3D11DeviceContext_Map original);
     void (*Unmap)(struct npt_dispatch_context *ctx,
                   struct npt_command_ID3D11DeviceContext_Unmap *args,
                   PFN_ID3D11DeviceContext_Unmap original);
@@ -3470,9 +3458,6 @@ struct npt_dispatch_id3d11device3_overrides {
     void (*WriteToSubresource)(struct npt_dispatch_context *ctx,
                                             struct npt_command_ID3D11Device3_WriteToSubresource *args,
                                             PFN_ID3D11Device3_WriteToSubresource original);
-    void (*ReadFromSubresource)(struct npt_dispatch_context *ctx,
-                                              struct npt_command_ID3D11Device3_ReadFromSubresource *args,
-                                              PFN_ID3D11Device3_ReadFromSubresource original);
 };
 
 struct npt_dispatch_id3d11device4_overrides {
@@ -3568,12 +3553,6 @@ struct npt_dispatch_id3d11on12device2_overrides {
                                                         PFN_ID3D11On12Device2_ReturnUnderlyingResource original);
 };
 
-struct npt_dispatch_id3d12versionedrootsignaturedeserializer_overrides {
-    HRESULT (*GetRootSignatureDescAtVersion)(struct npt_dispatch_context *ctx,
-                                                                  struct npt_command_ID3D12VersionedRootSignatureDeserializer_GetRootSignatureDescAtVersion *args,
-                                                                  PFN_ID3D12VersionedRootSignatureDeserializer_GetRootSignatureDescAtVersion original);
-};
-
 struct npt_dispatch_id3d12object_overrides {
     HRESULT (*GetPrivateData)(struct npt_dispatch_context *ctx,
                                     struct npt_command_ID3D12Object_GetPrivateData *args,
@@ -3617,9 +3596,6 @@ struct npt_dispatch_id3d12resource_overrides {
     HRESULT (*WriteToSubresource)(struct npt_dispatch_context *ctx,
                                             struct npt_command_ID3D12Resource_WriteToSubresource *args,
                                             PFN_ID3D12Resource_WriteToSubresource original);
-    HRESULT (*ReadFromSubresource)(struct npt_dispatch_context *ctx,
-                                              struct npt_command_ID3D12Resource_ReadFromSubresource *args,
-                                              PFN_ID3D12Resource_ReadFromSubresource original);
     HRESULT (*GetHeapProperties)(struct npt_dispatch_context *ctx,
                                           struct npt_command_ID3D12Resource_GetHeapProperties *args,
                                           PFN_ID3D12Resource_GetHeapProperties original);
@@ -4151,9 +4127,6 @@ struct npt_dispatch_id3d12workgraphproperties_overrides {
     UINT (*GetNumNodes)(struct npt_dispatch_context *ctx,
                               struct npt_command_ID3D12WorkGraphProperties_GetNumNodes *args,
                               PFN_ID3D12WorkGraphProperties_GetNumNodes original);
-    D3D12_NODE_ID (*GetNodeID)(struct npt_dispatch_context *ctx,
-                          struct npt_command_ID3D12WorkGraphProperties_GetNodeID *args,
-                          PFN_ID3D12WorkGraphProperties_GetNodeID original);
     UINT (*GetNodeIndex)(struct npt_dispatch_context *ctx,
                                 struct npt_command_ID3D12WorkGraphProperties_GetNodeIndex *args,
                                 PFN_ID3D12WorkGraphProperties_GetNodeIndex original);
@@ -4163,9 +4136,6 @@ struct npt_dispatch_id3d12workgraphproperties_overrides {
     UINT (*GetNumEntrypoints)(struct npt_dispatch_context *ctx,
                                           struct npt_command_ID3D12WorkGraphProperties_GetNumEntrypoints *args,
                                           PFN_ID3D12WorkGraphProperties_GetNumEntrypoints original);
-    D3D12_NODE_ID (*GetEntrypointID)(struct npt_dispatch_context *ctx,
-                                      struct npt_command_ID3D12WorkGraphProperties_GetEntrypointID *args,
-                                      PFN_ID3D12WorkGraphProperties_GetEntrypointID original);
     UINT (*GetEntrypointIndex)(struct npt_dispatch_context *ctx,
                                             struct npt_command_ID3D12WorkGraphProperties_GetEntrypointIndex *args,
                                             PFN_ID3D12WorkGraphProperties_GetEntrypointIndex original);
@@ -4184,12 +4154,6 @@ struct npt_dispatch_id3d12device5_overrides {
     void (*RemoveDevice)(struct npt_dispatch_context *ctx,
                                 struct npt_command_ID3D12Device5_RemoveDevice *args,
                                 PFN_ID3D12Device5_RemoveDevice original);
-    HRESULT (*EnumerateMetaCommands)(struct npt_dispatch_context *ctx,
-                                                  struct npt_command_ID3D12Device5_EnumerateMetaCommands *args,
-                                                  PFN_ID3D12Device5_EnumerateMetaCommands original);
-    HRESULT (*EnumerateMetaCommandParameters)(struct npt_dispatch_context *ctx,
-                                                                    struct npt_command_ID3D12Device5_EnumerateMetaCommandParameters *args,
-                                                                    PFN_ID3D12Device5_EnumerateMetaCommandParameters original);
     HRESULT (*CreateMetaCommand)(struct npt_dispatch_context *ctx,
                                           struct npt_command_ID3D12Device5_CreateMetaCommand *args,
                                           PFN_ID3D12Device5_CreateMetaCommand original);
@@ -4228,28 +4192,7 @@ struct npt_dispatch_id3d12deviceremovedextendeddatasettings2_overrides {
                                                                   PFN_ID3D12DeviceRemovedExtendedDataSettings2_UseMarkersOnlyAutoBreadcrumbs original);
 };
 
-struct npt_dispatch_id3d12deviceremovedextendeddata_overrides {
-    HRESULT (*GetAutoBreadcrumbsOutput)(struct npt_dispatch_context *ctx,
-                                                        struct npt_command_ID3D12DeviceRemovedExtendedData_GetAutoBreadcrumbsOutput *args,
-                                                        PFN_ID3D12DeviceRemovedExtendedData_GetAutoBreadcrumbsOutput original);
-    HRESULT (*GetPageFaultAllocationOutput)(struct npt_dispatch_context *ctx,
-                                                                struct npt_command_ID3D12DeviceRemovedExtendedData_GetPageFaultAllocationOutput *args,
-                                                                PFN_ID3D12DeviceRemovedExtendedData_GetPageFaultAllocationOutput original);
-};
-
-struct npt_dispatch_id3d12deviceremovedextendeddata1_overrides {
-    HRESULT (*GetAutoBreadcrumbsOutput1)(struct npt_dispatch_context *ctx,
-                                                          struct npt_command_ID3D12DeviceRemovedExtendedData1_GetAutoBreadcrumbsOutput1 *args,
-                                                          PFN_ID3D12DeviceRemovedExtendedData1_GetAutoBreadcrumbsOutput1 original);
-    HRESULT (*GetPageFaultAllocationOutput1)(struct npt_dispatch_context *ctx,
-                                                                  struct npt_command_ID3D12DeviceRemovedExtendedData1_GetPageFaultAllocationOutput1 *args,
-                                                                  PFN_ID3D12DeviceRemovedExtendedData1_GetPageFaultAllocationOutput1 original);
-};
-
 struct npt_dispatch_id3d12deviceremovedextendeddata2_overrides {
-    HRESULT (*GetPageFaultAllocationOutput2)(struct npt_dispatch_context *ctx,
-                                                                  struct npt_command_ID3D12DeviceRemovedExtendedData2_GetPageFaultAllocationOutput2 *args,
-                                                                  PFN_ID3D12DeviceRemovedExtendedData2_GetPageFaultAllocationOutput2 original);
     D3D12_DRED_DEVICE_STATE (*GetDeviceState)(struct npt_dispatch_context *ctx,
                                     struct npt_command_ID3D12DeviceRemovedExtendedData2_GetDeviceState *args,
                                     PFN_ID3D12DeviceRemovedExtendedData2_GetDeviceState original);
@@ -4702,7 +4645,6 @@ struct npt_dispatch_context {
     struct npt_dispatch_id3d11on12device_overrides *id3d11on12device_dispatch_overrides;
     struct npt_dispatch_id3d11on12device1_overrides *id3d11on12device1_dispatch_overrides;
     struct npt_dispatch_id3d11on12device2_overrides *id3d11on12device2_dispatch_overrides;
-    struct npt_dispatch_id3d12versionedrootsignaturedeserializer_overrides *id3d12versionedrootsignaturedeserializer_dispatch_overrides;
     struct npt_dispatch_id3d12object_overrides *id3d12object_dispatch_overrides;
     struct npt_dispatch_id3d12devicechild_overrides *id3d12devicechild_dispatch_overrides;
     struct npt_dispatch_id3d12heap_overrides *id3d12heap_dispatch_overrides;
@@ -4736,8 +4678,6 @@ struct npt_dispatch_context {
     struct npt_dispatch_id3d12deviceremovedextendeddatasettings_overrides *id3d12deviceremovedextendeddatasettings_dispatch_overrides;
     struct npt_dispatch_id3d12deviceremovedextendeddatasettings1_overrides *id3d12deviceremovedextendeddatasettings1_dispatch_overrides;
     struct npt_dispatch_id3d12deviceremovedextendeddatasettings2_overrides *id3d12deviceremovedextendeddatasettings2_dispatch_overrides;
-    struct npt_dispatch_id3d12deviceremovedextendeddata_overrides *id3d12deviceremovedextendeddata_dispatch_overrides;
-    struct npt_dispatch_id3d12deviceremovedextendeddata1_overrides *id3d12deviceremovedextendeddata1_dispatch_overrides;
     struct npt_dispatch_id3d12deviceremovedextendeddata2_overrides *id3d12deviceremovedextendeddata2_dispatch_overrides;
     struct npt_dispatch_id3d12device6_overrides *id3d12device6_dispatch_overrides;
     struct npt_dispatch_id3d12protectedresourcesession1_overrides *id3d12protectedresourcesession1_dispatch_overrides;

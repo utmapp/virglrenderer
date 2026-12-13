@@ -319,7 +319,15 @@ npt_dispatch_ID3D12SDKConfiguration1_CreateDeviceFactory(struct npt_dispatch_con
         if (!npt_cs_decoder_get_fatal(ctx->decoder)) {
             if (npt_cs_encoder_acquire(ctx->encoder)) {
                 npt_encode_ID3D12SDKConfiguration1_CreateDeviceFactory_reply(ctx->encoder, &args);
+                const bool _cut = npt_cs_encoder_get_truncated(ctx->encoder);
                 npt_cs_encoder_release(ctx->encoder);
+                if (unlikely(_cut)) {
+                    /* The guest fails a call whose reply was cut and never
+                     * learns of its objects: undo their registrations
+                     * rather than hold them for the context's lifetime. */
+                    if (args._guest_id_ppvFactory)
+                        npt_cs_handle_release_guest_id(ctx, args._guest_id_ppvFactory);
+                }
             }
         }
     }

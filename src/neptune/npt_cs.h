@@ -163,6 +163,16 @@ npt_cs_encoder_release(struct npt_cs_encoder *enc)
    mtx_unlock(&enc->mutex);
 }
 
+/* Whether the reply being written was cut at its window, and so marked
+ * for the guest, which fails the call: the generated dispatch then
+ * releases what it registered for it (npt_cs_handle_release_guest_id).
+ * With the encoder acquired. */
+static inline bool
+npt_cs_encoder_get_truncated(const struct npt_cs_encoder *enc)
+{
+   return enc->truncated;
+}
+
 static inline void
 npt_cs_encoder_write(struct npt_cs_encoder *enc,
                      size_t size,
@@ -173,8 +183,9 @@ npt_cs_encoder_write(struct npt_cs_encoder *enc,
 
    /* A reply larger than the window the guest gave it is cut at the
     * window: the guest reads no further than its window, and what follows
-    * the window is not this reply's.  The guest's decoder finds the reply
-    * short; the ring goes on. */
+    * the window is not this reply's.  The reply's header is marked
+    * NPT_REPLY_FLAG_TRUNCATED (npt_cs_encoder_note_truncated), so the
+    * guest fails the call; the ring goes on. */
    if (unlikely(enc->truncated))
       return;
    if (unlikely(size > (size_t)(enc->end - enc->cur))) {
@@ -533,6 +544,14 @@ npt_cs_handle_register_guest_id(struct npt_dispatch_context *ctx,
 void
 npt_cs_handle_register_failed_guest_id(struct npt_dispatch_context *ctx,
                                        uint64_t guest_id);
+
+/* Drops one registration of `id` made by the call being dispatched, whose
+ * reply was cut, as a COM_RELEASE of it would (npt_context_release_object):
+ * the guest fails the call and never learns the id.  Safe with an id the
+ * context does not know. */
+void
+npt_cs_handle_release_guest_id(struct npt_dispatch_context *ctx,
+                               uint64_t guest_id);
 
 /* An output slot of a canonical method: see
  * npt_context_register_canonical_object.  Safe with obj == NULL, which
