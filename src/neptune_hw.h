@@ -49,8 +49,9 @@ struct virgl_renderer_capset_neptune {
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_SHADER_CACHE                (1u << 5)
 
 /* The D3D12 backend consumes DXIL containers directly (SM 6.x).  Set for
- * D3DMetal (Metal Shader Converter's native input is DXIL); clear for
- * DXMT, whose shader front end parses DXBC only. */
+ * D3DMetal (Metal Shader Converter's native input is DXIL) and
+ * vkd3d-proton (dxil-spirv); clear for DXMT, whose shader front end parses
+ * DXBC only.  A guest offers D3D12 only to a host with it. */
 #define VIRGL_RENDERER_CAPSET_NEPTUNE_CAP_DXIL                        (1u << 6)
 
 /* The D3D11 backend can take a guest shared-memory blob as the storage
