@@ -98,6 +98,10 @@ struct npt_d3d_library {
    /* Optional: a blit on the immediate context which leaves its D3D11
     * state alone (ID3D11NeptuneExtContext). */
    PFN_dxn_d3d11_context_blt pfn_d3d11_context_blt;
+   /* Optional: raises a D3D11 fence from the CPU (EVENT_FENCE11_SIGNAL).
+    * NULL => the guest is told E_NOTIMPL and puts no work behind such a
+    * fence. */
+   PFN_dxn_d3d11_fence_signal pfn_d3d11_fence_signal;
    /* Optional: names the guest program for the backend's per-application
     * profiles.  NULL => the backend sees virgl_render_server. */
    PFN_dxn_set_executable_path pfn_set_executable_path;

@@ -87,6 +87,38 @@ struct npt_resource {
    bool zombie;
 };
 
+/* How many D3D11 fences a context may raise from the CPU at once (each
+ * one the guest still holds, or one a raise is still short of), how many
+ * separate holds of one it times (more merge into the newest, keeping the
+ * older clock), and how soon a raise the back end could not complete is
+ * tried again. */
+#define NPT_FENCE11_MAX 64
+#define NPT_FENCE11_HELD_MAX 8
+#define NPT_FENCE11_RETRY_NS (250ull * 1000 * 1000)
+
+/* A D3D11 fence the guest raises from the CPU (EVENT_FENCE11_SIGNAL), with
+ * a reference of the host's own.  `raised` is the highest value the back
+ * end raised it to, `waited` the highest a decoded Wait on it named;
+ * `held` the Waits not yet reached, oldest first, each with when it was
+ * decoded: the let-go clock of each runs from its own Wait.  `short_of`
+ * is a raise the back end stopped short of (S_FALSE), asked again at
+ * `retry_ns` until it lands; `forgotten` a fence the guest let go of,
+ * kept only until then. */
+struct npt_fence11 {
+   void *fence;
+   void *identity;
+   uint64_t raised;
+   uint64_t waited;
+   uint64_t short_of;
+   uint64_t retry_ns;
+   bool forgotten;
+   uint32_t held_count;
+   struct {
+      uint64_t value;
+      uint64_t since_ns;
+   } held[NPT_FENCE11_HELD_MAX];
+};
+
 struct npt_context {
    uint32_t ctx_id;
 
@@ -117,6 +149,26 @@ struct npt_context {
    /* A context blit (ID3D11NeptuneExtContext::Blt) was refused and said
     * so: one refused, the same will be every present after it. */
    atomic_bool ext_blt_refusal_logged;
+
+   /* D3D11 fences the guest raises from the CPU (npt_fence11_*), under
+    * fence11_mutex, which every raise of one takes.  Lock order: fence11_
+    * mutex may take object_mutex, never the other way round.  A timer
+    * thread, started with the first fence, lets go of work a Wait held
+    * for fence11_hold_max_ns; fence11_cond wakes it.  Once closed (rings
+    * fatal, or teardown) every fence was raised to what its Waits named,
+    * no fence is taken on, and a Wait on one is raised as it is decoded. */
+   mtx_t fence11_mutex;
+   cnd_t fence11_cond;
+   struct npt_fence11 fence11[NPT_FENCE11_MAX];
+   uint32_t fence11_count;
+   atomic_uint fence11_count_seen; /* fence11_count, read without the lock */
+   bool fence11_closed;
+   bool fence11_timer_started;
+   thrd_t fence11_timer;
+   uint64_t fence11_hold_max_ns;
+   bool fence11_hold_logged;
+   bool fence11_refusal_logged;
+   atomic_bool fence11_fail_logged;
 
    /* Watchdog-reporter thread, lazily started by CREATE_RING.  OR-sets
     * NPT_RING_STATUS_ALIVE_BIT on every monitored ring at a period
@@ -596,6 +648,74 @@ npt_context_lookup_object_any(struct npt_context *ctx,
  * first.  Stray RELEASE on an unregistered id is silent. */
 void
 npt_context_release_object(struct npt_context *ctx, uint64_t guest_id);
+
+/* The object `id` names as `want` (or a later interface of its family,
+ * resolved through the object's other ids as a lookup is), with a
+ * reference the caller drops with npt_com_release, and its COM identity
+ * in *identity; NULL for anything else.  Waits for a Create still on its
+ * way on another ring, as a lookup on a ring does (bounded). */
+void *
+npt_context_hold_object_as(struct npt_context *ctx, uint64_t id,
+                           npt_object_type want, void **identity);
+
+/* Whether the guest still holds a registration of the object `identity`. */
+bool
+npt_context_identity_registered(struct npt_context *ctx, void *identity);
+
+/* EVENT_FENCE11_SIGNAL: raise the ID3D11Fence `fence_id` names to `value`
+ * from the CPU, never lower, and keep it (with the value 0, only ask).
+ * NPT_S_OK; NPT_E_NOTIMPL when the back end cannot raise it or the
+ * context no longer takes fences on; NPT_E_OUTOFMEMORY past
+ * NPT_FENCE11_MAX; NPT_E_INVALIDARG for an id which is no ID3D11Fence;
+ * NPT_E_FAIL when the back end refused a raise. */
+HRESULT
+npt_fence11_signal(struct npt_context *ctx, uint64_t fence_id, uint64_t value);
+
+/* A decoded ID3D11DeviceContext4::Wait on `fence` for `value`: noted
+ * before the Wait goes to the back end, so that a release racing it still
+ * raises the fence past it; on a closed context the fence is raised to
+ * `value` at once (npt_fence11_after_wait). */
+void
+npt_fence11_note_wait(struct npt_context *ctx, void *fence, uint64_t value);
+void
+npt_fence11_after_wait(struct npt_context *ctx, void *fence, uint64_t value);
+
+/* The guest released its last registration of `identity`: if it is a kept
+ * fence, it is raised to what its Waits named and let go, once that raise
+ * has landed.  Nothing when the identity was registered again since. */
+void
+npt_fence11_forget(struct npt_context *ctx, void *identity);
+
+/* Asks again the raises the back end stopped short of, and lets go of
+ * work Waits held for fence11_hold_max_ns, by raising the fence to the
+ * newest value among those Waits; a Wait the fence reached (from the
+ * guest's raise or the GPU) is dropped.  A forgotten fence whose raise has
+ * landed leaves: its reference is put in `drop` (NPT_FENCE11_MAX long) for
+ * the caller to release without the lock, and *ndrop counts them.  Returns
+ * when the next hold expires or retry is due, 0 when nothing is.  Caller
+ * holds fence11_mutex; the context's timer thread is the caller. */
+uint64_t
+npt_fence11_check(struct npt_context *ctx, uint64_t now_ns, void **drop,
+                  uint32_t *ndrop);
+
+/* How long the back end keeps work waiting behind a fence before the host
+ * lets it go: Metal ends a command buffer which waits for an event longer
+ * than its timeout with an error -- the public encodeWaitForEvent's 5 s
+ * (DXMT), D3DMetal's own 30 s -- and the work is lost (D3DMetal ignores
+ * every later submission of the queue too).  Within those by a margin. */
+uint64_t
+npt_fence11_hold_max_ns(void);
+
+/* Context lifetime: init at create; close when the rings go fatal and
+ * before they stop (raises every fence to what its Waits named, refuses
+ * new ones); fini after the rings are gone (stops the timer, drops the
+ * references). */
+bool
+npt_fence11_init(struct npt_context *ctx);
+void
+npt_fence11_close(struct npt_context *ctx);
+void
+npt_fence11_fini(struct npt_context *ctx);
 
 /* COM_QUERY_INTERFACE: resolve src_guest_id, call QI for riid, and on
  * success register the returned interface canonically (see

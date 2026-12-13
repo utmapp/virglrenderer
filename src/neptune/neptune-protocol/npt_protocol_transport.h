@@ -590,6 +590,7 @@ struct npt_cmd_shared_open_res_reply {
 #define NPT_TRANSPORT_EVENT_ARM_FENCE 1u
 #define NPT_TRANSPORT_EVENT_RELEASE   2u
 #define NPT_TRANSPORT_EVENT_GATE_WAIT 3u
+#define NPT_TRANSPORT_EVENT_FENCE11_SIGNAL 4u
 
 /* Token = (uintptr_t) of the guest-side HANDLE. */
 struct npt_cmd_register_event {
@@ -639,6 +640,44 @@ struct npt_cmd_gate_wait {
 
 struct npt_cmd_gate_wait_reply {
    struct npt_reply_header header;
+};
+
+/* Raises the ID3D11Fence header.object_id to `value` from the CPU, as
+ * ID3D12Fence::Signal raises a D3D12 fence: what an
+ * ID3D11DeviceContext4::Wait holds for that value goes on.  D3D11 has no
+ * CPU signal; this is how a guest lets a device's GPU work run behind
+ * something only its kernel orders, by carrying the command in a submission
+ * the kernel lets through no earlier: a gate's start commands, or a
+ * submission of its own, which the host answers as soon as it has run it.
+ *
+ * A raise is context-only: from a ring it would take effect in the
+ * stream's order, not the kernel's, and the context goes fatal.  Value 0
+ * raises nothing and may come from a ring: it asks.  With
+ * NPT_CMD_FLAG_REPLY the guest learns whether the host can raise the
+ * fence: S_OK, or E_NOTIMPL for a back end without a CPU signal for its
+ * D3D11 fences.  A guest asks once, before it puts a Wait on the fence,
+ * and puts none on a host which cannot.
+ *
+ * An id that is not an ID3D11Fence makes the context fatal.  A fence
+ * never goes down: a value at or below the fence's own does nothing.  The
+ * host keeps a bounded number of such fences per context; past that the
+ * ask is answered E_OUTOFMEMORY (not fatal) and a raise of a fence it did
+ * not keep does nothing.  The guest does not also Signal such a fence on
+ * a context.
+ *
+ * No GPU work stays held behind a fence the guest stops raising: when the
+ * guest releases its last reference to it, when the context's rings go
+ * fatal and before the context goes, the host raises it to the highest
+ * value a Wait on it named (never further: the fence may be shared), and
+ * it lets go of work a Wait has held longer than the back end keeps work
+ * waiting (Metal ends it with an error), with a log. */
+struct npt_cmd_fence11_signal {
+   struct npt_command_header header;
+   uint64_t value;
+};
+
+struct npt_cmd_fence11_signal_reply {
+   struct npt_reply_header header; /* header.cmd_return = HRESULT */
 };
 
 /* ====================================================================== */

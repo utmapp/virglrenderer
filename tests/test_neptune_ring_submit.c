@@ -20,9 +20,13 @@
 #include <time.h>
 #include <unistd.h>
 #include "neptune/npt_context.h"
+#include "neptune/npt_library.h"
+#include "neptune/npt_overrides.h"
+#include "neptune/npt_renderer.h"
 #include "neptune/npt_profile.h"
 #include "neptune/npt_ring.h"
 #include "neptune/neptune-protocol/npt_protocol_transport.h"
+#include "neptune/neptune-protocol/npt_protocol_host_id3d11devicecontext.h"
 #include "virgl_util.h"
 
 static int tests_run, tests_failed;
@@ -1454,6 +1458,624 @@ test_deeply_nested_state_subobject(void)
    return 0;
 }
 
+
+/* ---- EVENT_FENCE11_SIGNAL ------------------------------------------------ */
+
+/* A stand-in ID3D11Fence: its references counted, its completed value
+ * what the stand-in back end last raised it to. */
+static int fence_refs;
+static uint64_t fence_value;
+static int raise_calls;
+static void *raise_fence;
+static uint64_t raise_value;
+
+static ULONG NPT_STDMETHODCALLTYPE
+fence_add_ref(void *self)
+{
+   (void)self;
+   return (ULONG)++fence_refs;
+}
+
+static ULONG NPT_STDMETHODCALLTYPE
+fence_release(void *self)
+{
+   (void)self;
+   return (ULONG)--fence_refs;
+}
+
+static HRESULT NPT_STDMETHODCALLTYPE
+fence_query_interface(void *self, const IID *riid, void **out)
+{
+   (void)riid;
+   *out = self;
+   fence_refs++;
+   return NPT_S_OK;
+}
+
+static UINT64 NPT_STDMETHODCALLTYPE
+fence_completed(void *self)
+{
+   (void)self;
+   return fence_value;
+}
+
+static int asks;
+static bool refuse;
+/* Raises the stand-in stops short of (S_FALSE) before it raises again. */
+static int short_raises;
+
+static int32_t
+backend_fence_signal(void *fence, uint64_t value)
+{
+   if (refuse)
+      return (int32_t)0x80070057; /* E_INVALIDARG: no event for it */
+   if (!value) {
+      asks++;
+      return 0;
+   }
+   raise_calls++;
+   raise_fence = fence;
+   raise_value = value;
+   if (short_raises > 0) {
+      short_raises--;
+      return 1; /* S_FALSE */
+   }
+   if (value > fence_value)
+      fence_value = value;
+   return 0;
+}
+
+static void *fence_vtbl[64];
+static struct { void **vtbl; } fence_obj = { fence_vtbl };
+
+/* A renderer without a back end, which then has the stand-in's signal (or
+ * none), and a fence registered as `fence_id`. */
+static bool
+fence11_rig_init_as(struct rig *r, uint64_t fence_id, bool can_signal,
+                    int backend);
+
+static bool
+fence11_rig_init(struct rig *r, uint64_t fence_id, bool can_signal)
+{
+   return fence11_rig_init_as(r, fence_id, can_signal, -1);
+}
+
+static bool
+fence11_rig_init_backend(struct rig *r, uint64_t fence_id, int backend)
+{
+   return fence11_rig_init_as(r, fence_id, true, backend);
+}
+
+static bool
+fence11_rig_init_as(struct rig *r, uint64_t fence_id, bool can_signal,
+                    int backend)
+{
+   setenv("NPT_D3D11_LIBRARY_PATH", "/nonexistent/libd3d11.dylib", 1);
+   setenv("NPT_D3D12_LIBRARY_PATH", "/nonexistent/libd3d12.dylib", 1);
+   setenv("NPT_DXGI_LIBRARY_PATH", "/nonexistent/libdxgi.dylib", 1);
+   if (!npt_renderer_init(0, NULL))
+      return false;
+   struct npt_d3d_library *lib = npt_renderer_get_library();
+   if (!lib)
+      return false;
+   lib->pfn_d3d11_fence_signal = can_signal ? backend_fence_signal : NULL;
+   if (backend >= 0)
+      lib->backend = backend;
+   fence_vtbl[0] = (void *)fence_query_interface;
+   fence_vtbl[1] = (void *)fence_add_ref;
+   fence_vtbl[2] = (void *)fence_release;
+   fence_vtbl[NPT_VTBL_ID3D11Fence_GetCompletedValue] = (void *)fence_completed;
+   fence_refs = 1; /* the guest's */
+   fence_value = 0;
+   raise_calls = 0;
+   asks = 0;
+   refuse = false;
+   short_raises = 0;
+   raise_fence = NULL;
+   raise_value = 0;
+   if (!rig_init(r))
+      return false;
+   npt_context_register_object(r->ctx, fence_id, &fence_obj,
+                               NPT_OBJECT_TYPE_ID3D11FENCE);
+   return true;
+}
+
+static void
+fence11_rig_fini(struct rig *r)
+{
+   rig_fini(r);
+   npt_renderer_fini();
+}
+
+static struct npt_cmd_fence11_signal
+fence11_cmd(uint64_t fence_id, uint64_t value, bool reply)
+{
+   struct npt_cmd_fence11_signal cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_EVENT, NPT_TRANSPORT_EVENT_FENCE11_SIGNAL);
+   cmd.header.cmd_flags = reply ? NPT_CMD_FLAG_REPLY : 0;
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.header.object_id = fence_id;
+   cmd.value = value;
+   return cmd;
+}
+
+/* The context's reply stream, at REPLY_OFF of RES_ID. */
+static bool
+fence11_context_stream(struct rig *r)
+{
+   struct npt_cmd_set_reply_stream cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_CORE, NPT_TRANSPORT_CORE_SET_REPLY_STREAM);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.res_id = RES_ID;
+   cmd.offset = REPLY_OFF;
+   cmd.size = REPLY_SIZE;
+   return npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
+}
+
+/* From the context: the back end raises the fence, a reply says S_OK, and
+ * the fence is kept with a reference of the host's own. */
+static int
+test_fence11_signal(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   EXPECT(fence11_context_stream(&r));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 0, true);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   const struct npt_cmd_fence11_signal_reply *reply =
+      (const void *)(r.mem + REPLY_OFF);
+   EXPECT(reply->header.cmd_type == cmd.header.cmd_type);
+   EXPECT(reply->header.cmd_return == 0);
+   EXPECT(raise_calls == 0 && asks == 1); /* 0 only asks */
+   EXPECT(fence_refs == 2);
+   cmd = fence11_cmd(fence_id, 5, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   EXPECT(raise_calls == 1 && raise_fence == &fence_obj && raise_value == 5);
+   EXPECT(fence_refs == 2); /* kept once */
+   EXPECT(!r.ctx->cs_fatal_error);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* A back end without the signal: E_NOTIMPL, nothing kept, context fine. */
+static int
+test_fence11_signal_not_supported(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, false));
+   EXPECT(fence11_context_stream(&r));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 0, true);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   const struct npt_cmd_fence11_signal_reply *reply =
+      (const void *)(r.mem + REPLY_OFF);
+   EXPECT(reply->header.cmd_return == 0x80004001u);
+   EXPECT(fence_refs == 1);
+   EXPECT(!r.ctx->cs_fatal_error);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* A back end which has the export but cannot raise this fence (no event
+ * for it) refuses the question: E_NOTIMPL, nothing kept, and a raise of
+ * it later is refused the same way without the context going fatal. */
+static int
+test_fence11_back_end_refuses(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   refuse = true;
+   EXPECT(fence11_context_stream(&r));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 0, true);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   const struct npt_cmd_fence11_signal_reply *reply =
+      (const void *)(r.mem + REPLY_OFF);
+   EXPECT(reply->header.cmd_return == 0x80004001u);
+   EXPECT(fence_refs == 1);
+   cmd = fence11_cmd(fence_id, 5, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   EXPECT(fence_refs == 1);
+   EXPECT(!r.ctx->cs_fatal_error);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* From a ring it would take effect in the stream's order: fatal, and the
+ * fence is not raised. */
+static int
+test_fence11_signal_from_ring(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 5, false);
+   EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
+   EXPECT(rig_fatal(&r));
+   EXPECT(raise_calls == 0);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* The question (value 0) raises nothing and may come from a ring. */
+static int
+test_fence11_question_from_ring(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   EXPECT(rig_set_ring_stream(&r, RES_ID, STREAM_OFF, REPLY_SIZE));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 0, true);
+   EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
+   EXPECT(rig_drained(&r));
+   const struct npt_cmd_fence11_signal_reply *reply =
+      (const void *)(r.mem + STREAM_OFF);
+   EXPECT(reply->header.cmd_type == cmd.header.cmd_type);
+   EXPECT(reply->header.cmd_return == 0);
+   EXPECT(raise_calls == 0);
+   EXPECT(!r.ctx->cs_fatal_error);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* An id which is not an ID3D11Fence -- here a device, whose vtable slot
+ * the back end would call as a fence's, and which no id of the context
+ * names as a fence -- is fatal and raises nothing. */
+static int
+test_fence11_signal_not_a_fence(void)
+{
+   struct rig r;
+   EXPECT(fence11_rig_init(&r, 0x500, true));
+   static void *device_obj[1];
+   device_obj[0] = fence_vtbl;
+   npt_context_register_object(r.ctx, 0x501, device_obj,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(0x501, 5, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   EXPECT(r.ctx->cs_fatal_error);
+   EXPECT(raise_calls == 0);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* A Wait on `fence` for `value`, decoded on a ring: the context's
+ * override of ID3D11DeviceContext4::Wait, around a stand-in Wait. */
+static int waits_called;
+
+static HRESULT NPT_STDMETHODCALLTYPE
+stand_in_wait(void *self, ID3D11Fence *fence, UINT64 value)
+{
+   (void)self;
+   (void)fence;
+   (void)value;
+   waits_called++;
+   return NPT_S_OK;
+}
+
+static void
+fence11_wait(struct rig *r, void *fence, uint64_t value)
+{
+   struct npt_dispatch_context dctx;
+   memset(&dctx, 0, sizeof(dctx));
+   dctx.data = r->ctx;
+   struct npt_command_ID3D11DeviceContext4_Wait args;
+   memset(&args, 0, sizeof(args));
+   args.pFence = fence;
+   args.Value = value;
+   npt_fence_dc4_overrides.Wait(&dctx, &args, stand_in_wait);
+}
+
+static uint64_t
+fence11_ms(void)
+{
+   struct timespec ts;
+   clock_gettime(CLOCK_MONOTONIC, &ts);
+   return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
+}
+
+/* Up to `ms` for the stand-in back end to have raised the fence to at
+ * least `value`. */
+static bool
+fence11_raised_within(uint64_t value, unsigned ms)
+{
+   for (unsigned i = 0; i < ms; i++) {
+      if (__atomic_load_n(&fence_value, __ATOMIC_ACQUIRE) >= value)
+         return true;
+      usleep(1000);
+   }
+   return __atomic_load_n(&fence_value, __ATOMIC_ACQUIRE) >= value;
+}
+
+/* Before the rings stop -- a ring thread may be blocked on work behind
+ * the fence -- every fence the guest raises goes to the highest value a
+ * Wait on it named, and no further: the fence may be shared, and a raise
+ * to its maximum would latch it for every process that waits on it.  The
+ * host's reference goes with the context. */
+static int
+test_fence11_raised_at_teardown(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 3, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   EXPECT(fence_refs == 2);
+   fence11_wait(&r, &fence_obj, 7);
+   npt_context_destroy(r.ctx);
+   r.ctx = NULL;
+   EXPECT(raise_value == 7);
+   EXPECT(fence_refs == 1);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* The same when the rings go fatal; and the context then takes no fence
+ * on, and raises a Wait on a fence it keeps as it is decoded, since
+ * nothing else will. */
+static int
+test_fence11_ring_fatal(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   static void *other_vtbl_obj[1];
+   other_vtbl_obj[0] = fence_vtbl;
+   npt_context_register_object(r.ctx, 0x501, other_vtbl_obj,
+                               NPT_OBJECT_TYPE_ID3D11FENCE);
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 3, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   fence11_wait(&r, &fence_obj, 7);
+   npt_context_on_ring_fatal(r.ctx);
+   EXPECT(raise_value == 7);
+   fence11_wait(&r, &fence_obj, 9);
+   EXPECT(raise_value == 9);
+   const int refs = fence_refs;
+   EXPECT(npt_fence11_signal(r.ctx, 0x501, 0) == NPT_E_NOTIMPL);
+   EXPECT(fence_refs == refs);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* The guest's last release of a fence it raises lets the host's reference
+ * go too, after raising it to what its Waits named; the fence is no longer
+ * kept, so a later teardown raises nothing. */
+static int
+test_fence11_released(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 2, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   EXPECT(fence_refs == 2);
+   fence11_wait(&r, &fence_obj, 4);
+   npt_context_release_object(r.ctx, fence_id);
+   EXPECT(fence_refs == 0);
+   EXPECT(raise_value == 4);
+   raise_calls = 0;
+   npt_context_destroy(r.ctx);
+   r.ctx = NULL;
+   EXPECT(raise_calls == 0);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* Up to a second for the stand-in fence to reach `value` and for the
+ * host to hold `refs` references on it. */
+static bool
+fence11_settles(uint64_t value, int refs)
+{
+   for (int i = 0; i < 1000; i++) {
+      if (fence_value >= value && fence_refs == refs)
+         return true;
+      usleep(1000);
+   }
+   return false;
+}
+
+/* The back end stops short of the guest's raise (S_FALSE): the raise is
+ * asked again soon, not left until the hold limit lets work go (before:
+ * never asked again). */
+static int
+test_fence11_short_raise_is_asked_again(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   short_raises = 1;
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 5, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   EXPECT(raise_calls == 1 && fence_value == 0);
+   EXPECT(fence11_settles(5, 2));
+   EXPECT(raise_calls == 2);
+   EXPECT(!r.ctx->cs_fatal_error);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* The guest lets go of a fence whose Waits hold work, and the back end
+ * stops short of the raise past them: the host keeps the fence and asks
+ * again, and lets go of it once the raise lands (before: it let go at
+ * once, and the work stayed held). */
+static int
+test_fence11_released_with_a_short_raise(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 2, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   fence11_wait(&r, &fence_obj, 4);
+   short_raises = 1;
+   npt_context_release_object(r.ctx, fence_id);
+   EXPECT(fence_value == 2 && fence_refs == 1);
+   EXPECT(fence11_settles(4, 0));
+   EXPECT(!r.ctx->cs_fatal_error);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* Past the 16 fences there was room for, a context keeps taking fences
+ * on, and one past its room is refused to the guest (E_OUTOFMEMORY), not
+ * made fatal. */
+static int
+test_fence11_many_fences(void)
+{
+   struct rig r;
+   EXPECT(fence11_rig_init(&r, 0x500, true));
+   EXPECT(fence11_context_stream(&r));
+   static void *objs[80][1];
+   const struct npt_cmd_fence11_signal_reply *reply =
+      (const void *)(r.mem + REPLY_OFF);
+   uint32_t ok = 0, refused = 0;
+   for (unsigned i = 0; i < 80; i++) {
+      objs[i][0] = fence_vtbl;
+      npt_context_register_object(r.ctx, 0x600 + i, objs[i],
+                                  NPT_OBJECT_TYPE_ID3D11FENCE);
+      struct npt_cmd_fence11_signal cmd = fence11_cmd(0x600 + i, 0, true);
+      EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+      EXPECT(!r.ctx->cs_fatal_error);
+      if (reply->header.cmd_return == 0)
+         ok++;
+      else if (reply->header.cmd_return == 0x8007000Eu)
+         refused++;
+   }
+   EXPECT(ok >= 17 && ok + refused == 80);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* A Wait through another interface pointer of a kept fence is that
+ * fence's: slots go by COM identity. */
+static void *alias_vtbl[64];
+static struct { void **vtbl; } alias_obj = { alias_vtbl };
+
+static HRESULT NPT_STDMETHODCALLTYPE
+alias_query_interface(void *self, const IID *riid, void **out)
+{
+   (void)self;
+   (void)riid;
+   *out = &fence_obj; /* IUnknown: the fence */
+   fence_refs++;
+   return NPT_S_OK;
+}
+
+static int
+test_fence11_wait_by_identity(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   memcpy(alias_vtbl, fence_vtbl, sizeof(alias_vtbl));
+   alias_vtbl[0] = (void *)alias_query_interface;
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 1, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   fence11_wait(&r, &alias_obj, 6);
+   npt_context_destroy(r.ctx);
+   r.ctx = NULL;
+   EXPECT(raise_value == 6);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* The ask can reach the host before the Create its id names, which is on
+ * a ring still decoding: it waits for it, as a use on a ring does, and an
+ * id registered as IUnknown resolves to the fence's ID3D11Fence id. */
+static struct rig *late_rig;
+
+static void *
+late_register(void *arg)
+{
+   (void)arg;
+   usleep(50 * 1000);
+   npt_context_register_object(late_rig->ctx, 0x502, &fence_obj,
+                               NPT_OBJECT_TYPE_ID3D11FENCE);
+   return NULL;
+}
+
+static int
+test_fence11_ask_before_create(void)
+{
+   struct rig r;
+   EXPECT(fence11_rig_init(&r, 0x500, true));
+   EXPECT(fence11_context_stream(&r));
+   late_rig = &r;
+   pthread_t t;
+   EXPECT(pthread_create(&t, NULL, late_register, NULL) == 0);
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(0x502, 0, true);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   pthread_join(t, NULL);
+   const struct npt_cmd_fence11_signal_reply *reply =
+      (const void *)(r.mem + REPLY_OFF);
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(reply->header.cmd_return == 0);
+   /* The fence as IUnknown, under an id of its own. */
+   npt_context_register_object(r.ctx, 0x503, &fence_obj,
+                               NPT_OBJECT_TYPE_IUNKNOWN);
+   cmd = fence11_cmd(0x503, 4, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(raise_value == 4);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* A raise inside a ring submission is decoded on the ring: refused, and
+ * the context goes fatal. */
+static int
+test_fence11_raise_in_ring_submit(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init(&r, fence_id, true));
+   struct npt_cmd_fence11_signal inner = fence11_cmd(fence_id, 5, false);
+   EXPECT(rig_submit(&r, 0, 1, &inner, sizeof(inner)));
+   EXPECT(rig_fatal(&r));
+   EXPECT(raise_calls == 0);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
+/* Work a Wait has held past the back end's bound (3 s on DXMT) is let go
+ * -- on a context with no monitored ring, by the context itself -- by
+ * raising the fence to that Wait's value; each Wait keeps its own clock,
+ * so a later, higher Wait neither restarts the first one's nor goes
+ * early; and a Wait the fence reached by itself is never raised for. */
+static int
+test_fence11_let_go(void)
+{
+   struct rig r;
+   const uint64_t fence_id = 0x500;
+   EXPECT(fence11_rig_init_backend(&r, fence_id, NPT_BACKEND_DXMT));
+   struct npt_cmd_fence11_signal cmd = fence11_cmd(fence_id, 1, false);
+   EXPECT(npt_context_submit_cmd(r.ctx, &cmd, sizeof(cmd)));
+   const uint64_t t0 = fence11_ms();
+   fence11_wait(&r, &fence_obj, 5);
+   usleep(1500 * 1000);
+   fence11_wait(&r, &fence_obj, 6);
+   /* The first is let go at t0 + 3 s, the second not before t0 + 4.5 s. */
+   EXPECT(fence11_raised_within(5, 2500));
+   const uint64_t t5 = fence11_ms() - t0;
+   EXPECT(t5 >= 2900 && t5 < 3800);
+   EXPECT(__atomic_load_n(&fence_value, __ATOMIC_ACQUIRE) == 5);
+   EXPECT(fence11_raised_within(6, 2000));
+   const uint64_t t6 = fence11_ms() - t0;
+   EXPECT(t6 >= 4400);
+   /* Reached by the GPU: nothing to let go. */
+   const int calls = raise_calls;
+   __atomic_store_n(&fence_value, 20, __ATOMIC_RELEASE);
+   fence11_wait(&r, &fence_obj, 12);
+   usleep(3500 * 1000);
+   EXPECT(raise_calls == calls);
+   fence11_rig_fini(&r);
+   return 0;
+}
+
 int
 main(void)
 {
@@ -1487,6 +2109,22 @@ main(void)
    RUN(test_update_of_unknown_resource_waits_once);
    RUN(test_deeply_nested_state_subobject);
    RUN(test_submission_never_reached);
+   RUN(test_fence11_signal);
+   RUN(test_fence11_signal_not_supported);
+   RUN(test_fence11_back_end_refuses);
+   RUN(test_fence11_signal_from_ring);
+   RUN(test_fence11_question_from_ring);
+   RUN(test_fence11_signal_not_a_fence);
+   RUN(test_fence11_raised_at_teardown);
+   RUN(test_fence11_ring_fatal);
+   RUN(test_fence11_released);
+   RUN(test_fence11_many_fences);
+   RUN(test_fence11_wait_by_identity);
+   RUN(test_fence11_ask_before_create);
+   RUN(test_fence11_raise_in_ring_submit);
+   RUN(test_fence11_let_go);
+   RUN(test_fence11_short_raise_is_asked_again);
+   RUN(test_fence11_released_with_a_short_raise);
    RUN(test_ring_memory_freed_before_the_ring);
    RUN(test_context_destroyed_while_a_ring_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
