@@ -1019,6 +1019,112 @@ test_command_stream_resource_destroyed_while_it_runs(void)
    return 0;
 }
 
+/* A ring's WAIT_PEER for the ring `target_id` to reach `seqno`. */
+static struct npt_cmd_wait_peer_ring
+wait_peer_cmd(uint64_t target_id, uint32_t seqno)
+{
+   struct npt_cmd_wait_peer_ring wait;
+   memset(&wait, 0, sizeof(wait));
+   wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                 NPT_TRANSPORT_RING_WAIT_PEER);
+   wait.header.cmd_size = sizeof(wait);
+   wait.ring_id = target_id;
+   wait.seqno = seqno;
+   return wait;
+}
+
+/* Capture messages emitted during the test. */
+static char heard[4096];
+static size_t heard_len;
+static pthread_mutex_t heard_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void
+hear(enum virgl_log_level_flags level, const char *message, void *data)
+{
+   (void)level, (void)data;
+   const size_t n = strlen(message);
+   pthread_mutex_lock(&heard_lock);
+   if (heard_len + n < sizeof(heard)) {
+      memcpy(heard + heard_len, message, n + 1);
+      heard_len += n;
+   }
+   pthread_mutex_unlock(&heard_lock);
+}
+
+/* The log once the test has listened: warnings and errors, as before. */
+static void
+say(enum virgl_log_level_flags level, const char *message, void *data)
+{
+   (void)data;
+   if (level >= VIRGL_LOG_LEVEL_WARNING)
+      fputs(message, stderr);
+}
+
+/* Detach a live ring's backing memory while a peer is waiting on it. */
+static int
+test_ring_memory_freed_before_the_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint8_t *mem3;
+   const int fd3 = rig_shm(RES3_SIZE, &mem3);
+   EXPECT(fd3 >= 0);
+   EXPECT(npt_context_import_resource(r.ctx, RES3_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd3, RES3_SIZE));
+   struct rig_ring own;
+   EXPECT(rig_create_ring_in(&r, &own, OWN_RING_ID, RES3_ID, HEAD_OFF,
+                             TAIL_OFF, STATUS_OFF, BUF_OFF));
+   own.mem = mem3;
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &own, &held_at));
+
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(OWN_RING_ID, held_at);
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 3));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+
+   heard_len = 0;
+   heard[0] = 0;
+   virgl_log_set_handler(hear, NULL, NULL);
+   npt_context_destroy_resource(r.ctx, RES3_ID);
+   virgl_log_set_handler(say, NULL, NULL);
+   munmap(mem3, RES3_SIZE);
+
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 3));
+   EXPECT(r.ctx->cs_fatal_error);
+   pthread_mutex_lock(&heard_lock);
+   const bool named = strstr(heard, "res 3 is ring 9's memory") != NULL;
+   const bool fatal = strstr(heard, "fatal") != NULL;
+   pthread_mutex_unlock(&heard_lock);
+   EXPECT(named);
+   EXPECT(!fatal);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Destroy a context with a ring waiting on a peer earlier in the teardown
+ * order. */
+static int
+test_context_destroyed_while_a_ring_waits(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.ring, &held_at));
+   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(RING_ID, held_at);
+   EXPECT(rig_record(&r, &r.peer, &wait, sizeof(wait)));
+   usleep(50000);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
 /* Count calls to TakeOwnership on a mock IDXGIOutput. */
 static int take_calls;
 static void *take_device;
@@ -1285,6 +1391,8 @@ main(void)
    RUN(test_update_of_unknown_resource_waits_once);
    RUN(test_deeply_nested_state_subobject);
    RUN(test_submission_never_reached);
+   RUN(test_ring_memory_freed_before_the_ring);
+   RUN(test_context_destroyed_while_a_ring_waits);
    RUN(test_submission_sets_no_reply_stream);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;

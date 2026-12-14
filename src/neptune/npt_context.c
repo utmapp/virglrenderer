@@ -1439,11 +1439,13 @@ npt_context_destroy(struct npt_context *ctx)
     * mid-teardown. */
    npt_context_ring_monitor_fini(ctx);
 
-   /* Stop without ring_mutex because the ring thread can take it on exit.
-    * Reacquire it to unlink the ring while other threads may traverse the
-    * list. */
-   list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
+   /* Stop rings without ring_mutex because workers may take it during
+    * shutdown. Unlink under the mutex while other threads can still walk the
+    * list. Stop all rings before freeing any of them. A worker waking from
+    * WAIT_PEER still holds a peer pointer. */
+   list_for_each_entry (struct npt_ring, ring, &ctx->rings, head)
       npt_ring_stop(ring);
+   list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
       mtx_lock(&ctx->ring_mutex);
       npt_ring_destroy(ring);
       mtx_unlock(&ctx->ring_mutex);
@@ -2257,8 +2259,11 @@ npt_context_destroy_resource(struct npt_context *ctx, uint32_t res_id)
 
    /* Mark fatal if the resource is the active stream of the encoder
     * or any ring. */
-   if (!npt_cs_encoder_check_stream(&ctx->encoder, res))
+   if (!npt_cs_encoder_check_stream(&ctx->encoder, res)) {
+      npt_log("destroy_resource: res %u is the context's reply stream, "
+              "mid-reply; the context is fatal", res_id);
       ctx->cs_fatal_error = true;
+   }
 
    /* Detach doomed rings under ring_mutex, then stop+destroy after
     * dropping it: npt_ring_stop joins the ring thread, which can
@@ -2271,20 +2276,38 @@ npt_context_destroy_resource(struct npt_context *ctx, uint32_t res_id)
     * stream. */
    mtx_lock(&ctx->ring_mutex);
    list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
-      if (ring->resource == res ||
-          !npt_cs_decoder_check_stream(&ring->decoder, res) ||
-          !npt_cs_encoder_check_stream(&ring->encoder, res)) {
-         ctx->cs_fatal_error = true;
-         list_del(&ring->head);
-         list_addtail(&ring->head, &doomed);
+      if (ring->resource == res) {
+         /* Process exit can free ring memory before the context. Stop
+          * accepting commands and wake peer waiters and lookups. Treat this
+          * as teardown so normal process exit does not report a rendering
+          * fault. */
+         npt_log("destroy_resource: res %u is ring %" PRIu64 "'s memory, "
+                 "freed before the ring was destroyed (a guest process "
+                 "exiting); the ring stops and the context takes no more "
+                 "commands", res_id, ring->id);
+      } else if (!npt_cs_decoder_check_stream(&ring->decoder, res) ||
+                 !npt_cs_encoder_check_stream(&ring->encoder, res)) {
+         npt_log("destroy_resource: res %u is a stream ring %" PRIu64
+                 " is using; the ring goes and the context is fatal",
+                 res_id, ring->id);
+      } else {
+         continue;
       }
+      ctx->cs_fatal_error = true;
+      list_del(&ring->head);
+      list_addtail(&ring->head, &doomed);
    }
    mtx_unlock(&ctx->ring_mutex);
 
+   /* Drain peer waiters before destroying the ring's mutex and wait list. */
    list_for_each_entry_safe (struct npt_ring, ring, &doomed, head) {
       npt_ring_stop(ring);
-      npt_ring_destroy(ring);
+      npt_ring_retire(ctx, ring);
    }
+   /* A failed command must mark peer rings FATAL and retire fences waiting
+    * for arm commands. */
+   if (ctx->cs_fatal_error)
+      npt_context_on_ring_fatal(ctx);
 
    /* A D3D12 heap import, or a MAP/UNMAP copy on a ring thread, still
     * uses this mapping, so munmapping it now is a use-after-free.  Park
