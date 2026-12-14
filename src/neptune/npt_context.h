@@ -144,6 +144,9 @@ struct npt_context {
    uint64_t *destroyed_ring_ids;
    uint32_t destroyed_ring_count;
    uint32_t destroyed_ring_cap;
+   /* Set under ring_mutex, with ring_cond broadcast, before the context's
+    * rings stop: no ring lookup waits any more. */
+   bool rings_closing;
    /* Set once a second ring registers: the guest runs a multi-ring model. */
    atomic_bool multi_ring;
    /* A context blit (ID3D11NeptuneExtContext::Blt) was refused and said

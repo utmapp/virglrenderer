@@ -2076,6 +2076,169 @@ test_fence11_let_go(void)
    return 0;
 }
 
+/* A call that may hang (a teardown joining a thread that never ends): it
+ * runs on a thread of its own, and a test which waits for it longer than
+ * `ms` fails and ends the program, whose hung thread cannot be undone. */
+struct bounded_call {
+   void (*fn)(void *);
+   void *arg;
+   _Atomic bool done;
+};
+
+static void *
+bounded_call_thread(void *p)
+{
+   struct bounded_call *c = p;
+   c->fn(c->arg);
+   atomic_store(&c->done, true);
+   return NULL;
+}
+
+static bool
+run_bounded(void (*fn)(void *), void *arg, unsigned ms)
+{
+   static struct bounded_call c;
+   c.fn = fn;
+   c.arg = arg;
+   atomic_store(&c.done, false);
+   pthread_t t;
+   if (pthread_create(&t, NULL, bounded_call_thread, &c))
+      return false;
+   for (unsigned i = 0; i < ms && !atomic_load(&c.done); i++)
+      usleep(1000);
+   if (!atomic_load(&c.done)) {
+      fprintf(stderr, "FAIL (still running after %u ms; giving up)\n", ms);
+      fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed - 1,
+              tests_run);
+      _exit(1);
+   }
+   pthread_join(t, NULL);
+   return true;
+}
+
+static void
+bounded_rig_fini(void *r)
+{
+   rig_fini(r);
+}
+
+/* The id a guest names and never creates. */
+enum { NEVER_RING_ID = 4242 };
+
+/* A ring waits (WAIT_PEER) on a ring the guest never creates, and the
+ * context goes: the waiting ring's thread gives up, and the teardown which
+ * joins it ends. */
+static int
+test_context_destroyed_while_a_ring_waits_for_a_ring_never_created(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(NEVER_RING_ID, 24);
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   usleep(50000);
+   EXPECT(run_bounded(bounded_rig_fini, &r, 3000));
+   return 0;
+}
+
+struct destroy_ring_call {
+   struct rig *r;
+   uint64_t id;
+   bool ok;
+};
+
+static void
+destroy_ring_call(void *p)
+{
+   struct destroy_ring_call *c = p;
+   struct npt_cmd_destroy_ring cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                NPT_TRANSPORT_RING_DESTROY);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.ring_id = c->id;
+   c->ok = npt_context_submit_cmd(c->r->ctx, &cmd, sizeof(cmd));
+}
+
+/* The same, ended by the waiting ring's DESTROY_RING: the ring's thread
+ * gives up the wait when it is stopped, and the context goes on. */
+static int
+test_ring_destroyed_while_it_waits_for_a_ring_never_created(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(NEVER_RING_ID, 24);
+   EXPECT(rig_record(&r, &r.peer, &wait, sizeof(wait)));
+   usleep(50000);
+   struct destroy_ring_call c = { &r, PEER_RING_ID, false };
+   EXPECT(run_bounded(destroy_ring_call, &c, 3000));
+   EXPECT(c.ok);
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(rig_advance(&r, 2));
+   EXPECT(rig_drained(&r));
+   rig_fini(&r);
+   return 0;
+}
+
+/* A COM_RELEASE which waits for a ring position, as raw bytes. */
+struct release_cmd {
+   struct npt_command_header header;
+   struct npt_cmd_com_release_wait wait;
+};
+
+static struct release_cmd
+release_cmd(uint64_t object_id, uint64_t ring_id, uint32_t seqno)
+{
+   struct release_cmd cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
+                                                NPT_TRANSPORT_COM_RELEASE);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.header.object_id = object_id;
+   cmd.wait.ring_id = ring_id;
+   cmd.wait.seqno = seqno;
+   return cmd;
+}
+
+static void
+submit_release_call(void *p)
+{
+   struct rig *r = p;
+   const struct release_cmd cmd = release_cmd(0x7fff1000u, NEVER_RING_ID, 24);
+   npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
+}
+
+/* The context path decodes a release ordered after a ring the guest never
+ * created: it is the thread which would register that ring, so it does
+ * not wait for it, and the context goes on. */
+static int
+test_context_release_naming_a_ring_never_created(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(run_bounded(submit_release_call, &r, 3000));
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(rig_advance(&r, 2));
+   EXPECT(rig_drained(&r));
+   rig_fini(&r);
+   return 0;
+}
+
+/* A ring decodes such a release, and the context goes: the ring's thread
+ * gives up the wait as WAIT_PEER's does. */
+static int
+test_context_destroyed_while_a_ring_release_waits_for_a_ring_never_created(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   const struct release_cmd cmd = release_cmd(0x7fff1000u, NEVER_RING_ID, 24);
+   EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
+   usleep(50000);
+   EXPECT(run_bounded(bounded_rig_fini, &r, 3000));
+   return 0;
+}
+
 int
 main(void)
 {
@@ -2127,6 +2290,10 @@ main(void)
    RUN(test_fence11_released_with_a_short_raise);
    RUN(test_ring_memory_freed_before_the_ring);
    RUN(test_context_destroyed_while_a_ring_waits);
+   RUN(test_context_destroyed_while_a_ring_waits_for_a_ring_never_created);
+   RUN(test_ring_destroyed_while_it_waits_for_a_ring_never_created);
+   RUN(test_context_release_naming_a_ring_never_created);
+   RUN(test_context_destroyed_while_a_ring_release_waits_for_a_ring_never_created);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
 }

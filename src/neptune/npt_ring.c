@@ -875,6 +875,12 @@ npt_ring_stop(struct npt_ring *ring)
     * both have to observe the cleared started flag. */
    cnd_broadcast(&ring->cond);
    mtx_unlock(&ring->mutex);
+   /* And a ring lookup the thread waits in (npt_ring_lookup_wait_locked),
+    * which ends on the flag. */
+   struct npt_context *ctx = ring->context;
+   mtx_lock(&ctx->ring_mutex);
+   cnd_broadcast(&ctx->ring_cond);
+   mtx_unlock(&ctx->ring_mutex);
 
    thrd_join(ring->thread, NULL);
 
@@ -1118,13 +1124,19 @@ npt_ring_find_by_id(struct npt_context *ctx, uint64_t ring_id)
  * when the guest named it before its CREATE_RING was decoded (a queue's
  * instance ring is created asynchronously and referenced by edges and
  * releases from ring threads that run ahead of the context path).
- * Returns NULL for a ring already destroyed by DESTROY_RING, or once the
- * context is fatal. */
+ * Returns NULL for a ring already destroyed by DESTROY_RING, once the
+ * context is fatal or closing, and once the calling ring is stopped: a
+ * guest can name an id it never creates, and the thread waiting for it
+ * must not hold up the DESTROY_RING or the context teardown which joins
+ * it.  The context path does not wait: it is the thread which registers
+ * rings, so one it has not registered when it names it is never coming
+ * while it waits. */
 struct npt_ring *
 npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
 {
    const uint64_t report_ns = 5000000000ull;
    uint64_t next_report = npt_ring_now() + report_ns;
+   const struct npt_ring *self = npt_ring_current();
    for (;;) {
       list_for_each_entry(struct npt_ring, r, &ctx->rings, head) {
          if (r->id == ring_id)
@@ -1134,7 +1146,8 @@ npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
          if (ctx->destroyed_ring_ids[i] == ring_id)
             return NULL;
       }
-      if (ctx->cs_fatal_error)
+      if (!self || !self->started || ctx->rings_closing ||
+          ctx->cs_fatal_error)
          return NULL;
       npt_cnd_wait_rel_ns(&ctx->ring_cond, &ctx->ring_mutex,
                           10ull * 1000 * 1000);

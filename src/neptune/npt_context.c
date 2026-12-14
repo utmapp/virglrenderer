@@ -1591,6 +1591,13 @@ npt_context_destroy(struct npt_context *ctx)
     * held behind a fence the guest raises would never return. */
    npt_fence11_close(ctx);
 
+   /* A ring thread waiting for a ring the guest named and never created
+    * gives up now, rather than when its own ring's stop reaches it. */
+   mtx_lock(&ctx->ring_mutex);
+   ctx->rings_closing = true;
+   cnd_broadcast(&ctx->ring_cond);
+   mtx_unlock(&ctx->ring_mutex);
+
    /* Stopped without ring_mutex, which a ring thread may take on its way
     * out; unlinked under it, since the rings left and the sync queues may
     * still walk the list (npt_context_set_rings_fatal).  Every ring is
