@@ -1222,6 +1222,16 @@ npt_ring_create_from_cmd(struct npt_context *ctx,
    }
    if (!list_is_empty(&ctx->rings))
       atomic_store_explicit(&ctx->multi_ring, true, memory_order_release);
+   /* An id made again is no longer a destroyed one: what names it waits
+    * for this ring, and the list does not grow with an id made and
+    * destroyed over and over. */
+   for (uint32_t i = 0; i < ctx->destroyed_ring_count; i++) {
+      if (ctx->destroyed_ring_ids[i] == ring->id) {
+         ctx->destroyed_ring_ids[i] =
+            ctx->destroyed_ring_ids[--ctx->destroyed_ring_count];
+         break;
+      }
+   }
    list_addtail(&ring->head, &ctx->rings);
    cnd_broadcast(&ctx->ring_cond);
    mtx_unlock(&ctx->ring_mutex);
@@ -1266,11 +1276,16 @@ npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id)
       return false;
    }
 
-   npt_ring_retire(ctx, ring);
-   return true;
+   return npt_ring_retire(ctx, ring);
 }
 
-void
+/* The most ring ids a context remembers as destroyed.  A guest makes one
+ * ring per device, and a device per context; an id destroyed past this
+ * many is a guest making rings to grow the list, which is searched under
+ * ring_mutex at every lookup of a ring not yet registered. */
+#define NPT_RING_DESTROYED_IDS_MAX 1024u
+
+bool
 npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring)
 {
    const uint64_t ring_id = ring->id;
@@ -1292,8 +1307,13 @@ npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring)
    list_inithead(&settled);
    npt_ring_detach_watches(ring, 0, true, &settled);
    /* Remember the id: a later edge or release naming this ring must not
-    * wait for a CREATE_RING that will never come. */
-   if (ctx->destroyed_ring_count == ctx->destroyed_ring_cap) {
+    * wait for a CREATE_RING that will never come.  An id the list has no
+    * room for makes the context fatal, which ends those waits as well. */
+   bool remembered = false;
+   for (uint32_t i = 0; i < ctx->destroyed_ring_count && !remembered; i++)
+      remembered = ctx->destroyed_ring_ids[i] == ring_id;
+   if (!remembered && ctx->destroyed_ring_count == ctx->destroyed_ring_cap &&
+       ctx->destroyed_ring_cap < NPT_RING_DESTROYED_IDS_MAX) {
       const uint32_t cap = ctx->destroyed_ring_cap ? ctx->destroyed_ring_cap * 2 : 16;
       uint64_t *ids = realloc(ctx->destroyed_ring_ids, cap * sizeof(*ids));
       if (ids) {
@@ -1301,10 +1321,19 @@ npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring)
          ctx->destroyed_ring_cap = cap;
       }
    }
-   if (ctx->destroyed_ring_count < ctx->destroyed_ring_cap)
+   if (!remembered && ctx->destroyed_ring_count < ctx->destroyed_ring_cap) {
       ctx->destroyed_ring_ids[ctx->destroyed_ring_count++] = ring_id;
+      remembered = true;
+   }
+   if (!remembered) {
+      npt_log("destroy_ring: ring %" PRIu64 " is past the %u destroyed ring "
+              "ids a context keeps; the context is fatal", ring_id,
+              ctx->destroyed_ring_count);
+      ctx->cs_fatal_error = true;
+   }
    npt_ring_destroy(ring);
    cnd_broadcast(&ctx->ring_cond);
    mtx_unlock(&ctx->ring_mutex);
    npt_ring_settle_list(ctx, &settled);
+   return remembered;
 }

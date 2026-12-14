@@ -269,8 +269,10 @@ npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id);
 
 /* Free a ring npt_ring_stop has stopped, as DESTROY_RING does: once no
  * peer waits on it any more, with the deferred releases watching it
- * settled and its id remembered.  The caller holds no ring lock. */
-void
+ * settled and its id remembered.  The caller holds no ring lock.  False
+ * when the id could not be remembered (NPT_RING_DESTROYED_IDS_MAX): the
+ * context is then fatal. */
+bool
 npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring);
 
 static inline uint32_t

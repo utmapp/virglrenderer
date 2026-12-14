@@ -2239,6 +2239,53 @@ test_context_destroyed_while_a_ring_release_waits_for_a_ring_never_created(void)
    return 0;
 }
 
+static bool
+rig_destroy_ring(struct rig *r, uint64_t id)
+{
+   struct destroy_ring_call c = { r, id, false };
+   destroy_ring_call(&c);
+   return c.ok;
+}
+
+/* A ring made and destroyed again and again under one id: the context
+ * remembers the id once, and goes on. */
+static int
+test_ring_id_made_and_destroyed_again(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   for (int i = 0; i < 2000; i++) {
+      EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                             PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+      EXPECT(rig_destroy_ring(&r, PEER_RING_ID));
+   }
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(r.ctx->destroyed_ring_count == 1);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Rings made and destroyed under ever new ids: the ids a context keeps
+ * are bounded, and the destroy past the bound makes the context fatal. */
+static int
+test_destroyed_ring_ids_are_bounded(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   int fatal_at = -1;
+   for (int i = 0; i < 2000 && fatal_at < 0; i++) {
+      EXPECT(rig_create_ring(&r, &r.peer, 1000 + i, PEER_HEAD_OFF,
+                             PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+      rig_destroy_ring(&r, 1000 + i);
+      if (r.ctx->cs_fatal_error)
+         fatal_at = i;
+   }
+   EXPECT(fatal_at == 1024);
+   EXPECT(r.ctx->destroyed_ring_count == 1024);
+   rig_fini(&r);
+   return 0;
+}
+
 int
 main(void)
 {
@@ -2294,6 +2341,8 @@ main(void)
    RUN(test_ring_destroyed_while_it_waits_for_a_ring_never_created);
    RUN(test_context_release_naming_a_ring_never_created);
    RUN(test_context_destroyed_while_a_ring_release_waits_for_a_ring_never_created);
+   RUN(test_ring_id_made_and_destroyed_again);
+   RUN(test_destroyed_ring_ids_are_bounded);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
 }
