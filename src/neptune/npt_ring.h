@@ -267,6 +267,12 @@ npt_ring_create_from_cmd(struct npt_context *ctx,
 bool
 npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id);
 
+/* Free a ring npt_ring_stop has stopped, as DESTROY_RING does: once no
+ * peer waits on it any more, with the deferred releases watching it
+ * settled and its id remembered.  The caller holds no ring lock. */
+void
+npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring);
+
 static inline uint32_t
 npt_ring_load_head(const struct npt_ring *ring)
 {

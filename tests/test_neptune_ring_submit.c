@@ -132,6 +132,10 @@ enum {
    /* A resource of its own, for a reply stream a test destroys. */
    RES2_ID = 2,
    RES2_SIZE = 4096,
+   /* A resource holding a ring of its own, which a test frees. */
+   RES3_ID = 3,
+   RES3_SIZE = 16384,
+   OWN_RING_ID = 9,
 };
 
 struct rig_ring {
@@ -171,9 +175,9 @@ rig_shm(size_t size, uint8_t **mem)
 }
 
 static bool
-rig_create_ring(struct rig *r, struct rig_ring *ring, uint64_t id,
-                uint32_t head_off, uint32_t tail_off, uint32_t status_off,
-                uint32_t buf_off)
+rig_create_ring_in(struct rig *r, struct rig_ring *ring, uint64_t id,
+                   uint32_t res_id, uint32_t head_off, uint32_t tail_off,
+                   uint32_t status_off, uint32_t buf_off)
 {
    *ring = (struct rig_ring){ .id = id, .tail_off = tail_off,
                               .status_off = status_off, .buf_off = buf_off };
@@ -183,13 +187,22 @@ rig_create_ring(struct rig *r, struct rig_ring *ring, uint64_t id,
                                                 NPT_TRANSPORT_RING_CREATE);
    cmd.header.cmd_size = sizeof(cmd);
    cmd.ring_id = id;
-   cmd.res_id = RES_ID;
+   cmd.res_id = res_id;
    cmd.head_offset = head_off;
    cmd.tail_offset = tail_off;
    cmd.status_offset = status_off;
    cmd.buffer_offset = buf_off;
    cmd.buffer_size = BUF_SIZE;
    return npt_context_submit_cmd(r->ctx, &cmd, sizeof(cmd));
+}
+
+static bool
+rig_create_ring(struct rig *r, struct rig_ring *ring, uint64_t id,
+                uint32_t head_off, uint32_t tail_off, uint32_t status_off,
+                uint32_t buf_off)
+{
+   return rig_create_ring_in(r, ring, id, RES_ID, head_off, tail_off,
+                             status_off, buf_off);
 }
 
 static bool
@@ -1020,6 +1033,72 @@ test_command_stream_resource_destroyed_while_it_runs(void)
    return 0;
 }
 
+/* A ring's WAIT_PEER for the ring `target_id` to reach `seqno`. */
+static struct npt_cmd_wait_peer_ring
+wait_peer_cmd(uint64_t target_id, uint32_t seqno)
+{
+   struct npt_cmd_wait_peer_ring wait;
+   memset(&wait, 0, sizeof(wait));
+   wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                 NPT_TRANSPORT_RING_WAIT_PEER);
+   wait.header.cmd_size = sizeof(wait);
+   wait.ring_id = target_id;
+   wait.seqno = seqno;
+   return wait;
+}
+
+/* The memory of a ring goes while the ring is up and another ring waits
+ * on it, with a submission behind that wait: what the guest's kernel does
+ * when a process exits without destroying its device.  The ring is freed
+ * only once the waiter has let go of it; the submission's fence goes and
+ * the context takes no more commands. */
+static int
+test_ring_memory_freed_before_the_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint8_t *mem3;
+   const int fd3 = rig_shm(RES3_SIZE, &mem3);
+   EXPECT(fd3 >= 0);
+   EXPECT(npt_context_import_resource(r.ctx, RES3_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd3, RES3_SIZE));
+   struct rig_ring own;
+   EXPECT(rig_create_ring_in(&r, &own, OWN_RING_ID, RES3_ID, HEAD_OFF,
+                             TAIL_OFF, STATUS_OFF, BUF_OFF));
+
+   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(OWN_RING_ID, 24);
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 3));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+
+   npt_context_destroy_resource(r.ctx, RES3_ID);
+   munmap(mem3, RES3_SIZE);
+
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 3));
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A context goes while one of its rings waits on another which comes
+ * before it: every ring is stopped before any is freed. */
+static int
+test_context_destroyed_while_a_ring_waits(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(RING_ID, 24);
+   EXPECT(rig_record(&r, &r.peer, &wait, sizeof(wait)));
+   usleep(50000);
+   rig_fini(&r);
+   return 0;
+}
+
 /* A stand-in IDXGIOutput whose TakeOwnership counts its calls. */
 static int take_calls;
 static void *take_device;
@@ -1220,6 +1299,8 @@ main(void)
    RUN(test_update_of_unknown_resource_waits_once);
    RUN(test_deeply_nested_state_subobject);
    RUN(test_submission_never_reached);
+   RUN(test_ring_memory_freed_before_the_ring);
+   RUN(test_context_destroyed_while_a_ring_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
 }

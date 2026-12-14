@@ -1453,9 +1453,12 @@ npt_context_destroy(struct npt_context *ctx)
 
    /* Stopped without ring_mutex, which a ring thread may take on its way
     * out; unlinked under it, since the rings left and the sync queues may
-    * still walk the list (npt_context_set_rings_fatal). */
-   list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
+    * still walk the list (npt_context_set_rings_fatal).  Every ring is
+    * stopped before any is freed: a ring's thread waiting on another
+    * (WAIT_PEER) wakes from that one's stop still holding it. */
+   list_for_each_entry (struct npt_ring, ring, &ctx->rings, head)
       npt_ring_stop(ring);
+   list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
       mtx_lock(&ctx->ring_mutex);
       npt_ring_destroy(ring);
       mtx_unlock(&ctx->ring_mutex);
@@ -2311,9 +2314,12 @@ npt_context_destroy_resource(struct npt_context *ctx, uint32_t res_id)
    }
    mtx_unlock(&ctx->ring_mutex);
 
+   /* Retired as DESTROY_RING retires a ring: another ring's thread may
+    * be waiting on this one (WAIT_PEER), and wakes from the stop still
+    * holding it. */
    list_for_each_entry_safe (struct npt_ring, ring, &doomed, head) {
       npt_ring_stop(ring);
-      npt_ring_destroy(ring);
+      npt_ring_retire(ctx, ring);
    }
 
    /* A D3D12 heap import, or a MAP/UNMAP copy on a ring thread, still

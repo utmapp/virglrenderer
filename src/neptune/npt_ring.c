@@ -1253,6 +1253,15 @@ npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id)
       return false;
    }
 
+   npt_ring_retire(ctx, ring);
+   return true;
+}
+
+void
+npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring)
+{
+   const uint64_t ring_id = ring->id;
+
    /* Stop broadcast the ring's cond, so peer waiters are on their way
     * out.  Wait for them under ring_mutex -- a waiter pins the ring
     * under it -- so none can arrive between the last check and the
@@ -1285,5 +1294,4 @@ npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id)
    cnd_broadcast(&ctx->ring_cond);
    mtx_unlock(&ctx->ring_mutex);
    npt_ring_settle_list(ctx, &settled);
-   return true;
 }
