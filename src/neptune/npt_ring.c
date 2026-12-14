@@ -194,6 +194,8 @@ npt_ring_create(const struct npt_ring_layout *layout,
    atomic_store_explicit(&ring->peer_waiters, 0, memory_order_relaxed);
    atomic_store_explicit(&ring->peer_wake_at, 0, memory_order_relaxed);
    atomic_store_explicit(&ring->peer_pins, 0, memory_order_relaxed);
+   /* npt_ring_destroy unlinks it: a ring never published is its own. */
+   list_inithead(&ring->head);
    list_inithead(&ring->peer_waits);
    list_inithead(&ring->watch);
    list_inithead(&ring->jobs);
@@ -1210,6 +1212,22 @@ npt_ring_create_from_cmd(struct npt_context *ctx,
 
    ring->id = cmd->ring_id;
 
+   /* The monitor thread goes first: a ring is published only once nothing
+    * can fail any more.  Published, it can be found by another ring's
+    * thread (WAIT_PEER, a release ordered after it), which holds it from
+    * then on; one that failed after that could only be retired, not
+    * freed. */
+   if (cmd->monitor_report_period_us &&
+       !npt_context_ring_monitor_init(ctx, cmd->monitor_report_period_us)) {
+      /* Nothing would refresh the ring's heartbeat without a monitor
+       * thread, so fail loudly and let the guest tear down rather than
+       * leave it spinning its watchdog to a hard abort. */
+      npt_log("create_ring: failed to start ring monitor for ring %"
+              PRIu64, cmd->ring_id);
+      npt_ring_destroy(ring);
+      return false;
+   }
+
    /* Arm the ring as monitored and stamp a first heartbeat before
     * publishing it to ctx->rings, under the same lock the monitor thread
     * scans.  The guest watchdog only judges a counter it has seen move
@@ -1235,21 +1253,6 @@ npt_ring_create_from_cmd(struct npt_context *ctx,
    list_addtail(&ring->head, &ctx->rings);
    cnd_broadcast(&ctx->ring_cond);
    mtx_unlock(&ctx->ring_mutex);
-
-   if (cmd->monitor_report_period_us &&
-       !npt_context_ring_monitor_init(ctx, cmd->monitor_report_period_us)) {
-      /* Nothing will refresh that heartbeat without a monitor thread, so
-       * fail loudly and let the guest tear down rather than leave it
-       * spinning its watchdog to a hard abort.  Unpublish on the way out:
-       * the ring reached ctx->rings but never started, and teardown walks
-       * that list expecting every entry to own a running thread. */
-      npt_log("create_ring: failed to start ring monitor for ring %"
-              PRIu64, cmd->ring_id);
-      mtx_lock(&ctx->ring_mutex);
-      npt_ring_destroy(ring);
-      mtx_unlock(&ctx->ring_mutex);
-      return false;
-   }
 
    if (cmd->priority_valid) {
       ring->prio_valid = true;
