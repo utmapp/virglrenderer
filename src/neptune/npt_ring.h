@@ -210,7 +210,8 @@ npt_ring_load_virtqueue_seqno(const struct npt_ring *ring)
 void
 npt_ring_store_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno);
 
-/* False if context fatal'd or ring was stopped during the wait. */
+/* False if context fatal'd or ring was stopped during the wait, or the
+ * seqno was still not submitted after NPT_RING_VIRTQUEUE_WAIT_NS. */
 bool
 npt_ring_wait_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno);
 

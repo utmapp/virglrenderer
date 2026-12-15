@@ -45,6 +45,16 @@
  * lookup waiting for its Create is. */
 #define NPT_RING_JOB_UNREACHED_NS (1000ull * 1000 * 1000)
 
+/* How long a ring waits (WAIT_VQ_SEQNO) for the context path to decode
+ * the SUBMIT_VQ_SEQNO it pairs with.  The guest submits that
+ * synchronously -- it returns once the render server has the command --
+ * before it writes the wait, so the wait covers only the host's lag in
+ * decoding it; one still short after this names a seqno the guest never
+ * submitted, and the ring would hold its timeline, and every fence
+ * behind it, until it goes.  Well inside the guest's GPU timeout, as a
+ * ring submission past the tail is. */
+#define NPT_RING_VIRTQUEUE_WAIT_NS (1000ull * 1000 * 1000)
+
 static _Thread_local struct npt_ring *npt_ring_thread_current;
 
 struct npt_ring *
@@ -255,20 +265,6 @@ npt_ring_store_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno)
    mtx_unlock(&ring->mutex);
 }
 
-bool
-npt_ring_wait_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno)
-{
-   bool ok = true;
-   mtx_lock(&ring->mutex);
-   while (ok && ring->started && !ring->context->cs_fatal_error &&
-          ring->virtqueue_seqno < seqno)
-      ok = cnd_wait(&ring->cond, &ring->mutex) == thrd_success;
-   const bool stopped = !ring->started || ring->context->cs_fatal_error;
-   mtx_unlock(&ring->mutex);
-
-   return ok && !stopped;
-}
-
 static uint64_t
 npt_ring_now(void)
 {
@@ -294,6 +290,30 @@ static void
 npt_ring_cond_wait_ns(struct npt_ring *ring, uint64_t ns)
 {
    npt_cnd_wait_rel_ns(&ring->cond, &ring->mutex, ns);
+}
+
+bool
+npt_ring_wait_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno)
+{
+   const uint64_t t0 = npt_ring_now();
+   bool late = false;
+   mtx_lock(&ring->mutex);
+   while (ring->started && !ring->context->cs_fatal_error &&
+          ring->virtqueue_seqno < seqno) {
+      if (npt_ring_now() - t0 >= NPT_RING_VIRTQUEUE_WAIT_NS) {
+         late = true;
+         break;
+      }
+      npt_ring_cond_wait_ns(ring, 10ull * 1000 * 1000);
+   }
+   const bool stopped = !ring->started || ring->context->cs_fatal_error;
+   mtx_unlock(&ring->mutex);
+
+   if (late)
+      npt_log("ring %" PRIu64 ": virtqueue seqno %" PRIu64 " still not "
+              "submitted after %" PRIu64 " ms", ring->id, seqno,
+              (npt_ring_now() - t0) / 1000000);
+   return !late && !stopped;
 }
 
 /* Relax passes below this many yield; from it on they sleep. */
