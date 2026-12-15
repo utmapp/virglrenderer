@@ -2509,6 +2509,79 @@ test_duplicate_live_ring_id(void)
    return 0;
 }
 
+/* A missing sequence number must time out and release the pending fence. */
+static int
+test_virtqueue_seqno_never_submitted(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct timespec t0;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.ring, &held_at));
+   EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   wait_fatal(&r);
+   const long ms = ms_since(&t0);
+   fprintf(stderr, "(%s after %ld ms) ", r.ctx->cs_fatal_error ? "fatal" :
+           "still not fatal", ms);
+   EXPECT(r.ctx->cs_fatal_error);
+   EXPECT(ms >= 900 && ms < 2000);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(was_retired_fatal(0));
+   rig_fini(&r);
+   return 0;
+}
+
+/* Deliver the requested sequence number after 300 ms and verify decoding
+ * resumes. */
+static int
+test_virtqueue_seqno_submitted_late(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.ring, &held_at));
+   EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   usleep(300000);
+   EXPECT(count_retired() == 0);
+   EXPECT(rig_release_ring(&r, &r.ring));
+   EXPECT(rig_drained(&r));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(!was_retired_fatal(0));
+   usleep(1000000);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Reject WAIT_VQ_SEQNO for another ring. The worker only pins its own ring
+ * and cannot safely wait for a different ring's submit sequence there. */
+static int
+test_virtqueue_wait_naming_another_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   struct npt_cmd_wait_virtqueue_seqno wait;
+   memset(&wait, 0, sizeof(wait));
+   wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_WAIT_VQ_SEQNO);
+   wait.header.cmd_size = sizeof(wait);
+   wait.ring_id = PEER_RING_ID;
+   wait.seqno = 1;
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   r.peer.vq = 1;
+   EXPECT(rig_release_ring(&r, &r.peer));
+   EXPECT(rig_fatal(&r));
+   rig_fini(&r);
+   return 0;
+}
+
 /* Drain published commands on DESTROY_RING */
 
 static void *drain_vtbl[64];
@@ -2623,6 +2696,9 @@ main(void)
    RUN(test_live_rings_are_bounded);
    RUN(test_destroyed_ring_leaves_room);
    RUN(test_duplicate_live_ring_id);
+   RUN(test_virtqueue_seqno_never_submitted);
+   RUN(test_virtqueue_seqno_submitted_late);
+   RUN(test_virtqueue_wait_naming_another_ring);
    RUN(test_submission_sets_no_reply_stream);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;

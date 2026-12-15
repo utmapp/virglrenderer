@@ -710,8 +710,10 @@ npt_dispatch_submit_virtqueue_seqno(struct npt_context *ctx,
    npt_ring_store_virtqueue_seqno(ring, cmd.seqno);
 }
 
+/* WAIT_VQ_SEQNO applies to the decoding ring. Reject requests naming a
+ * different ring. */
 static void
-npt_dispatch_wait_virtqueue_seqno(struct npt_context *ctx,
+npt_dispatch_wait_virtqueue_seqno(struct npt_dispatch_context *dispatch,
                                   struct npt_cs_decoder *dec,
                                   const struct npt_command_header *header)
 {
@@ -722,9 +724,10 @@ npt_dispatch_wait_virtqueue_seqno(struct npt_context *ctx,
    if (npt_cs_decoder_get_fatal(dec))
       return;
 
-   struct npt_ring *ring = npt_ring_find_by_id(ctx, cmd.ring_id);
-   if (!ring) {
-      npt_log("WAIT_VIRTQUEUE_SEQNO: unknown ring %" PRIu64, cmd.ring_id);
+   struct npt_ring *ring = npt_ring_from_dispatch(dispatch);
+   if (cmd.ring_id != ring->id) {
+      npt_log("WAIT_VIRTQUEUE_SEQNO on ring %" PRIu64 " names ring %" PRIu64,
+              ring->id, cmd.ring_id);
       npt_cs_decoder_set_fatal(dec);
       return;
    }
@@ -811,7 +814,7 @@ npt_dispatch_subgroup_ring(struct npt_context *ctx,
          npt_cs_decoder_set_fatal(dec);
          return true;
       }
-      npt_dispatch_wait_virtqueue_seqno(ctx, dec, header);
+      npt_dispatch_wait_virtqueue_seqno(dispatch, dec, header);
       return true;
    case NPT_TRANSPORT_RING_SUBMIT:
       /* Submit only on the context path because the guest kernel supplies the
