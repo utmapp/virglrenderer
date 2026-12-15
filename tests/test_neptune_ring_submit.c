@@ -2402,6 +2402,134 @@ test_destroyed_ring_ids_are_bounded(void)
    return 0;
 }
 
+/* A resource of its own for rings the bound tests make: each ring's words
+ * and buffer in a slot of their own, since a running ring writes its
+ * status word and a ring made on words not zero is refused. */
+enum {
+   RES4_ID = 4,
+   RES4_SLOT = 8192,
+   RES4_SLOTS = 16,
+   RES4_SIZE = RES4_SLOT * RES4_SLOTS,
+};
+
+static bool
+rig_import_res4(struct rig *r, uint8_t **mem4)
+{
+   const int fd4 = rig_shm(RES4_SIZE, mem4);
+   return fd4 >= 0 &&
+          npt_context_import_resource(r->ctx, RES4_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd4, RES4_SIZE);
+}
+
+/* A ring of `id` in slot `slot` of RES4. */
+static bool
+rig_create_ring_in_slot(struct rig *r, uint64_t id, uint32_t slot)
+{
+   struct rig_ring ring;
+   const uint32_t base = slot * RES4_SLOT;
+   return rig_create_ring_in(r, &ring, id, RES4_ID, base + HEAD_OFF,
+                             base + TAIL_OFF, base + STATUS_OFF,
+                             base + BUF_OFF);
+}
+
+static uint32_t
+live_rings(struct rig *r, uint64_t id, uint32_t *named)
+{
+   uint32_t live = 0;
+   *named = 0;
+   mtx_lock(&r->ctx->ring_mutex);
+   list_for_each_entry(struct npt_ring, ring, &r->ctx->rings, head) {
+      live++;
+      *named += ring->id == id;
+   }
+   mtx_unlock(&r->ctx->ring_mutex);
+   return live;
+}
+
+/* Rings made under new ids and never destroyed: the context takes 16
+ * live rings, the rig's own included, and the CREATE_RING past them
+ * fails and makes the context fatal. */
+static int
+test_live_rings_are_bounded(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint8_t *mem4;
+   EXPECT(rig_import_res4(&r, &mem4));
+   int fatal_at = -1;
+   for (int i = 0; i < RES4_SLOTS && fatal_at < 0; i++) {
+      EXPECT(rig_create_ring_in_slot(&r, 100 + i, i));
+      if (r.ctx->cs_fatal_error)
+         fatal_at = i;
+   }
+   fprintf(stderr, "(fatal at the %dth extra ring) ", fatal_at + 1);
+   EXPECT(fatal_at == 15);
+   uint32_t named;
+   EXPECT(live_rings(&r, 115, &named) == 16);
+   EXPECT(named == 0);
+   rig_fini(&r);
+   munmap(mem4, RES4_SIZE);
+   return 0;
+}
+
+/* A destroyed ring leaves room for another: a guest making and destroying
+ * rings never meets the bound. */
+static int
+test_destroyed_ring_leaves_room(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint8_t *mem4;
+   EXPECT(rig_import_res4(&r, &mem4));
+   for (int i = 0; i < 15; i++)
+      EXPECT(rig_create_ring_in_slot(&r, 100 + i, i));
+   for (int i = 0; i < 100; i++) {
+      const uint32_t slot = i % 15;
+      EXPECT(rig_destroy_ring(&r, 100 + i));
+      /* The destroyed ring's words, as a guest makes them for a new
+       * ring. */
+      memset(mem4 + slot * RES4_SLOT, 0, BUF_OFF);
+      EXPECT(rig_create_ring_in_slot(&r, 115 + i, slot));
+   }
+   EXPECT(!r.ctx->cs_fatal_error);
+   uint32_t named;
+   EXPECT(live_rings(&r, RING_ID, &named) == 16);
+   EXPECT(rig_advance(&r, 2));
+   EXPECT(rig_drained(&r));
+   rig_fini(&r);
+   munmap(mem4, RES4_SIZE);
+   return 0;
+}
+
+/* A CREATE_RING naming the id of a live ring fails and makes the context
+ * fatal; the live ring is still the one ring of that id, and the refused
+ * create wrote nothing into the memory it named. */
+static int
+test_duplicate_live_ring_id(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint8_t *mem4;
+   EXPECT(rig_import_res4(&r, &mem4));
+   EXPECT(rig_advance(&r, 2));
+   EXPECT(rig_drained(&r));
+   struct npt_ring *live = npt_ring_find_by_id(r.ctx, RING_ID);
+   EXPECT(live);
+   EXPECT(rig_create_ring_in_slot(&r, RING_ID, 0));
+   EXPECT(r.ctx->cs_fatal_error);
+   uint32_t named;
+   EXPECT(live_rings(&r, RING_ID, &named) == 1);
+   EXPECT(named == 1);
+   EXPECT(npt_ring_find_by_id(r.ctx, RING_ID) == live);
+   bool untouched = true;
+   for (uint32_t i = 0; i < RES4_SIZE; i++)
+      untouched &= mem4[i] == 0;
+   EXPECT(untouched);
+   rig_fini(&r);
+   munmap(mem4, RES4_SIZE);
+   return 0;
+}
+
 int
 main(void)
 {
@@ -2462,6 +2590,9 @@ main(void)
    RUN(test_ring_waits_for_a_ring_created_late);
    RUN(test_ring_id_made_and_destroyed_again);
    RUN(test_destroyed_ring_ids_are_bounded);
+   RUN(test_live_rings_are_bounded);
+   RUN(test_destroyed_ring_leaves_room);
+   RUN(test_duplicate_live_ring_id);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
 }

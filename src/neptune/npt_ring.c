@@ -1179,10 +1179,49 @@ npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
    }
 }
 
+/* The most rings a context has at a time.  A guest makes one ring per
+ * device, and a device per context; each ring costs a host thread and a
+ * command buffer of up to NPT_RING_BUFFER_MAX_SIZE, and the timelines are
+ * sized for this many rings full of submissions (NPT_TIMELINE_MAX_ENTRIES). */
+#define NPT_RING_LIVE_MAX 16u
+
+/* Whether the context can take a ring of `ring_id`: no live ring has the
+ * id (lookups and DESTROY_RING find rings by id, and would pick one of
+ * the two), and fewer than NPT_RING_LIVE_MAX are live.  Rings are added
+ * only by CREATE_RING, which is decoded on the context path alone, so the
+ * answer holds until this ring is published. */
+static bool
+npt_ring_can_add(struct npt_context *ctx, uint64_t ring_id)
+{
+   uint32_t live = 0;
+   bool dup = false;
+   mtx_lock(&ctx->ring_mutex);
+   list_for_each_entry(struct npt_ring, r, &ctx->rings, head) {
+      dup |= r->id == ring_id;
+      live++;
+   }
+   mtx_unlock(&ctx->ring_mutex);
+   if (dup) {
+      npt_log("create_ring: ring %" PRIu64 " is already live", ring_id);
+      return false;
+   }
+   if (live >= NPT_RING_LIVE_MAX) {
+      npt_log("create_ring: ring %" PRIu64 " would be past the %u live "
+              "rings a context has", ring_id, NPT_RING_LIVE_MAX);
+      return false;
+   }
+   return true;
+}
+
 bool
 npt_ring_create_from_cmd(struct npt_context *ctx,
                          const struct npt_cmd_create_ring *cmd)
 {
+   /* Before anything is made or written for the ring.  Refused, the
+    * command fails and the context is fatal: CREATE_RING has no reply. */
+   if (!npt_ring_can_add(ctx, cmd->ring_id))
+      return false;
+
    struct npt_resource *res = npt_context_get_resource(ctx, cmd->res_id);
    if (!res || res->fd_type != VIRGL_RESOURCE_FD_SHM) {
       npt_log("create_ring: invalid resource %u", cmd->res_id);
