@@ -1372,7 +1372,8 @@ npt_context_release_object_ordered(struct npt_context *ctx,
     * alive while the watch is placed; one that is gone was drained by
     * its DESTROY_RING, and one the context path has not registered yet
     * is waited for, since the guest can name a ring before the host has
-    * seen its CREATE_RING. */
+    * seen its CREATE_RING -- for a bounded time, after which the context
+    * is fatal (npt_ring_lookup_wait_locked). */
    mtx_lock(&ctx->ring_mutex);
    struct npt_deferred_release *d =
       count ? malloc(sizeof(*d) + count * sizeof(d->watch[0])) : NULL;
@@ -1393,7 +1394,9 @@ npt_context_release_object_ordered(struct npt_context *ctx,
    for (uint32_t i = 0; i < count; i++) {
       /* A ring the guest named but the context path has not registered
        * yet is waited for (ring_mutex is dropped inside); one that was
-       * destroyed decoded everything it will ever decode. */
+       * destroyed decoded everything it will ever decode.  NULL once the
+       * context is fatal, as it is when the ring never came: what is
+       * left is placed no watch, and the release settles below. */
       struct npt_ring *r = npt_ring_lookup_wait_locked(ctx, wait[i].ring_id);
       if (!r || npt_seqno_ge(npt_ring_load_head(r), wait[i].seqno))
          continue;
