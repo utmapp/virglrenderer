@@ -257,9 +257,9 @@ npt_ring_create_from_cmd(struct npt_context *ctx,
 bool
 npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id);
 
-/* After npt_ring_stop, wait for peer references, settle deferred releases and
- * record the retired ring ID. The caller must hold no ring lock. */
-void
+/* Wait for peer references, settle deferred releases and record the destroyed
+ * ID before freeing the stopped ring. Call without ring locks. */
+bool
 npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring);
 
 static inline uint32_t

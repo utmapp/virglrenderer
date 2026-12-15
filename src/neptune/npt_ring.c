@@ -1125,10 +1125,41 @@ npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
    }
 }
 
+/* Maximum concurrent rings per context. */
+#define NPT_RING_LIVE_MAX 16u
+
+/* Check for an available slot and a unique live ID. */
+static bool
+npt_ring_can_add(struct npt_context *ctx, uint64_t ring_id)
+{
+   uint32_t live = 0;
+   bool dup = false;
+   mtx_lock(&ctx->ring_mutex);
+   list_for_each_entry(struct npt_ring, r, &ctx->rings, head) {
+      dup |= r->id == ring_id;
+      live++;
+   }
+   mtx_unlock(&ctx->ring_mutex);
+   if (dup) {
+      npt_log("create_ring: ring %" PRIu64 " is already live", ring_id);
+      return false;
+   }
+   if (live >= NPT_RING_LIVE_MAX) {
+      npt_log("create_ring: ring %" PRIu64 " exceeds the %u live "
+              "rings allowed per context", ring_id, NPT_RING_LIVE_MAX);
+      return false;
+   }
+   return true;
+}
+
 bool
 npt_ring_create_from_cmd(struct npt_context *ctx,
                          const struct npt_cmd_create_ring *cmd)
 {
+   /* Validate the ID and limit before allocating or modifying ring memory. */
+   if (!npt_ring_can_add(ctx, cmd->ring_id))
+      return false;
+
    struct npt_resource *res = npt_context_get_resource(ctx, cmd->res_id);
    if (!res || res->fd_type != VIRGL_RESOURCE_FD_SHM) {
       npt_log("create_ring: invalid resource %u", cmd->res_id);
@@ -1198,6 +1229,14 @@ npt_ring_create_from_cmd(struct npt_context *ctx,
    }
    if (!list_is_empty(&ctx->rings))
       atomic_store_explicit(&ctx->multi_ring, true, memory_order_release);
+   /* Remove the tombstone on ID reuse so new waits find the live ring. */
+   for (uint32_t i = 0; i < ctx->destroyed_ring_count; i++) {
+      if (ctx->destroyed_ring_ids[i] == ring->id) {
+         ctx->destroyed_ring_ids[i] =
+            ctx->destroyed_ring_ids[--ctx->destroyed_ring_count];
+         break;
+      }
+   }
    list_addtail(&ring->head, &ctx->rings);
    cnd_broadcast(&ctx->ring_cond);
    mtx_unlock(&ctx->ring_mutex);
@@ -1227,11 +1266,13 @@ npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id)
       return false;
    }
 
-   npt_ring_retire(ctx, ring);
-   return true;
+   return npt_ring_retire(ctx, ring);
 }
 
-void
+/* Bound the history of destroyed ring IDs per context. */
+#define NPT_RING_DESTROYED_IDS_MAX 1024u
+
+bool
 npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring)
 {
    const uint64_t ring_id = ring->id;
@@ -1252,9 +1293,13 @@ npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring)
    struct list_head settled;
    list_inithead(&settled);
    npt_ring_detach_watches(ring, 0, true, &settled);
-   /* Remember the id: a later edge or release naming this ring must not
-    * wait for a CREATE_RING that will never come. */
-   if (ctx->destroyed_ring_count == ctx->destroyed_ring_cap) {
+   /* Remember retired IDs so later releases and waits can skip those rings.
+    */
+   bool remembered = false;
+   for (uint32_t i = 0; i < ctx->destroyed_ring_count && !remembered; i++)
+      remembered = ctx->destroyed_ring_ids[i] == ring_id;
+   if (!remembered && ctx->destroyed_ring_count == ctx->destroyed_ring_cap &&
+       ctx->destroyed_ring_cap < NPT_RING_DESTROYED_IDS_MAX) {
       const uint32_t cap = ctx->destroyed_ring_cap ? ctx->destroyed_ring_cap * 2 : 16;
       uint64_t *ids = realloc(ctx->destroyed_ring_ids, cap * sizeof(*ids));
       if (ids) {
@@ -1262,10 +1307,19 @@ npt_ring_retire(struct npt_context *ctx, struct npt_ring *ring)
          ctx->destroyed_ring_cap = cap;
       }
    }
-   if (ctx->destroyed_ring_count < ctx->destroyed_ring_cap)
+   if (!remembered && ctx->destroyed_ring_count < ctx->destroyed_ring_cap) {
       ctx->destroyed_ring_ids[ctx->destroyed_ring_count++] = ring_id;
+      remembered = true;
+   }
+   if (!remembered) {
+      npt_log("destroy_ring: ring %" PRIu64 " exceeds the %u retired ring "
+              "IDs allowed per context, terminating context", ring_id,
+              ctx->destroyed_ring_count);
+      ctx->cs_fatal_error = true;
+   }
    npt_ring_destroy(ring);
    cnd_broadcast(&ctx->ring_cond);
    mtx_unlock(&ctx->ring_mutex);
    npt_ring_settle_list(ctx, &settled);
+   return remembered;
 }
