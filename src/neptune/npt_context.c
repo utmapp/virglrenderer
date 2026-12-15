@@ -1331,13 +1331,9 @@ npt_context_release_object_ordered(struct npt_context *ctx,
    if (!guest_id)
       return;
 
-   /* Each named ring that has not yet decoded past its position gets a
-    * watch; the ring thread that settles the last watch runs the
-    * release.  Rings are resolved under ring_mutex, which keeps them
-    * alive while the watch is placed; one that is gone was drained by
-    * its DESTROY_RING, and one the context path has not registered yet
-    * is waited for, since the guest can name a ring before the host has
-    * seen its CREATE_RING. */
+   /* Install a watch for each outstanding position under ring_mutex. The last
+    * watch runs the release. Ignore drained rings and allow a bounded wait
+    * for a concurrent CREATE_RING. */
    mtx_lock(&ctx->ring_mutex);
    struct npt_deferred_release *d =
       count ? malloc(sizeof(*d) + count * sizeof(d->watch[0])) : NULL;
@@ -1356,9 +1352,8 @@ npt_context_release_object_ordered(struct npt_context *ctx,
    mtx_unlock(&ctx->deferred_mutex);
 
    for (uint32_t i = 0; i < count; i++) {
-      /* A ring the guest named but the context path has not registered
-       * yet is waited for (ring_mutex is dropped inside); one that was
-       * destroyed decoded everything it will ever decode. */
+      /* A ring reference can arrive ahead of CREATE_RING on the context
+       * thread. */
       struct npt_ring *r = npt_ring_lookup_wait_locked(ctx, wait[i].ring_id);
       if (!r || npt_seqno_ge(npt_ring_load_head(r), wait[i].seqno))
          continue;
@@ -1555,6 +1550,12 @@ npt_context_destroy(struct npt_context *ctx)
    /* Release fence waits before joining rings. The backend can block a ring
     * on that GPU work. */
    npt_fence11_close(ctx);
+
+   /* Wake pending lookups before joining ring threads during teardown. */
+   mtx_lock(&ctx->ring_mutex);
+   ctx->rings_closing = true;
+   cnd_broadcast(&ctx->ring_cond);
+   mtx_unlock(&ctx->ring_mutex);
 
    /* Stop rings without ring_mutex because workers may take it during
     * shutdown. Unlink under the mutex while other threads can still walk the

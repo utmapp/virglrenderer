@@ -853,6 +853,12 @@ npt_ring_stop(struct npt_ring *ring)
     * both have to observe the cleared started flag. */
    cnd_broadcast(&ring->cond);
    mtx_unlock(&ring->mutex);
+   /* And a ring lookup the thread waits in (npt_ring_lookup_wait_locked),
+    * which ends on the flag. */
+   struct npt_context *ctx = ring->context;
+   mtx_lock(&ctx->ring_mutex);
+   cnd_broadcast(&ctx->ring_cond);
+   mtx_unlock(&ctx->ring_mutex);
 
    thrd_join(ring->thread, NULL);
 
@@ -1091,18 +1097,27 @@ npt_ring_find_by_id(struct npt_context *ctx, uint64_t ring_id)
    return ring;
 }
 
+/* Allow a concurrent CREATE_RING to finish, but bound the wait below the
+ * guest GPU timeout. */
+#define NPT_RING_UNREGISTERED_WAIT_NS (1000ull * 1000 * 1000)
+
 /* Caller holds ctx->ring_mutex, which is dropped while waiting.  Returns
  * the ring with `ring_id`, waiting for the context path to register it
- * when the guest named it before its CREATE_RING was decoded (a queue's
- * instance ring is created asynchronously and referenced by edges and
- * releases from ring threads that run ahead of the context path).
- * Returns NULL for a ring already destroyed by DESTROY_RING, or once the
- * context is fatal. */
+ * when the guest named it before its CREATE_RING was decoded.  Returns
+ * NULL for a ring already destroyed by DESTROY_RING, once the context is
+ * fatal or closing, and once the calling ring is stopped, so the thread
+ * does not hold up the DESTROY_RING or the context teardown which joins
+ * it.  A ring still unregistered after NPT_RING_UNREGISTERED_WAIT_NS was
+ * never created: the context is made fatal and NULL returned, which fails
+ * the command and stops the ring, so its submissions and fences retire.
+ * The context path does not wait: it is the thread which registers
+ * rings, so one it has not registered when it names it is never coming
+ * while it waits. */
 struct npt_ring *
 npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
 {
-   const uint64_t report_ns = 5000000000ull;
-   uint64_t next_report = npt_ring_now() + report_ns;
+   const uint64_t t0 = npt_ring_now();
+   const struct npt_ring *self = npt_ring_current();
    for (;;) {
       list_for_each_entry(struct npt_ring, r, &ctx->rings, head) {
          if (r->id == ring_id)
@@ -1112,16 +1127,25 @@ npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
          if (ctx->destroyed_ring_ids[i] == ring_id)
             return NULL;
       }
-      if (ctx->cs_fatal_error)
+      if (!self || !self->started || ctx->rings_closing ||
+          ctx->cs_fatal_error)
          return NULL;
+      /* Measure from the first lookup. Unrelated ring_cond broadcasts must
+       * not restart the timeout. */
+      const uint64_t waited_ns = npt_ring_now() - t0;
+      if (waited_ns >= NPT_RING_UNREGISTERED_WAIT_NS) {
+         npt_log("ring %" PRIu64 ": ring %" PRIu64 " it names is still "
+                 "not created after %" PRIu64 " ms; the context is fatal",
+                 self->id, ring_id, waited_ns / 1000000);
+         /* Under ring_mutex, as npt_ring_retire sets it.  The decoder
+          * shares the flag, so the command fails and the ring's thread
+          * stops and makes the context fatal as for any failed
+          * command. */
+         ctx->cs_fatal_error = true;
+         return NULL;
+      }
       npt_cnd_wait_rel_ns(&ctx->ring_cond, &ctx->ring_mutex,
                           10ull * 1000 * 1000);
-      const uint64_t now = npt_ring_now();
-      if (now >= next_report) {
-         npt_log("ring %" PRIu64 " named before its CREATE_RING was decoded; "
-                 "still waiting", ring_id);
-         next_report = now + report_ns;
-      }
    }
 }
 
