@@ -128,6 +128,11 @@ struct npt_ring {
    /* Threads that resolved this ring by id and may still touch it;
     * taken under ctx->ring_mutex, which destroy_by_id waits out. */
    atomic_uint peer_pins;
+   /* Under ctx->ring_mutex, record the peer and sequence number for
+    * WAIT_PEER. Pin the peer until the wait ends. Follow this chain to detect
+    * cycles in npt_ring_wait_peer_seqno. */
+   const struct npt_ring *peer_wait_target;
+   uint32_t peer_wait_seqno;
 
    /* Deferred COM_RELEASEs waiting for THIS ring's head to pass a
     * position, sorted by that position (snapshots of the tail are taken
@@ -273,6 +278,15 @@ static inline uint32_t
 npt_ring_load_tail(const struct npt_ring *ring)
 {
    return atomic_load_explicit(ring->control.tail, memory_order_acquire);
+}
+
+/* Check that seqno is within the published tail. The guest publishes the tail
+ * before sending WAIT_PEER, an ordered COM_RELEASE or RING_WAIT_SEQNO. A
+ * target beyond the tail may never become reachable. */
+static inline bool
+npt_ring_seqno_published(const struct npt_ring *ring, uint32_t seqno)
+{
+   return npt_seqno_ge(npt_ring_load_tail(ring), seqno);
 }
 
 /* Ring currently decoding this dispatch context. */

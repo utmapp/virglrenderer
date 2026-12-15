@@ -656,6 +656,14 @@ npt_dispatch_wait_ring_seqno(struct npt_context *ctx,
       return;
    }
 
+   /* A wait may target only a published position. */
+   if (!npt_ring_seqno_published(ring, cmd.seqno)) {
+      npt_log("WAIT_RING_SEQNO: ring %" PRIu64 " to reach %u, past its "
+              "tail %u", cmd.ring_id, cmd.seqno, npt_ring_load_tail(ring));
+      npt_cs_decoder_set_fatal(dec);
+      return;
+   }
+
    /* Wake the ring so it runs the unreachability check; without
     * this, a bad seqno would block forever. */
    npt_ring_notify(ring);

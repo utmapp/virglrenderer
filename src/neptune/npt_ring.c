@@ -42,7 +42,13 @@
 /* Limit the wait for SUBMIT_VQ_SEQNO on the context thread. */
 #define NPT_RING_VIRTQUEUE_WAIT_NS (1000ull * 1000 * 1000)
 
+/* Maximum concurrent rings per context. */
+#define NPT_RING_LIVE_MAX 16u
+
 static _Thread_local struct npt_ring *npt_ring_thread_current;
+
+static bool
+npt_ring_idle_watches(struct npt_ring *ring);
 
 struct npt_ring *
 npt_ring_current(void)
@@ -789,6 +795,16 @@ npt_ring_thread(void *arg)
             }
          }
 
+         /* A deferred release can only depend on published bytes. A target
+          * beyond the current tail would leave the release pending
+          * indefinitely if the guest withdrew those bytes. */
+         if (unlikely(atomic_load_explicit(&ring->watch_pending,
+                                           memory_order_relaxed)) &&
+             !npt_ring_idle_watches(ring)) {
+            ret = -EINVAL;
+            break;
+         }
+
          /* Drain pending feedback while idle.  The host D3D11
           * context is single-threaded — interleaving feedback polls
           * with batched draws would break the host driver, so the
@@ -908,6 +924,26 @@ static void
 npt_ring_update_peer_wake_at(struct npt_ring *ring);
 
 
+/* With ctx->ring_mutex held, follow unsatisfied waits starting at self. Stop
+ * at a runnable ring or an already satisfied position. Returning to self
+ * means every ring in the cycle is blocked. Checking each new wait catches
+ * the edge that closes the cycle. */
+static bool
+npt_ring_peer_wait_closes_cycle_locked(const struct npt_ring *self)
+{
+   const struct npt_ring *r = self->peer_wait_target;
+   uint32_t need = self->peer_wait_seqno;
+   for (uint32_t i = 0; r && i <= NPT_RING_LIVE_MAX; i++) {
+      if (npt_seqno_ge(npt_ring_load_head(r), need))
+         return false;
+      if (r == self)
+         return true;
+      need = r->peer_wait_seqno;
+      r = r->peer_wait_target;
+   }
+   return false;
+}
+
 void
 npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
                          uint64_t target_id, uint32_t seqno)
@@ -921,11 +957,37 @@ npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
     * here until the decrement the target cannot go away. */
    mtx_lock(&ctx->ring_mutex);
    struct npt_ring *target = npt_ring_lookup_wait_locked(ctx, target_id);
-   if (target)
-      atomic_fetch_add_explicit(&target->peer_pins, 1, memory_order_relaxed);
-   mtx_unlock(&ctx->ring_mutex);
-   if (!target)
+   if (!target) {
+      mtx_unlock(&ctx->ring_mutex);
       return;
+   }
+   /* A position beyond the published tail may never become reachable. */
+   if (!npt_ring_seqno_published(target, seqno)) {
+      npt_log("wait_peer: ring %" PRIu64 " waits for ring %" PRIu64
+              " to reach %u, past its tail %u; the context is fatal",
+              self->id, target->id, seqno, npt_ring_load_tail(target));
+      ctx->cs_fatal_error = true;
+      mtx_unlock(&ctx->ring_mutex);
+      return;
+   }
+   /* A valid guest waits only for work already published before the wait.
+    * Tail checks alone cannot prove that ordering across rings. Check the
+    * dependency chain for cycles before blocking. */
+   if (!npt_seqno_ge(npt_ring_load_head(target), seqno)) {
+      self->peer_wait_target = target;
+      self->peer_wait_seqno = seqno;
+      if (npt_ring_peer_wait_closes_cycle_locked(self)) {
+         npt_log("wait_peer: ring %" PRIu64 " waiting for ring %" PRIu64
+                 " to reach %u closes a cycle of waits; the context is "
+                 "fatal", self->id, target->id, seqno);
+         self->peer_wait_target = NULL;
+         ctx->cs_fatal_error = true;
+         mtx_unlock(&ctx->ring_mutex);
+         return;
+      }
+   }
+   atomic_fetch_add_explicit(&target->peer_pins, 1, memory_order_relaxed);
+   mtx_unlock(&ctx->ring_mutex);
 
    mtx_lock(&target->mutex);
    struct npt_ring_peer_wait wait = { .seqno = seqno };
@@ -939,8 +1001,15 @@ npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
     * pairs the same way (publish head, then read the count). */
    atomic_fetch_add_explicit(&target->peer_waiters, 1, memory_order_release);
    atomic_thread_fence(memory_order_seq_cst);
+   /* Recheck the guest-controlled tail in case it moved behind the requested
+    * position. */
+   bool withdrawn = false;
    while (!npt_seqno_ge(npt_ring_load_head(target), seqno) &&
           target->started && self->started && !ctx->cs_fatal_error) {
+      if (!npt_ring_seqno_published(target, seqno)) {
+         withdrawn = true;
+         break;
+      }
       npt_ring_cond_wait_ns(target, 10ull * 1000 * 1000);
       const uint64_t now = npt_ring_now();
       if (now >= next_report) {
@@ -955,6 +1024,18 @@ npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
    npt_ring_update_peer_wake_at(target);
    atomic_fetch_sub_explicit(&target->peer_waiters, 1, memory_order_relaxed);
    mtx_unlock(&target->mutex);
+   /* Clear the dependency under ring_mutex before dropping the pin that keeps
+    * its target alive. */
+   mtx_lock(&ctx->ring_mutex);
+   self->peer_wait_target = NULL;
+   if (withdrawn) {
+      npt_log("wait_peer: ring %" PRIu64 " waits for ring %" PRIu64
+              " to reach %u, and its tail went back to %u; the context is "
+              "fatal", self->id, target->id, seqno,
+              npt_ring_load_tail(target));
+      ctx->cs_fatal_error = true;
+   }
+   mtx_unlock(&ctx->ring_mutex);
    atomic_fetch_sub_explicit(&target->peer_pins, 1, memory_order_release);
 }
 
@@ -1025,6 +1106,38 @@ npt_ring_settle_all_watches(struct npt_ring *ring)
    list_inithead(&settled);
    npt_ring_detach_watches(ring, 0, true, &settled);
    npt_ring_settle_list(ring->context, &settled);
+}
+
+/* On the ring's thread, with nothing to decode.  Settles the watches the
+ * head has reached -- one placed as the head passed its position, after
+ * the decode loop last looked, is settled only here -- and returns false
+ * for a watch past the tail.  The tail is read under watch_mutex, after
+ * the one the watch was placed against (npt_context_release_object_ordered
+ * reads it before it takes the mutex), so a tail below the watch has moved
+ * back since. */
+static bool
+npt_ring_idle_watches(struct npt_ring *ring)
+{
+   npt_ring_settle_watches(ring, npt_ring_load_head(ring));
+
+   bool past = false;
+   uint32_t seqno = 0, tail = 0;
+   mtx_lock(&ring->watch_mutex);
+   tail = npt_ring_load_tail(ring);
+   list_for_each_entry(struct npt_ring_watch, w, &ring->watch, head) {
+      if (!npt_seqno_ge(tail, w->seqno)) {
+         past = true;
+         seqno = w->seqno;
+         break;
+      }
+   }
+   mtx_unlock(&ring->watch_mutex);
+
+   if (past)
+      npt_log("ring %" PRIu64 ": a release waits for it to reach %u, and its "
+              "tail went back to %u; the context is fatal", ring->id, seqno,
+              tail);
+   return !past;
 }
 
 bool
@@ -1170,9 +1283,6 @@ npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
                           10ull * 1000 * 1000);
    }
 }
-
-/* Maximum concurrent rings per context. */
-#define NPT_RING_LIVE_MAX 16u
 
 /* Check for an available slot and a unique live ID. */
 static bool

@@ -1355,7 +1355,19 @@ npt_context_release_object_ordered(struct npt_context *ctx,
       /* A ring reference can arrive ahead of CREATE_RING on the context
        * thread. */
       struct npt_ring *r = npt_ring_lookup_wait_locked(ctx, wait[i].ring_id);
-      if (!r || npt_seqno_ge(npt_ring_load_head(r), wait[i].seqno))
+      if (!r)
+         continue;
+      /* Reject positions beyond the published tail. The guest might never
+       * publish them. */
+      if (!npt_ring_seqno_published(r, wait[i].seqno)) {
+         npt_log("com_release: object 0x%016" PRIx64 " ordered after ring %"
+                 PRIu64 " reaching %u, past its tail %u; the context is "
+                 "fatal", guest_id, r->id, wait[i].seqno,
+                 npt_ring_load_tail(r));
+         ctx->cs_fatal_error = true;
+         break;
+      }
+      if (npt_seqno_ge(npt_ring_load_head(r), wait[i].seqno))
          continue;
       struct npt_ring_watch *w = &d->watch[d->count++];
       w->release = d;
