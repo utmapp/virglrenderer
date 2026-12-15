@@ -764,7 +764,7 @@ test_ring_stream_destroyed_while_job_runs(void)
                                                  NPT_TRANSPORT_RING_WAIT_PEER);
    wait.header.cmd_size = sizeof(wait);
    wait.ring_id = PEER_RING_ID;
-   wait.seqno = 24;
+   EXPECT(rig_hold_ring(&r, &r.peer, &wait.seqno));
    EXPECT(rig_submit(&r, r.ring.tail, 1, &wait, sizeof(wait)));
    EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
    usleep(50000);
@@ -774,7 +774,7 @@ test_ring_stream_destroyed_while_job_runs(void)
    munmap(mem2, RES2_SIZE);
    EXPECT(!r.ctx->cs_fatal_error);
 
-   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(rig_release_ring(&r, &r.peer));
    EXPECT(wait_retired(1));
    EXPECT(was_retired(0, 1, 1));
    /* The command ran and left the ring's stream alone. */
@@ -814,7 +814,9 @@ test_reply_window_destroyed_while_job_runs(void)
       NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_WAIT_PEER);
    inner.wait.header.cmd_size = sizeof(inner.wait);
    inner.wait.ring_id = PEER_RING_ID;
-   inner.wait.seqno = 24;
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.peer, &held_at));
+   inner.wait.seqno = held_at;
    inner.gate = gate_wait_cmd();
    rig_reply_res = RES2_ID;
    rig_reply_off = 0;
@@ -829,7 +831,7 @@ test_reply_window_destroyed_while_job_runs(void)
    npt_context_destroy_resource(r.ctx, RES2_ID);
    EXPECT(!r.ctx->cs_fatal_error);
 
-   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(rig_release_ring(&r, &r.peer));
    EXPECT(wait_retired(1));
    EXPECT(was_retired(0, 1, 1));
    EXPECT(!was_retired_fatal(0));
@@ -1195,7 +1197,7 @@ test_command_stream_resource_destroyed_while_it_runs(void)
                                                  NPT_TRANSPORT_RING_WAIT_PEER);
    wait.header.cmd_size = sizeof(wait);
    wait.ring_id = PEER_RING_ID;
-   wait.seqno = 24;
+   EXPECT(rig_hold_ring(&r, &r.peer, &wait.seqno));
    struct npt_command_header nop;
    memset(&nop, 0, sizeof(nop));
    nop.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
@@ -1218,7 +1220,7 @@ test_command_stream_resource_destroyed_while_it_runs(void)
 
    npt_context_destroy_resource(r.ctx, RES2_ID);
    munmap(mem2, RES2_SIZE);
-   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   EXPECT(rig_release_ring(&r, &r.peer));
    EXPECT(rig_drained(&r));
    EXPECT(!r.ctx->cs_fatal_error);
    rig_fini(&r);
@@ -1285,8 +1287,12 @@ test_ring_memory_freed_before_the_ring(void)
    struct rig_ring own;
    EXPECT(rig_create_ring_in(&r, &own, OWN_RING_ID, RES3_ID, HEAD_OFF,
                              TAIL_OFF, STATUS_OFF, BUF_OFF));
+   own.mem = mem3;
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &own, &held_at));
 
-   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(OWN_RING_ID, 24);
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(OWN_RING_ID, held_at);
    EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
    EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
    EXPECT(npt_context_submit_fence(r.ctx, 1, 3));
@@ -1322,9 +1328,12 @@ test_context_destroyed_while_a_ring_waits(void)
    EXPECT(rig_init(&r));
    EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
                           PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
-   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(RING_ID, 24);
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.ring, &held_at));
+   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(RING_ID, held_at);
    EXPECT(rig_record(&r, &r.peer, &wait, sizeof(wait)));
    usleep(50000);
+   EXPECT(!r.ctx->cs_fatal_error);
    rig_fini(&r);
    return 0;
 }
@@ -2368,23 +2377,29 @@ test_ring_release_naming_rings_never_created_gives_up(void)
 }
 
 /* A ring names a ring whose CREATE_RING the context path decodes 400 ms
- * later: the ring waits for it, and runs on once the named ring reaches
- * the position; the context is not fatal. */
+ * later, at a position the guest has published there already: the ring
+ * waits for it, and runs on once the named ring reaches the position; the
+ * context is not fatal. */
 static int
 test_ring_waits_for_a_ring_created_late(void)
 {
    struct rig r;
    EXPECT(rig_init(&r));
-   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(PEER_RING_ID, 24);
+   r.peer = (struct rig_ring){ .id = PEER_RING_ID, .tail_off = PEER_TAIL_OFF,
+                               .status_off = PEER_STATUS_OFF,
+                               .buf_off = PEER_BUF_OFF };
+   EXPECT(rig_advance_ring(&r, &r.peer, 1)); /* its NOTIFY misses */
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(PEER_RING_ID, r.peer.tail);
    EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
    EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
    EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
    usleep(400000);
    EXPECT(count_retired() == 0);
    EXPECT(!r.ctx->cs_fatal_error);
-   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+   struct rig_ring created;
+   EXPECT(rig_create_ring(&r, &created, PEER_RING_ID, PEER_HEAD_OFF,
                           PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
-   EXPECT(rig_advance_ring(&r, &r.peer, 1));
    EXPECT(rig_drained(&r));
    EXPECT(wait_retired(1));
    EXPECT(was_retired(0, 1, 1));
@@ -2624,6 +2639,275 @@ test_virtqueue_seqno_submitted_late(void)
    return 0;
 }
 
+/* A submission and its fence behind whatever r.ring was given, then up
+ * to three seconds for the context to go fatal: the milliseconds it took,
+ * or -1 when it did not.  The fence must then have retired with FATAL. */
+static long
+fatal_with_fence_ms(struct rig *r, const struct timespec *t0)
+{
+   if (!rig_submit(r, r->ring.tail, 1, NULL, 0) ||
+       !npt_context_submit_fence(r->ctx, 1, 1))
+      return -1;
+   wait_fatal(r);
+   const long ms = ms_since(t0);
+   fprintf(stderr, "(%s after %ld ms) ", r->ctx->cs_fatal_error ? "fatal" :
+           "still not fatal", ms);
+   if (!r->ctx->cs_fatal_error || !wait_retired(1) || !was_retired(0, 1, 1) ||
+       !was_retired_fatal(0))
+      return -1;
+   return ms;
+}
+
+/* A ring waits for a live ring the guest never wrote to reach a position:
+ * a position past the tail, which may never come.  The context is fatal
+ * at once and the fence behind the wait retires, rather than both rings
+ * holding for as long as they live. */
+static int
+test_wait_for_a_ring_never_written(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   struct timespec t0;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   const struct npt_cmd_wait_peer_ring wait = wait_peer_cmd(PEER_RING_ID, 24);
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   const long ms = fatal_with_fence_ms(&r, &t0);
+   EXPECT(ms >= 0 && ms < 500);
+   rig_fini(&r);
+   return 0;
+}
+
+/* The same for a ring the guest wrote, at a position past what it
+ * published there. */
+static int
+test_wait_past_the_tail(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   struct timespec t0;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(PEER_RING_ID, r.peer.tail + 24);
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   const long ms = fatal_with_fence_ms(&r, &t0);
+   EXPECT(ms >= 0 && ms < 500);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A ring decodes a release ordered after another ring reaching a position
+ * past its tail: the release would wait for as long as that ring lives.
+ * The context is fatal. */
+static int
+test_release_past_the_tail(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   const struct release_cmd cmd =
+      release_cmd(0x7fff1000u, PEER_RING_ID, r.peer.tail + 24);
+   EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
+   wait_fatal(&r);
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+struct wait_ring_seqno_call {
+   struct rig *r;
+   uint32_t seqno;
+};
+
+static void
+wait_ring_seqno_call(void *p)
+{
+   struct wait_ring_seqno_call *c = p;
+   struct npt_cmd_wait_ring_seqno cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_RING,
+                                                NPT_TRANSPORT_RING_WAIT_SEQNO);
+   cmd.header.cmd_size = sizeof(cmd);
+   cmd.ring_id = RING_ID;
+   cmd.seqno = c->seqno;
+   npt_context_submit_cmd(c->r->ctx, &cmd, sizeof(cmd));
+}
+
+/* The context path waits (RING_WAIT_SEQNO) for a busy ring to reach a
+ * position past its tail.  The ring is not idle, so its own check for an
+ * unreachable wait never runs: the context path would wait for as long as
+ * the ring is busy.  The command is fatal as it is decoded. */
+static int
+test_context_wait_past_the_tail_of_a_busy_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.ring, &held_at));
+   struct timespec t0;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   struct wait_ring_seqno_call c = { &r, held_at + 24 };
+   EXPECT(run_bounded(wait_ring_seqno_call, &c, 3000));
+   const long ms = ms_since(&t0);
+   fprintf(stderr, "(%ld ms) ", ms);
+   EXPECT(r.ctx->cs_fatal_error);
+   /* At once, not once the busy ring gives up its own wait. */
+   EXPECT(ms < 500);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Write commands into a ring without publishing them. */
+static void
+rig_stage(struct rig *r, struct rig_ring *ring, const void *cmds,
+          uint32_t size)
+{
+   uint8_t *mem = ring->mem ? ring->mem : r->mem;
+   for (uint32_t i = 0; i < size; i++)
+      mem[ring->buf_off + ((ring->tail + i) & (BUF_SIZE - 1))] =
+         ((const uint8_t *)cmds)[i];
+   ring->tail += size;
+}
+
+/* Publish what was staged and tell the host. */
+static bool
+rig_publish(struct rig *r, struct rig_ring *ring)
+{
+   return rig_record(r, ring, NULL, 0);
+}
+
+/* Two rings, each with a WAIT_PEER for the other to get past its own, all
+ * published before the host decodes either: every position named is
+ * published, and neither ring ever reaches it.  The wait that closes the
+ * cycle makes the context fatal, and the fence behind it retires. */
+static int
+test_wait_cycle(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   struct npt_command_header nop;
+   memset(&nop, 0, sizeof(nop));
+   nop.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
+                                         NPT_TRANSPORT_COM_RELEASE);
+   nop.object_id = 0x7fff0000u;
+   nop.cmd_size = sizeof(nop);
+   const uint32_t end =
+      (uint32_t)(sizeof(struct npt_cmd_wait_peer_ring) + sizeof(nop));
+   const struct npt_cmd_wait_peer_ring a = wait_peer_cmd(PEER_RING_ID, end);
+   const struct npt_cmd_wait_peer_ring b = wait_peer_cmd(RING_ID, end);
+   rig_stage(&r, &r.ring, &a, sizeof(a));
+   rig_stage(&r, &r.ring, &nop, sizeof(nop));
+   rig_stage(&r, &r.peer, &b, sizeof(b));
+   rig_stage(&r, &r.peer, &nop, sizeof(nop));
+   struct timespec t0;
+   clock_gettime(CLOCK_MONOTONIC, &t0);
+   EXPECT(rig_publish(&r, &r.peer));
+   EXPECT(rig_publish(&r, &r.ring));
+   const long ms = fatal_with_fence_ms(&r, &t0);
+   EXPECT(ms >= 0 && ms < 500);
+   rig_fini(&r);
+   return 0;
+}
+
+/* Legitimate waits in a chain: the rig's ring waits for the peer, the
+ * peer for a third ring busy with long work, each at a position published.
+ * No cycle: everything waits until the third ring is let go, then runs
+ * on, and the context is not fatal. */
+static int
+test_wait_chain_is_not_a_cycle(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   uint8_t *mem4;
+   EXPECT(rig_import_res4(&r, &mem4));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   struct rig_ring third;
+   EXPECT(rig_create_ring_in(&r, &third, 300, RES4_ID, HEAD_OFF, TAIL_OFF,
+                             STATUS_OFF, BUF_OFF));
+   third.mem = mem4;
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &third, &held_at));
+   const struct npt_cmd_wait_peer_ring on_third = wait_peer_cmd(300, held_at);
+   EXPECT(rig_record(&r, &r.peer, &on_third, sizeof(on_third)));
+   EXPECT(rig_advance_ring(&r, &r.peer, 1));
+   const struct npt_cmd_wait_peer_ring on_peer =
+      wait_peer_cmd(PEER_RING_ID, r.peer.tail);
+   EXPECT(rig_record(&r, &r.ring, &on_peer, sizeof(on_peer)));
+   EXPECT(rig_advance(&r, 1));
+   EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   usleep(200000);
+   EXPECT(count_retired() == 0);
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(rig_release_ring(&r, &third));
+   EXPECT(rig_drained(&r));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(!was_retired_fatal(0));
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   munmap(mem4, RES4_SIZE);
+   return 0;
+}
+
+/* A ring waits for a busy peer at a position the guest published there
+ * and then took back: the tail moves back below the position once the
+ * wait has started, and the peer, let go, stops short of it.  The waiter
+ * sees the tail go back and the context is fatal, so the fence behind the
+ * wait retires, rather than both holding for as long as the rings live. */
+static int
+test_wait_for_a_position_taken_back(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.peer, &held_at));
+   /* Let the peer take in what was published and stop in its hold before
+    * the tail moves: what it read is all it decodes until let go. */
+   usleep(50000);
+   /* A command which does nothing goes where the tail is raised to, so a
+    * peer which did read the raised tail would satisfy the wait, and the
+    * test fail, rather than stop on bytes never written. */
+   struct npt_command_header nop;
+   memset(&nop, 0, sizeof(nop));
+   nop.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
+                                         NPT_TRANSPORT_COM_RELEASE);
+   nop.object_id = 0x7fff0000u;
+   nop.cmd_size = sizeof(nop);
+   rig_stage(&r, &r.peer, &nop, sizeof(nop));
+   r.peer.tail = held_at;
+   _Atomic uint32_t *peer_tail =
+      (_Atomic uint32_t *)(void *)(r.mem + PEER_TAIL_OFF);
+   atomic_store(peer_tail, held_at + 24);
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(PEER_RING_ID, held_at + 24);
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   EXPECT(rig_submit(&r, r.ring.tail, 1, NULL, 0));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 1));
+   usleep(50000);
+   EXPECT(!r.ctx->cs_fatal_error);
+   atomic_store(peer_tail, held_at);
+   EXPECT(rig_release_ring(&r, &r.peer));
+   wait_fatal(&r);
+   EXPECT(r.ctx->cs_fatal_error);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 1));
+   EXPECT(was_retired_fatal(0));
+   rig_fini(&r);
+   return 0;
+}
+
 /* A stand-in object whose Releases are counted. */
 static int counted_releases;
 
@@ -2660,8 +2944,51 @@ register_counted(struct rig *r)
    counted_releases = 0;
 }
 
-/* The context goes while a release waits for a peer to reach a position
- * it has not reached: the release runs as the context goes. */
+/* A release ordered after a busy peer reaching a position the guest
+ * published there and then took back: the tail moves back below it while
+ * the release waits, and the peer, let go, idles short of it.  The context
+ * is fatal, rather than the release being held for as long as the peer
+ * lives; the release runs when the context goes. */
+static int
+test_release_for_a_position_taken_back(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   register_counted(&r);
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.peer, &held_at));
+   usleep(50000);
+   struct npt_command_header nop;
+   memset(&nop, 0, sizeof(nop));
+   nop.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
+                                         NPT_TRANSPORT_COM_RELEASE);
+   nop.object_id = 0x7fff0000u;
+   nop.cmd_size = sizeof(nop);
+   rig_stage(&r, &r.peer, &nop, sizeof(nop));
+   r.peer.tail = held_at;
+   _Atomic uint32_t *peer_tail =
+      (_Atomic uint32_t *)(void *)(r.mem + PEER_TAIL_OFF);
+   atomic_store(peer_tail, held_at + 24);
+   const struct release_cmd cmd =
+      release_cmd(COUNTED_ID, PEER_RING_ID, held_at + 24);
+   EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
+   EXPECT(rig_drained(&r));
+   usleep(50000);
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(counted_releases == 0);
+   atomic_store(peer_tail, held_at);
+   EXPECT(rig_release_ring(&r, &r.peer));
+   wait_fatal(&r);
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   EXPECT(counted_releases == 1);
+   return 0;
+}
+
+/* The context goes while a release waits for a busy peer to reach a
+ * position it published: the release runs as the context goes. */
 static int
 test_context_destroyed_while_a_release_waits(void)
 {
@@ -2670,7 +2997,10 @@ test_context_destroyed_while_a_release_waits(void)
    register_counted(&r);
    EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
                           PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
-   const struct release_cmd cmd = release_cmd(COUNTED_ID, PEER_RING_ID, 24);
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.peer, &held_at));
+   const struct release_cmd cmd =
+      release_cmd(COUNTED_ID, PEER_RING_ID, held_at);
    EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
    EXPECT(rig_drained(&r));
    EXPECT(counted_releases == 0);
@@ -2745,6 +3075,14 @@ main(void)
    RUN(test_duplicate_live_ring_id);
    RUN(test_virtqueue_seqno_never_submitted);
    RUN(test_virtqueue_seqno_submitted_late);
+   RUN(test_wait_for_a_ring_never_written);
+   RUN(test_wait_past_the_tail);
+   RUN(test_release_past_the_tail);
+   RUN(test_context_wait_past_the_tail_of_a_busy_ring);
+   RUN(test_wait_cycle);
+   RUN(test_wait_chain_is_not_a_cycle);
+   RUN(test_wait_for_a_position_taken_back);
+   RUN(test_release_for_a_position_taken_back);
    RUN(test_context_destroyed_while_a_release_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;

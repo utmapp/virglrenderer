@@ -131,6 +131,13 @@ struct npt_ring {
    /* Threads that resolved this ring by id and may still touch it;
     * taken under ctx->ring_mutex, which destroy_by_id waits out. */
    atomic_uint peer_pins;
+   /* The ring this ring's thread waits for in WAIT_PEER, and the
+    * position it waits for it to reach; NULL when it waits for none.
+    * Guarded by ctx->ring_mutex; the target is pinned (peer_pins) for
+    * as long as it is set.  npt_ring_wait_peer_seqno follows these to
+    * find a wait that closes a cycle. */
+   const struct npt_ring *peer_wait_target;
+   uint32_t peer_wait_seqno;
 
    /* Deferred COM_RELEASEs waiting for THIS ring's head to pass a
     * position, sorted by that position (snapshots of the tail are taken
@@ -286,6 +293,19 @@ static inline uint32_t
 npt_ring_load_tail(const struct npt_ring *ring)
 {
    return atomic_load_explicit(ring->control.tail, memory_order_acquire);
+}
+
+/* Whether `seqno` is at or below the position the guest has published on
+ * `ring` (its tail).  The guest names another ring's position -- in a
+ * WAIT_PEER, an ordered COM_RELEASE or a RING_WAIT_SEQNO -- only once it
+ * has published it there, and publishes it (a fenced tail store) before
+ * it writes the command naming it, so the host reads at least that tail
+ * by the time it decodes the command.  A position past it is one the ring
+ * may never reach. */
+static inline bool
+npt_ring_seqno_published(const struct npt_ring *ring, uint32_t seqno)
+{
+   return npt_seqno_ge(npt_ring_load_tail(ring), seqno);
 }
 
 /* The ring whose thread is decoding `dispatch` (a copy of the context

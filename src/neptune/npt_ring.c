@@ -55,7 +55,16 @@
  * ring submission past the tail is. */
 #define NPT_RING_VIRTQUEUE_WAIT_NS (1000ull * 1000 * 1000)
 
+/* The most rings a context has at a time.  A guest makes one ring per
+ * device, and a device per context; each ring costs a host thread and a
+ * command buffer of up to NPT_RING_BUFFER_MAX_SIZE, and the timelines are
+ * sized for this many rings full of submissions (NPT_TIMELINE_MAX_ENTRIES). */
+#define NPT_RING_LIVE_MAX 16u
+
 static _Thread_local struct npt_ring *npt_ring_thread_current;
+
+static bool
+npt_ring_idle_watches(struct npt_ring *ring);
 
 struct npt_ring *
 npt_ring_current(void)
@@ -820,6 +829,17 @@ npt_ring_thread(void *arg)
             }
          }
 
+         /* A release watching this ring waits for a position the guest
+          * had published here when it sent it.  One past the tail now
+          * names bytes the guest took back, which the ring never reaches:
+          * the release would be held for as long as the ring lives. */
+         if (unlikely(atomic_load_explicit(&ring->watch_pending,
+                                           memory_order_relaxed)) &&
+             !npt_ring_idle_watches(ring)) {
+            ret = -EINVAL;
+            break;
+         }
+
          /* Drain pending feedback while idle.  The host D3D11
           * context is single-threaded — interleaving feedback polls
           * with batched draws would break the host driver, so the
@@ -939,6 +959,31 @@ static void
 npt_ring_update_peer_wake_at(struct npt_ring *ring);
 
 
+/* Caller holds ctx->ring_mutex; `self` has just set its peer wait.
+ * Follows the waits from `self`: each ring named waits in turn for the
+ * next, at a position its head has not reached.  A ring in a peer wait
+ * decodes nothing more until the wait ends, so its head stays where it
+ * is, and a chain of such waits back to `self` is a cycle none of them
+ * leaves.  A chain that reaches a ring not waiting, or a position already
+ * passed, ends.  Every wait runs this walk as it starts, so a cycle is
+ * found by the wait that closes it, and no chain is longer than the
+ * context's live rings. */
+static bool
+npt_ring_peer_wait_closes_cycle_locked(const struct npt_ring *self)
+{
+   const struct npt_ring *r = self->peer_wait_target;
+   uint32_t need = self->peer_wait_seqno;
+   for (uint32_t i = 0; r && i <= NPT_RING_LIVE_MAX; i++) {
+      if (npt_seqno_ge(npt_ring_load_head(r), need))
+         return false;
+      if (r == self)
+         return true;
+      need = r->peer_wait_seqno;
+      r = r->peer_wait_target;
+   }
+   return false;
+}
+
 void
 npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
                          uint64_t target_id, uint32_t seqno)
@@ -952,11 +997,45 @@ npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
     * here until the decrement the target cannot go away. */
    mtx_lock(&ctx->ring_mutex);
    struct npt_ring *target = npt_ring_lookup_wait_locked(ctx, target_id);
-   if (target)
-      atomic_fetch_add_explicit(&target->peer_pins, 1, memory_order_relaxed);
-   mtx_unlock(&ctx->ring_mutex);
-   if (!target)
+   if (!target) {
+      mtx_unlock(&ctx->ring_mutex);
       return;
+   }
+   /* A position the guest has not published on the target may never be
+    * reached -- a ring never written stays at 0 -- and the wait would
+    * hold this ring, and every fence behind it, for as long as both
+    * live. */
+   if (!npt_ring_seqno_published(target, seqno)) {
+      npt_log("wait_peer: ring %" PRIu64 " waits for ring %" PRIu64
+              " to reach %u, past its tail %u; the context is fatal",
+              self->id, target->id, seqno, npt_ring_load_tail(target));
+      ctx->cs_fatal_error = true;
+      mtx_unlock(&ctx->ring_mutex);
+      return;
+   }
+   /* A ring decodes what was published on it unless it waits or is in a
+    * back-end call; its other waits are bounded (an object's Create, a
+    * CREATE_RING, a virtqueue seqno, a D3D11 fence's raise).  So a peer
+    * wait which never ends is in a cycle of peer waits, or behind a
+    * back-end call that never returns.  A guest keeps its edges acyclic
+    * by naming only bytes written before the edge, which the host cannot
+    * see; one that publishes rings whose edges name each other's later
+    * positions would stop them all. */
+   if (!npt_seqno_ge(npt_ring_load_head(target), seqno)) {
+      self->peer_wait_target = target;
+      self->peer_wait_seqno = seqno;
+      if (npt_ring_peer_wait_closes_cycle_locked(self)) {
+         npt_log("wait_peer: ring %" PRIu64 " waiting for ring %" PRIu64
+                 " to reach %u closes a cycle of waits; the context is "
+                 "fatal", self->id, target->id, seqno);
+         self->peer_wait_target = NULL;
+         ctx->cs_fatal_error = true;
+         mtx_unlock(&ctx->ring_mutex);
+         return;
+      }
+   }
+   atomic_fetch_add_explicit(&target->peer_pins, 1, memory_order_relaxed);
+   mtx_unlock(&ctx->ring_mutex);
 
    mtx_lock(&target->mutex);
    struct npt_ring_peer_wait wait = { .seqno = seqno };
@@ -970,8 +1049,16 @@ npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
     * pairs the same way (publish head, then read the count). */
    atomic_fetch_add_explicit(&target->peer_waiters, 1, memory_order_release);
    atomic_thread_fence(memory_order_seq_cst);
+   /* The tail is the guest's to write, and a guest that moved it back
+    * below the position after the check would leave the target idle
+    * short of it; a conforming guest's tail only grows. */
+   bool withdrawn = false;
    while (!npt_seqno_ge(npt_ring_load_head(target), seqno) &&
           target->started && self->started && !ctx->cs_fatal_error) {
+      if (!npt_ring_seqno_published(target, seqno)) {
+         withdrawn = true;
+         break;
+      }
       npt_ring_cond_wait_ns(target, 10ull * 1000 * 1000);
       const uint64_t now = npt_ring_now();
       if (now >= next_report) {
@@ -986,6 +1073,18 @@ npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
    npt_ring_update_peer_wake_at(target);
    atomic_fetch_sub_explicit(&target->peer_waiters, 1, memory_order_relaxed);
    mtx_unlock(&target->mutex);
+   /* Before the pin goes: a cycle walk follows the pointer under
+    * ring_mutex, and the pin is what keeps the target alive. */
+   mtx_lock(&ctx->ring_mutex);
+   self->peer_wait_target = NULL;
+   if (withdrawn) {
+      npt_log("wait_peer: ring %" PRIu64 " waits for ring %" PRIu64
+              " to reach %u, and its tail went back to %u; the context is "
+              "fatal", self->id, target->id, seqno,
+              npt_ring_load_tail(target));
+      ctx->cs_fatal_error = true;
+   }
+   mtx_unlock(&ctx->ring_mutex);
    atomic_fetch_sub_explicit(&target->peer_pins, 1, memory_order_release);
 }
 
@@ -1056,6 +1155,38 @@ npt_ring_settle_all_watches(struct npt_ring *ring)
    list_inithead(&settled);
    npt_ring_detach_watches(ring, 0, true, &settled);
    npt_ring_settle_list(ring->context, &settled);
+}
+
+/* On the ring's thread, with nothing to decode.  Settles the watches the
+ * head has reached -- one placed as the head passed its position, after
+ * the decode loop last looked, is settled only here -- and returns false
+ * for a watch past the tail.  The tail is read under watch_mutex, after
+ * the one the watch was placed against (npt_context_release_object_ordered
+ * reads it before it takes the mutex), so a tail below the watch has moved
+ * back since. */
+static bool
+npt_ring_idle_watches(struct npt_ring *ring)
+{
+   npt_ring_settle_watches(ring, npt_ring_load_head(ring));
+
+   bool past = false;
+   uint32_t seqno = 0, tail = 0;
+   mtx_lock(&ring->watch_mutex);
+   tail = npt_ring_load_tail(ring);
+   list_for_each_entry(struct npt_ring_watch, w, &ring->watch, head) {
+      if (!npt_seqno_ge(tail, w->seqno)) {
+         past = true;
+         seqno = w->seqno;
+         break;
+      }
+   }
+   mtx_unlock(&ring->watch_mutex);
+
+   if (past)
+      npt_log("ring %" PRIu64 ": a release waits for it to reach %u, and its "
+              "tail went back to %u; the context is fatal", ring->id, seqno,
+              tail);
+   return !past;
 }
 
 bool
@@ -1207,12 +1338,6 @@ npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
                           10ull * 1000 * 1000);
    }
 }
-
-/* The most rings a context has at a time.  A guest makes one ring per
- * device, and a device per context; each ring costs a host thread and a
- * command buffer of up to NPT_RING_BUFFER_MAX_SIZE, and the timelines are
- * sized for this many rings full of submissions (NPT_TIMELINE_MAX_ENTRIES). */
-#define NPT_RING_LIVE_MAX 16u
 
 /* Whether the context can take a ring of `ring_id`: no live ring has the
  * id (lookups and DESTROY_RING find rings by id, and would pick one of

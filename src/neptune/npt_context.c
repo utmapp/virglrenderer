@@ -1398,7 +1398,20 @@ npt_context_release_object_ordered(struct npt_context *ctx,
        * context is fatal, as it is when the ring never came: what is
        * left is placed no watch, and the release settles below. */
       struct npt_ring *r = npt_ring_lookup_wait_locked(ctx, wait[i].ring_id);
-      if (!r || npt_seqno_ge(npt_ring_load_head(r), wait[i].seqno))
+      if (!r)
+         continue;
+      /* The guest names the position it had published on each ring; one
+       * past the tail may never be reached, and its watch would hold the
+       * release for as long as the ring lives. */
+      if (!npt_ring_seqno_published(r, wait[i].seqno)) {
+         npt_log("com_release: object 0x%016" PRIx64 " ordered after ring %"
+                 PRIu64 " reaching %u, past its tail %u; the context is "
+                 "fatal", guest_id, r->id, wait[i].seqno,
+                 npt_ring_load_tail(r));
+         ctx->cs_fatal_error = true;
+         break;
+      }
+      if (npt_seqno_ge(npt_ring_load_head(r), wait[i].seqno))
          continue;
       struct npt_ring_watch *w = &d->watch[d->count++];
       w->release = d;
