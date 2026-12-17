@@ -42,6 +42,10 @@
 /* Limit the wait for SUBMIT_VQ_SEQNO on the context thread. */
 #define NPT_RING_VIRTQUEUE_WAIT_NS (1000ull * 1000 * 1000)
 
+/* Bound the time DESTROY_RING spends draining the final published commands,
+ * including asynchronous object releases. */
+#define NPT_RING_DRAIN_NS (1000ull * 1000 * 1000)
+
 /* Maximum concurrent rings per context. */
 #define NPT_RING_LIVE_MAX 16u
 
@@ -49,6 +53,9 @@ static _Thread_local struct npt_ring *npt_ring_thread_current;
 
 static bool
 npt_ring_idle_watches(struct npt_ring *ring);
+
+static void
+npt_ring_update_peer_wake_at(struct npt_ring *ring);
 
 struct npt_ring *
 npt_ring_current(void)
@@ -291,22 +298,27 @@ npt_ring_wait_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno)
    const uint64_t t0 = npt_ring_now();
    bool late = false;
    mtx_lock(&ring->mutex);
-   while (ring->started && !ring->context->cs_fatal_error &&
-          ring->virtqueue_seqno < seqno) {
+   while (!ring->context->cs_fatal_error && ring->virtqueue_seqno < seqno) {
+      /* The context thread cannot submit a missing sequence number while
+       * draining this ring. */
+      if (!ring->started ||
+          atomic_load_explicit(&ring->draining, memory_order_relaxed)) {
+         ring->cut = true;
+         break;
+      }
       if (npt_ring_now() - t0 >= NPT_RING_VIRTQUEUE_WAIT_NS) {
          late = true;
          break;
       }
       npt_ring_cond_wait_ns(ring, 10ull * 1000 * 1000);
    }
-   const bool stopped = !ring->started || ring->context->cs_fatal_error;
    mtx_unlock(&ring->mutex);
 
    if (late)
       npt_log("ring %" PRIu64 ": virtqueue seqno %" PRIu64 " still not "
               "submitted after %" PRIu64 " ms", ring->id, seqno,
               (npt_ring_now() - t0) / 1000000);
-   return !late && !stopped;
+   return !late;
 }
 
 /* Relax passes below this many yield; from it on they sleep. */
@@ -354,32 +366,40 @@ npt_ring_job_finish(struct npt_ring *ring, struct npt_ring_job *job,
    free(job);
 }
 
-/* A job interrupts ring decoding at a command boundary. Save the decoder
- * position as for a resource stream, so the job cannot nest another resource
- * stream. Use the job's own encoder and window. A reply without a window is
- * fatal. */
-static void
+/* Run the job at a command boundary on the ring thread. Save and restore the
+ * decoder position. This uses the same saved state as an indirect stream, so
+ * a job cannot execute another stream.
+ *
+ * Reply through the job's own window. A missing required window is fatal.
+ * Return false if teardown prevents or interrupts execution. A backend call
+ * that finishes during shutdown still counts as complete. */
+static bool
 npt_ring_job_run(struct npt_ring *ring, struct npt_ring_job *job)
 {
    struct npt_cs_decoder *dec = &ring->decoder;
    struct npt_cs_encoder *enc = &ring->job_encoder;
 
    if (!job->cmd_size || npt_cs_decoder_get_fatal(dec))
-      return;
+      return true;
    if (npt_cs_decoder_has_saved_state(dec)) {
       npt_log("ring %" PRIu64 ": a ring submission inside an executed "
               "command stream", ring->id);
       npt_cs_decoder_set_fatal(dec);
-      return;
+      return true;
    }
 
    /* The window is pinned until the job is finished. */
    npt_cs_encoder_set_stream(enc, job->reply_res, job->reply_offset,
                              job->reply_size);
 
+   bool whole = true;
    npt_cs_decoder_save_state(dec);
    npt_cs_decoder_set_buffer_stream(dec, job->cmd, job->cmd_size);
    while (npt_cs_decoder_has_command(dec)) {
+      if (ring->cut || !ring->started) {
+         whole = false;
+         break;
+      }
       if (!npt_context_dispatch_one_command(ring->context, &ring->job_dispatch,
                                             dec, enc))
          break;
@@ -387,6 +407,7 @@ npt_ring_job_run(struct npt_ring *ring, struct npt_ring_job *job)
    npt_cs_decoder_restore_state(dec);
 
    npt_cs_encoder_set_stream(enc, NULL, 0, 0);
+   return whole && !ring->cut;
 }
 
 /* Under ring->mutex, publish the earliest runnable position across timeline
@@ -447,8 +468,10 @@ npt_ring_run_jobs(struct npt_ring *ring, uint32_t ring_head)
 
       if (!due)
          return;
-      npt_ring_job_run(ring, due);
-      npt_ring_job_finish(ring, due, true);
+      const bool done = npt_ring_job_run(ring, due);
+      npt_ring_job_finish(ring, due, done);
+      if (!done)
+         return;
    }
 }
 
@@ -569,6 +592,10 @@ npt_ring_submit_cmd(struct npt_ring *ring,
        * single-threaded; the poll rate-limits itself and early-outs when
        * nothing is pending. */
       npt_feedback_poll(ring->context, &ring->feedback_poll_skip);
+
+      /* Stop decoding the current stream as soon as a wait is interrupted. */
+      if (unlikely(ring->cut || !ring->started))
+         break;
    }
 
    npt_cs_decoder_reset(dec);
@@ -740,6 +767,8 @@ npt_ring_thread(void *arg)
             ret = -EINVAL;
             break;
          }
+         if (ring->cut)
+            break;
 
          relax_iter = 0;
          idle_timed = false;
@@ -752,8 +781,11 @@ npt_ring_thread(void *arg)
          }
 
          /* Run jobs at the current head even when the stream is empty. */
-         if (npt_ring_job_due(ring, ring->buffer.cur))
+         if (npt_ring_job_due(ring, ring->buffer.cur)) {
             npt_ring_run_jobs(ring, ring->buffer.cur);
+            if (ring->cut)
+               break;
+         }
 
          /* Remaining entries refer to positions beyond the published tail. */
          if (unlikely(atomic_load_explicit(&ring->job_pending,
@@ -841,10 +873,11 @@ npt_ring_thread(void *arg)
       npt_context_on_ring_fatal(ring->context);
    }
 
-   /* Close the queue under the submission mutex before draining it so no new
-    * job can arrive. */
+   /* Close admission under the submission mutex before canceling the
+    * remaining jobs. */
    mtx_lock(&ring->mutex);
    ring->jobs_closed = true;
+   cnd_broadcast(&ring->cond);
    mtx_unlock(&ring->mutex);
    npt_ring_drain_jobs(ring);
 
@@ -895,6 +928,63 @@ npt_ring_stop(struct npt_ring *ring)
 }
 
 void
+npt_ring_drain(struct npt_ring *ring)
+{
+   struct npt_context *ctx = ring->context;
+
+   /* Snapshot the tail once. Writes after DESTROY_RING must not extend the
+    * drain. */
+   const uint32_t tail = npt_ring_load_tail(ring);
+   const uint64_t t0 = npt_ring_now();
+
+   mtx_lock(&ring->mutex);
+   if (!ring->started || thrd_equal(ring->thread, thrd_current())) {
+      mtx_unlock(&ring->mutex);
+      return;
+   }
+   atomic_store_explicit(&ring->draining, true, memory_order_relaxed);
+   /* Wake the decoder if it has parked. */
+   ring->pending_notify = true;
+   /* Waited for as a peer ring waits for a position (the decode loop's
+    * Dekker pairing), so the wake comes as the head gets there. */
+   struct npt_ring_peer_wait wait = { .seqno = tail };
+   list_addtail(&wait.head, &ring->peer_waits);
+   npt_ring_update_peer_wake_at(ring);
+   atomic_fetch_add_explicit(&ring->peer_waiters, 1, memory_order_release);
+   atomic_thread_fence(memory_order_seq_cst);
+   cnd_broadcast(&ring->cond);
+   mtx_unlock(&ring->mutex);
+   /* Wake any ring lookup so it can observe the stop flag. */
+   mtx_lock(&ctx->ring_mutex);
+   cnd_broadcast(&ctx->ring_cond);
+   mtx_unlock(&ctx->ring_mutex);
+
+   bool late = false;
+   mtx_lock(&ring->mutex);
+   /* Drain through the saved tail, including all submissions due at that
+    * position. */
+   while ((!npt_seqno_ge(npt_ring_load_head(ring), tail) ||
+           npt_ring_job_due(ring, npt_ring_load_head(ring))) &&
+          !ring->jobs_closed && !ctx->cs_fatal_error) {
+      if (npt_ring_now() - t0 >= NPT_RING_DRAIN_NS) {
+         late = true;
+         break;
+      }
+      npt_ring_cond_wait_ns(ring, 10ull * 1000 * 1000);
+   }
+   list_del(&wait.head);
+   npt_ring_update_peer_wake_at(ring);
+   atomic_fetch_sub_explicit(&ring->peer_waiters, 1, memory_order_relaxed);
+   const uint32_t head = npt_ring_load_head(ring);
+   mtx_unlock(&ring->mutex);
+
+   if (late)
+      npt_log("destroy_ring: ring %" PRIu64 " failed to reach tail %u "
+              "(head %u) after %" PRIu64 " ms, discarding remaining commands on "
+              "ring shutdown", ring->id, tail, head, (npt_ring_now() - t0) / 1000000);
+}
+
+void
 npt_ring_notify(struct npt_ring *ring)
 {
    mtx_lock(&ring->mutex);
@@ -919,10 +1009,6 @@ npt_ring_wake(struct npt_ring *ring)
    cnd_broadcast(&ring->cond);
    mtx_unlock(&ring->mutex);
 }
-
-static void
-npt_ring_update_peer_wake_at(struct npt_ring *ring);
-
 
 /* With ctx->ring_mutex held, follow unsatisfied waits starting at self. Stop
  * at a runnable ring or an already satisfied position. Returning to self
@@ -1020,6 +1106,10 @@ npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
          next_report = now + report_ns;
       }
    }
+   /* An interrupted wait leaves its dependency unsatisfied. Do not execute
+    * later commands. */
+   if (!self->started && !npt_seqno_ge(npt_ring_load_head(target), seqno))
+      self->cut = true;
    list_del(&wait.head);
    npt_ring_update_peer_wake_at(target);
    atomic_fetch_sub_explicit(&target->peer_waiters, 1, memory_order_relaxed);
@@ -1236,23 +1326,18 @@ npt_ring_find_by_id(struct npt_context *ctx, uint64_t ring_id)
  * guest GPU timeout. */
 #define NPT_RING_UNREGISTERED_WAIT_NS (1000ull * 1000 * 1000)
 
-/* Caller holds ctx->ring_mutex, which is dropped while waiting.  Returns
- * the ring with `ring_id`, waiting for the context path to register it
- * when the guest named it before its CREATE_RING was decoded.  Returns
- * NULL for a ring already destroyed by DESTROY_RING, once the context is
- * fatal or closing, and once the calling ring is stopped, so the thread
- * does not hold up the DESTROY_RING or the context teardown which joins
- * it.  A ring still unregistered after NPT_RING_UNREGISTERED_WAIT_NS was
- * never created: the context is made fatal and NULL returned, which fails
- * the command and stops the ring, so its submissions and fences retire.
- * The context path does not wait: it is the thread which registers
- * rings, so one it has not registered when it names it is never coming
- * while it waits. */
+/* Caller holds ctx->ring_mutex. Drop it while waiting for CREATE_RING on the
+ * context thread. That thread registers rings itself and must never wait
+ * here.
+ *
+ * Return NULL for retired rings, a closing or failed context, or a calling
+ * ring that is stopping or draining. If registration times out, fail the
+ * context so pending submissions and fences can retire. */
 struct npt_ring *
 npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
 {
    const uint64_t t0 = npt_ring_now();
-   const struct npt_ring *self = npt_ring_current();
+   struct npt_ring *self = npt_ring_current();
    for (;;) {
       list_for_each_entry(struct npt_ring, r, &ctx->rings, head) {
          if (r->id == ring_id)
@@ -1262,9 +1347,15 @@ npt_ring_lookup_wait_locked(struct npt_context *ctx, uint64_t ring_id)
          if (ctx->destroyed_ring_ids[i] == ring_id)
             return NULL;
       }
-      if (!self || !self->started || ctx->rings_closing ||
-          ctx->cs_fatal_error)
+      if (!self || ctx->rings_closing || ctx->cs_fatal_error)
          return NULL;
+      /* The context thread cannot register new rings while draining the
+       * caller. */
+      if (!self->started ||
+          atomic_load_explicit(&self->draining, memory_order_relaxed)) {
+         self->cut = true;
+         return NULL;
+      }
       /* Measure from the first lookup. Unrelated ring_cond broadcasts must
        * not restart the timeout. */
       const uint64_t waited_ns = npt_ring_now() - t0;
@@ -1413,6 +1504,11 @@ bool
 npt_ring_destroy_by_id(struct npt_context *ctx, uint64_t ring_id)
 {
    struct npt_ring *ring = npt_ring_find_by_id(ctx, ring_id);
+
+   /* Drain published work before stopping the ring. The guest can destroy a
+    * device immediately after queuing its final releases. */
+   if (ring)
+      npt_ring_drain(ring);
 
    /* Stop without ring_mutex: the thread may need other locks to
     * exit.  npt_ring_stop returns false on self-destruct — fatal. */

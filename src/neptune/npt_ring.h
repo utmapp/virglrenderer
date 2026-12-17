@@ -134,11 +134,9 @@ struct npt_ring {
    const struct npt_ring *peer_wait_target;
    uint32_t peer_wait_seqno;
 
-   /* Deferred COM_RELEASEs waiting for THIS ring's head to pass a
-    * position, sorted by that position (snapshots of the tail are taken
-    * in decode order).  The decode loop checks the first entry after
-    * every head publish; guarded by watch_mutex.  A destroyed ring
-    * settles every entry (its bytes were drained by DESTROY_RING). */
+   /* Keep deferred releases ordered by target position under watch_mutex.
+    * Check the earliest after each head update. Settle all remaining watches
+    * when the ring can no longer decode commands. */
    mtx_t watch_mutex;
    struct list_head watch;
    atomic_bool watch_pending;
@@ -151,8 +149,17 @@ struct npt_ring {
    uint32_t job_count;
    atomic_bool job_pending;
    atomic_uint job_due_at;
-   /* Reject further submissions once the ring thread exits. */
+   /* Reject submissions after the decoder exits. */
    bool jobs_closed;
+
+   /* DESTROY_RING drains through the published tail. While draining, skip
+    * waits that require the context thread to register a ring or submit a
+    * virtqueue sequence number. That thread is already waiting for this ring.
+    * Protected by ring->mutex. */
+   atomic_bool draining;
+   /* Stop the current command sequence when teardown interrupts an
+    * unsatisfied wait. */
+   bool cut;
 };
 
 /* At or after seqno the ring thread executes the optional command, writes the
@@ -205,8 +212,9 @@ npt_ring_load_virtqueue_seqno(const struct npt_ring *ring)
 void
 npt_ring_store_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno);
 
-/* False if context fatal'd or ring was stopped during the wait, or the
- * seqno was still not submitted after NPT_RING_VIRTQUEUE_WAIT_NS. */
+/* Return false on a virtqueue sequence timeout. An interrupted drain or stop
+ * sets ring->cut. A fatal context also ends decoding, so it needs no separate
+ * timeout error. */
 bool
 npt_ring_wait_virtqueue_seqno(struct npt_ring *ring, uint64_t seqno);
 
@@ -223,6 +231,11 @@ npt_ring_start(struct npt_ring *ring);
 
 bool
 npt_ring_stop(struct npt_ring *ring);
+
+/* Drain to the published tail before npt_ring_stop, subject to the teardown
+ * deadline. */
+void
+npt_ring_drain(struct npt_ring *ring);
 
 /* Guest doorbell: work is in the ring, so the thread leaves the idle
  * regime. */
@@ -307,11 +320,9 @@ npt_ring_from_dispatch(struct npt_dispatch_context *dispatch)
 struct npt_ring *
 npt_ring_current(void);
 
-/* Block the calling ring thread until ring target_id's decode position
- * reaches seqno.  Returns once satisfied, once the target stops or is
- * gone (a destroyed ring was drained by its DESTROY_RING, so the edge
- * is met), or once the context goes fatal.  The target is resolved and
- * pinned against destruction under ctx->ring_mutex. */
+/* Pin the target under ctx->ring_mutex and wait for seqno. A stopped or
+ * absent target cannot execute further work, so it satisfies the dependency.
+ * Context failure also wakes the caller. */
 void
 npt_ring_wait_peer_seqno(struct npt_context *ctx, struct npt_ring *self,
                          uint64_t target_id, uint32_t seqno);

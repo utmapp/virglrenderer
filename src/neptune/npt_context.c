@@ -731,7 +731,7 @@ npt_context_await_object_locked(struct npt_context *ctx, uint64_t id)
     * declares the device hung. */
    const uint64_t give_up_ns = 1000ull * 1000 * 1000;
    uint64_t waited_ns = 0;
-   const struct npt_ring *self = npt_ring_current();
+   struct npt_ring *self = npt_ring_current();
 
    ctx->object_waiters++;
    for (;;) {
@@ -739,6 +739,9 @@ npt_context_await_object_locked(struct npt_context *ctx, uint64_t id)
          _mesa_hash_table_search(ctx->object_table, &id);
       if (entry || ctx->cs_fatal_error || (self && !self->started)) {
          ctx->object_waiters--;
+         /* Ended by the ring's stop: the call is dropped, not run. */
+         if (!entry && self && !self->started)
+            self->cut = true;
          return entry ? entry->data : NULL;
       }
       if (waited_ns >= give_up_ns) {
@@ -1331,9 +1334,9 @@ npt_context_release_object_ordered(struct npt_context *ctx,
    if (!guest_id)
       return;
 
-   /* Install a watch for each outstanding position under ring_mutex. The last
-    * watch runs the release. Ignore drained rings and allow a bounded wait
-    * for a concurrent CREATE_RING. */
+   /* Install watches under ring_mutex to pin each target during registration.
+    * The last watch runs the release. Skip stopped rings and bound the wait
+    * for rings whose CREATE_RING is still pending. */
    mtx_lock(&ctx->ring_mutex);
    struct npt_deferred_release *d =
       count ? malloc(sizeof(*d) + count * sizeof(d->watch[0])) : NULL;
