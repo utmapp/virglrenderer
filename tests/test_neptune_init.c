@@ -270,9 +270,10 @@ capset_workaround_flags(bool *d3d12)
    return flags;
 }
 
-/* On macOS the server architecture determines the backend. Expect D3DMetal on
- * x86_64 and DXMT on arm64 regardless of NPT_BACKEND. Check the corresponding
- * workaround mask and skip only when no backend loads. */
+/* Match the backend's workaround flags. D3DMetal enables all bits. DXVK with
+ * vkd3d-proton adds conservative rasterization to the common DXMT mask. On
+ * macOS the server architecture selects DXMT on arm64 and D3DMetal on x86_64.
+ * Skip only when no backend loads. */
 static int
 test_neptune_capset_workaround_flags(void)
 {
@@ -301,11 +302,11 @@ test_neptune_capset_workaround_flags(void)
          continue;
       }
 #if defined(__APPLE__) && defined(__x86_64__)
-      const uint32_t want = 0x3fu; /* D3DMetal */
+      const uint32_t want = 0xffu; /* D3DMetal */
 #elif defined(__APPLE__)
-      const uint32_t want = 0x38u; /* DXMT */
+      const uint32_t want = 0x78u; /* DXMT */
 #else
-      const uint32_t want = 0x38u;
+      const uint32_t want = d3d12 ? 0xf8u : 0x78u;
 #endif
       fprintf(stderr, "  workaround flags with %s: 0x%x (want 0x%x)\n", name,
               flags, want);

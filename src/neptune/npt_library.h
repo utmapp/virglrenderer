@@ -19,17 +19,16 @@
  * env var if set, otherwise the built-in default name.
  */
 
-/* Host backend workaround flags: the protocol's NPT_WA_* bits
- * (npt_protocol_transport.h), derived at backend-library load from the
- * loaded backend's needs and written once -- ORed with
- * NPT_WA_FLAGS_PRESENT so the guest can tell the word was written -- into
- * the ring blob at npt_cmd_create_ring.workaround_offset, and published
- * with the capset.  Bits 0 to 3 are set for the backends which need them.
- * Bits 4 and 5 are set for every backend (NPT_WA_EVERY_BACKEND). */
+/* Publish NPT_WA_* in the capset and ring blob. Add NPT_WA_FLAGS_PRESENT only
+ * to the ring word. All backends use bits 4 through 6. The remaining bits
+ * depend on the loaded libraries. */
 
-/* What every backend gets (see above). */
+/* Normalize multisample support across typeless families for every backend.
+ * Integer render targets can lack MSAA on Metal or offer fewer sample counts
+ * on Vulkan than floating-point members of the same family. */
 #define NPT_WA_EVERY_BACKEND                                                 \
-   (NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS | NPT_WA_STREAM_OUTPUT_GAPS)
+   (NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS | NPT_WA_STREAM_OUTPUT_GAPS |     \
+    NPT_WA_LIFT_MSAA_FAMILY)
 
 /* Backend identified when loading the library. */
 enum npt_backend_kind {

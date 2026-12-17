@@ -382,6 +382,12 @@ npt_library_init(struct npt_d3d_library *lib)
    if (lib->backend == NPT_BACKEND_D3DMETAL || lib->backend == NPT_BACKEND_DXMT ||
        lib->backend == NPT_BACKEND_DXVK)
       lib->workaround_flags |= NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR;
+   /* Feature level 12_1 requires tier 1 conservative rasterization. The flag
+    * changes reporting only. Metal can still reject pipelines that enable it.
+    */
+   if (lib->d3d12_module && (lib->backend_d3d12 == NPT_BACKEND_D3DMETAL ||
+                             lib->backend_d3d12 == NPT_BACKEND_VKD3D_PROTON))
+      lib->workaround_flags |= NPT_WA_CONSERVATIVE_RASTER_TIER1_LABEL;
 
    /* The capset predicts backend selection from the environment before
     * library loading. Report any mismatch. */
