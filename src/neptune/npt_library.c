@@ -415,18 +415,6 @@ npt_library_init(struct npt_d3d_library *lib)
                  (unsigned)lib->backend, (unsigned)lib->backend_d3d12,
                  want11, want12);
    }
-
-   /* Debug/test override: NPT_WA_FLAGS forces the workaround-flags set (hex or
-    * decimal), e.g. NPT_WA_FLAGS=0 disables every host workaround so the raw
-    * backend behavior (and the gates) can be exercised. */
-   {
-      const char *ov = getenv("NPT_WA_FLAGS");
-      if (ov) {
-         lib->workaround_flags = (uint32_t)strtoul(ov, NULL, 0);
-         npt_log("NPT_WA_FLAGS override -> workaround_flags=0x%08x",
-                 lib->workaround_flags);
-      }
-   }
 #else
    npt_log("D3D library loading: dlopen not available");
 #endif

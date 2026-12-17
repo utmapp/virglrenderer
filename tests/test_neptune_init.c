@@ -277,7 +277,6 @@ test_neptune_capset_workaround_flags(void)
 #else
    static const char *const backends[] = { NULL };
 #endif
-   unsetenv("NPT_WA_FLAGS");
    int checked = 0;
    for (unsigned i = 0; i < sizeof(backends) / sizeof(backends[0]); i++) {
       if (backends[i])
