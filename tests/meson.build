@@ -146,9 +146,16 @@ if with_neptune
    neptune_test_env.set('RENDER_SERVER_EXEC_PATH',
                         virgl_render_server.full_path())
 
+   # The tests' stand-in COM objects keep their methods in vtables of
+   # void *, as the COM ABI lays them out; ISO C has no conversion from a
+   # function pointer to void *, which GCC's -Wpedantic (an error here)
+   # reports.
+   neptune_test_args = cc.get_supported_arguments('-Wno-pedantic')
+
    foreach t : neptune_tests
       exe = executable(t[0], t[1],
                        include_directories : neptune_test_inc,
+                       c_args : neptune_test_args,
                        dependencies : neptune_test_depends)
       test(t[0], exe, env : neptune_test_env)
    endforeach
