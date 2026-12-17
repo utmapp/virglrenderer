@@ -24,12 +24,17 @@
  * loaded backend's needs and written once -- ORed with
  * NPT_WA_FLAGS_PRESENT so the guest can tell the word was written -- into
  * the ring blob at npt_cmd_create_ring.workaround_offset, and published
- * with the capset.  Bits 0 to 3 are set for the backends which need them.
- * Bits 4 and 5 are set for every backend (NPT_WA_EVERY_BACKEND). */
+ * with the capset.  Bits 0 to 3 and 7 are set for the backends which need
+ * them.  Bits 4 to 6 are set for every backend (NPT_WA_EVERY_BACKEND). */
 
-/* What every backend gets (see above). */
+/* What every backend gets (see above).  Bit 6: each maps a typeless
+ * family's members to formats of its own, whose multisample answers can
+ * split the family -- Metal has no multisampled integer target, and a
+ * Vulkan device's integer sample counts can be fewer than its colour
+ * ones. */
 #define NPT_WA_EVERY_BACKEND                                                 \
-   (NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS | NPT_WA_STREAM_OUTPUT_GAPS)
+   (NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS | NPT_WA_STREAM_OUTPUT_GAPS |     \
+    NPT_WA_LIFT_MSAA_FAMILY)
 
 /* Which backend a loaded library turned out to be, detected in
  * npt_library_init from the prefix of its embedder symbols.  The values

@@ -390,6 +390,14 @@ npt_library_init(struct npt_d3d_library *lib)
    if (lib->backend == NPT_BACKEND_D3DMETAL || lib->backend == NPT_BACKEND_DXMT ||
        lib->backend == NPT_BACKEND_DXVK)
       lib->workaround_flags |= NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR;
+   /* The guest offers D3D12 at 12_1, which takes conservative
+    * rasterization tier 1.  Metal has no such primitive, so D3DMetal
+    * reports tier 0.  vkd3d-proton reports its Vulkan device's tier, 0 on
+    * a device without VK_EXT_conservative_rasterization, which the library
+    * cannot tell at load. */
+   if (lib->d3d12_module && (lib->backend_d3d12 == NPT_BACKEND_D3DMETAL ||
+                             lib->backend_d3d12 == NPT_BACKEND_VKD3D_PROTON))
+      lib->workaround_flags |= NPT_WA_CONSERVATIVE_RASTER_TIER1_LABEL;
 
    /* The capset named the backends before any was loaded, from the
     * environment (npt_capset_backends).  Say so when it named another than

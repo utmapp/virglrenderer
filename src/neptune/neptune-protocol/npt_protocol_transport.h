@@ -108,6 +108,14 @@ struct npt_cmd_set_reply_stream {
  * two ends move in lockstep, so a bit's meaning changes with both, with
  * no compatibility path.
  *
+ * Bits 6 and 7 change what the guest reports rather than what it
+ * translates.  LIFT_MSAA_FAMILY: the render-target members of a typeless
+ * family report the family's highest multisample quality, where the back
+ * end's own answers split the family (Metal has no multisampled integer
+ * target).  CONSERVATIVE_RASTER_TIER1_LABEL: a D3D12 device offered at
+ * 12_1 reports conservative rasterization tier 1 where the back end has
+ * none; a pipeline which enables it then fails at create.
+ *
  * NPT_WA_FLAGS_PRESENT is not a workaround bit: it marks the ring's word
  * as written by the host, and is not part of the flags the back end
  * reports. */
@@ -118,6 +126,8 @@ struct npt_cmd_set_reply_stream {
 #define NPT_WA_FILL_PS_INPUT_COVERAGE_UNDER_TIR  (1u << 3)  /* PS vCoverage = the forced count's mask */
 #define NPT_WA_OM_SAMPLE_MASK_WITHOUT_TARGETS    (1u << 4)  /* sample mask ignored with no target bound */
 #define NPT_WA_STREAM_OUTPUT_GAPS                (1u << 5)  /* SO decl gaps refused; SO without a GS dropped */
+#define NPT_WA_LIFT_MSAA_FAMILY                  (1u << 6)  /* typeless family's targets: the family's best MSAA quality */
+#define NPT_WA_CONSERVATIVE_RASTER_TIER1_LABEL   (1u << 7)  /* D3D12 conservative raster tier 1, for the 12_1 label */
 
 struct npt_cmd_create_ring {
    struct npt_command_header header;

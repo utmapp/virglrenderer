@@ -262,8 +262,9 @@ capset_workaround_flags(bool *d3d12)
 }
 
 /* What the back end which loaded asks the guest to work around: D3DMetal
- * every bit (0x3f), DXMT and DXVK the coverage patch and the two every
- * back end gets (0x38).  Which back end loaded is the
+ * every bit (0xff); DXMT the coverage patch and the three every back end
+ * gets (0x78); DXVK the same, with the conservative-raster label for
+ * vkd3d-proton's D3D12 (0xf8).  Which back end loaded is the
  * server slice's, not the capset's to say: on macOS the arm64 server
  * loads DXMT and the x86_64 one D3DMetal, whatever NPT_BACKEND says (the
  * test runs the server of its own build).  Skipped when no back end
@@ -295,11 +296,11 @@ test_neptune_capset_workaround_flags(void)
          continue;
       }
 #if defined(__APPLE__) && defined(__x86_64__)
-      const uint32_t want = 0x3fu; /* D3DMetal */
+      const uint32_t want = 0xffu; /* D3DMetal */
 #elif defined(__APPLE__)
-      const uint32_t want = 0x38u; /* DXMT */
+      const uint32_t want = 0x78u; /* DXMT */
 #else
-      const uint32_t want = 0x38u;
+      const uint32_t want = d3d12 ? 0xf8u : 0x78u;
 #endif
       fprintf(stderr, "  workaround flags with %s: 0x%x (want 0x%x)\n", name,
               flags, want);
