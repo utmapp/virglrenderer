@@ -1563,6 +1563,10 @@ npt_context_destroy(struct npt_context *ctx)
     * WAIT_PEER still holds a peer pointer. */
    list_for_each_entry (struct npt_ring, ring, &ctx->rings, head)
       npt_ring_stop(ring);
+   /* No further command can use these objects. Settle all outstanding release
+    * watches. */
+   list_for_each_entry (struct npt_ring, ring, &ctx->rings, head)
+      npt_ring_settle_all_watches(ring);
    list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
       mtx_lock(&ctx->ring_mutex);
       npt_ring_destroy(ring);
@@ -1585,8 +1589,7 @@ npt_context_destroy(struct npt_context *ctx)
    npt_event_drain_parked_fences(ctx);
    npt_event_fini(ctx);
 
-   /* Every ring was destroyed above, which settled every watch and ran
-    * every deferred release. */
+   /* All deferred releases must have run by this point. */
    assert(list_is_empty(&ctx->deferred_releases));
    cnd_destroy(&ctx->ring_cond);
    free(ctx->destroyed_ring_ids);

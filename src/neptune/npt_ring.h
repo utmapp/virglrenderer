@@ -311,6 +311,11 @@ npt_ring_watch_add(struct npt_ring *ring, struct npt_ring_watch *watch);
 void
 npt_ring_settle_watches(struct npt_ring *ring, uint32_t head);
 
+/* Resolve every release watch on the stopped ring. It can no longer decode
+ * commands. */
+void
+npt_ring_settle_all_watches(struct npt_ring *ring);
+
 static inline void
 npt_ring_set_status_bits(struct npt_ring *ring, uint32_t mask)
 {

@@ -2594,10 +2594,41 @@ static struct { void **vtbl; } block_output = { block_vtbl };
 enum { DRAIN_OUTPUT_ID = 0x600, DRAIN_DEVICE_ID = 0x601,
        BLOCK_OUTPUT_ID = 0x602 };
 
+/* Count Release calls on a mock object. */
+static int counted_releases;
+
+static ULONG NPT_STDMETHODCALLTYPE
+counted_add_ref(void *self)
+{
+   (void)self;
+   return 2;
+}
+
+static ULONG NPT_STDMETHODCALLTYPE
+counted_release(void *self)
+{
+   (void)self;
+   counted_releases++;
+   return 1;
+}
+
 static void *counted_vtbl[8];
 static struct { void **vtbl; } counted_obj = { counted_vtbl };
 
 enum { COUNTED_ID = 0x500 };
+
+static void
+register_counted(struct rig *r)
+{
+   counted_vtbl[0] = (void *)output_query_interface;
+   counted_vtbl[1] = (void *)counted_add_ref;
+   counted_vtbl[2] = (void *)counted_release;
+   npt_context_register_object(r->ctx, COUNTED_ID, &counted_obj,
+                               NPT_OBJECT_TYPE_IDXGIOUTPUT);
+   /* Registering asks the object for its identity, a reference it lets go
+    * of again. */
+   counted_releases = 0;
+}
 
 /* Release the guest's object while a ring is using it in a backend call. The
  * host must retain the last reference until that call returns. */
@@ -2632,6 +2663,29 @@ test_submission_sets_no_reply_stream(void)
 /* Reusing a live ID for a different object must fail the context. */
 static void *other_vtbl[8];
 static struct { void **vtbl; } other_obj = { other_vtbl };
+
+/* The context goes while a release waits for a busy peer to reach a
+ * position it published: the release runs as the context goes. */
+static int
+test_context_destroyed_while_a_release_waits(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   register_counted(&r);
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.peer, &held_at));
+   const struct release_cmd cmd =
+      release_cmd(COUNTED_ID, PEER_RING_ID, held_at);
+   EXPECT(rig_record(&r, &r.ring, &cmd, sizeof(cmd)));
+   EXPECT(rig_drained(&r));
+   EXPECT(counted_releases == 0);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   EXPECT(counted_releases == 1);
+   return 0;
+}
 
 int
 main(void)
@@ -2700,6 +2754,7 @@ main(void)
    RUN(test_virtqueue_seqno_submitted_late);
    RUN(test_virtqueue_wait_naming_another_ring);
    RUN(test_submission_sets_no_reply_stream);
+   RUN(test_context_destroyed_while_a_release_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
    return tests_failed ? 1 : 0;
 }
