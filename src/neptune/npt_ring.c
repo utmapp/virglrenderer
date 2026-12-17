@@ -1049,6 +1049,15 @@ npt_ring_settle_watches(struct npt_ring *ring, uint32_t head)
    npt_ring_settle_list(ring->context, &settled);
 }
 
+void
+npt_ring_settle_all_watches(struct npt_ring *ring)
+{
+   struct list_head settled;
+   list_inithead(&settled);
+   npt_ring_detach_watches(ring, 0, true, &settled);
+   npt_ring_settle_list(ring->context, &settled);
+}
+
 bool
 npt_ring_write_extra(struct npt_ring *ring, size_t offset, uint32_t val)
 {

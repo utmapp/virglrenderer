@@ -1608,6 +1608,11 @@ npt_context_destroy(struct npt_context *ctx)
     * (WAIT_PEER) wakes from that one's stop still holding it. */
    list_for_each_entry (struct npt_ring, ring, &ctx->rings, head)
       npt_ring_stop(ring);
+   /* Nothing more is decoded: every deferred release watching a ring has
+    * what it waits for, and runs now, while the back end's objects are
+    * all there. */
+   list_for_each_entry (struct npt_ring, ring, &ctx->rings, head)
+      npt_ring_settle_all_watches(ring);
    list_for_each_entry_safe (struct npt_ring, ring, &ctx->rings, head) {
       mtx_lock(&ctx->ring_mutex);
       npt_ring_destroy(ring);
@@ -1630,8 +1635,8 @@ npt_context_destroy(struct npt_context *ctx)
    npt_event_drain_parked_fences(ctx);
    npt_event_fini(ctx);
 
-   /* Every ring was destroyed above, which settled every watch and ran
-    * every deferred release. */
+   /* Every watch of every ring was settled above, which ran every
+    * deferred release. */
    assert(list_is_empty(&ctx->deferred_releases));
    cnd_destroy(&ctx->ring_cond);
    free(ctx->destroyed_ring_ids);
