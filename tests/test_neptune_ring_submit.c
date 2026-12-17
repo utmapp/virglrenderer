@@ -2908,6 +2908,32 @@ test_wait_for_a_position_taken_back(void)
    return 0;
 }
 
+/* A ring's WAIT_VQ_SEQNO names another ring, whose seqno the context path
+ * then submits.  A ring waits for its own seqno only: the other ring is
+ * one its thread holds no pin on.  The context is fatal at once (before:
+ * the ring waited on the other ring and ran on). */
+static int
+test_virtqueue_wait_naming_another_ring(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   struct npt_cmd_wait_virtqueue_seqno wait;
+   memset(&wait, 0, sizeof(wait));
+   wait.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RING, NPT_TRANSPORT_RING_WAIT_VQ_SEQNO);
+   wait.header.cmd_size = sizeof(wait);
+   wait.ring_id = PEER_RING_ID;
+   wait.seqno = 1;
+   EXPECT(rig_record(&r, &r.ring, &wait, sizeof(wait)));
+   r.peer.vq = 1;
+   EXPECT(rig_release_ring(&r, &r.peer));
+   EXPECT(rig_fatal(&r));
+   rig_fini(&r);
+   return 0;
+}
+
 /* A stand-in object whose Releases are counted. */
 static int counted_releases;
 
@@ -3082,6 +3108,7 @@ main(void)
    RUN(test_wait_cycle);
    RUN(test_wait_chain_is_not_a_cycle);
    RUN(test_wait_for_a_position_taken_back);
+   RUN(test_virtqueue_wait_naming_another_ring);
    RUN(test_release_for_a_position_taken_back);
    RUN(test_context_destroyed_while_a_release_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
