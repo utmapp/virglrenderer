@@ -740,7 +740,7 @@ npt_context_await_object_locked(struct npt_context *ctx, uint64_t id)
     * declares the device hung. */
    const uint64_t give_up_ns = 1000ull * 1000 * 1000;
    uint64_t waited_ns = 0;
-   const struct npt_ring *self = npt_ring_current();
+   struct npt_ring *self = npt_ring_current();
 
    ctx->object_waiters++;
    for (;;) {
@@ -748,6 +748,9 @@ npt_context_await_object_locked(struct npt_context *ctx, uint64_t id)
          _mesa_hash_table_search(ctx->object_table, &id);
       if (entry || ctx->cs_fatal_error || (self && !self->started)) {
          ctx->object_waiters--;
+         /* Ended by the ring's stop: the call is dropped, not run. */
+         if (!entry && self && !self->started)
+            self->cut = true;
          return entry ? entry->data : NULL;
       }
       if (waited_ns >= give_up_ns) {
@@ -1369,11 +1372,11 @@ npt_context_release_object_ordered(struct npt_context *ctx,
    /* Each named ring that has not yet decoded past its position gets a
     * watch; the ring thread that settles the last watch runs the
     * release.  Rings are resolved under ring_mutex, which keeps them
-    * alive while the watch is placed; one that is gone was drained by
-    * its DESTROY_RING, and one the context path has not registered yet
-    * is waited for, since the guest can name a ring before the host has
-    * seen its CREATE_RING -- for a bounded time, after which the context
-    * is fatal (npt_ring_lookup_wait_locked). */
+    * alive while the watch is placed; one that is gone decodes nothing
+    * more, and one the context path has not registered yet is waited
+    * for, since the guest can name a ring before the host has seen its
+    * CREATE_RING -- for a bounded time, after which the context is fatal
+    * (npt_ring_lookup_wait_locked). */
    mtx_lock(&ctx->ring_mutex);
    struct npt_deferred_release *d =
       count ? malloc(sizeof(*d) + count * sizeof(d->watch[0])) : NULL;

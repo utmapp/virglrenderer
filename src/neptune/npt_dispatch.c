@@ -644,7 +644,12 @@ npt_dispatch_execute_command_stream(struct npt_context *ctx,
    const uint8_t *bytes = (const uint8_t *)res->u.data + cmd.offset;
    npt_cs_decoder_set_buffer_stream(dec, bytes, cmd.size);
 
+   /* A ring stops in the stream as it does in its own: nothing behind a
+    * command its stop or drain cut short runs. */
+   struct npt_ring *ring = npt_ring_current();
    while (npt_cs_decoder_has_command(dec)) {
+      if (ring && (ring->cut || !ring->started))
+         break;
       if (!npt_context_dispatch_one_command(ctx, dispatch, dec, enc))
          break;
    }

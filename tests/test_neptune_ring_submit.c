@@ -2934,6 +2934,387 @@ test_virtqueue_wait_naming_another_ring(void)
    return 0;
 }
 
+/* ---- DESTROY_RING decodes what was published before it ---------------- */
+
+static void *drain_vtbl[64];
+static struct { void **vtbl; } drain_output = { drain_vtbl },
+                               drain_device = { drain_vtbl };
+
+/* A stand-in IDXGIOutput whose TakeOwnership blocks until let go: a
+ * back-end call that does not return. */
+static pthread_mutex_t block_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t block_cond = PTHREAD_COND_INITIALIZER;
+static bool blocked, unblock;
+
+static HRESULT NPT_STDMETHODCALLTYPE
+blocking_take_ownership(void *self, void *device, BOOL exclusive)
+{
+   (void)self, (void)device, (void)exclusive;
+   pthread_mutex_lock(&block_lock);
+   blocked = true;
+   while (!unblock)
+      pthread_cond_wait(&block_cond, &block_lock);
+   pthread_mutex_unlock(&block_lock);
+   return NPT_S_OK;
+}
+
+static void
+unblock_take_ownership(void)
+{
+   pthread_mutex_lock(&block_lock);
+   unblock = true;
+   pthread_cond_broadcast(&block_cond);
+   pthread_mutex_unlock(&block_lock);
+}
+
+static void *block_vtbl[64];
+static struct { void **vtbl; } block_output = { block_vtbl };
+
+enum { DRAIN_OUTPUT_ID = 0x600, DRAIN_DEVICE_ID = 0x601,
+       BLOCK_OUTPUT_ID = 0x602 };
+
+static void
+drain_objects(struct rig *r)
+{
+   drain_vtbl[0] = block_vtbl[0] = (void *)output_query_interface;
+   drain_vtbl[1] = block_vtbl[1] = (void *)output_add_ref_release;
+   drain_vtbl[2] = block_vtbl[2] = (void *)output_add_ref_release;
+   drain_vtbl[NPT_VTBL_IDXGIOutput_TakeOwnership] =
+      (void *)output_take_ownership;
+   block_vtbl[NPT_VTBL_IDXGIOutput_TakeOwnership] =
+      (void *)blocking_take_ownership;
+   npt_context_register_object(r->ctx, DRAIN_OUTPUT_ID, &drain_output,
+                               NPT_OBJECT_TYPE_IDXGIOUTPUT);
+   npt_context_register_object(r->ctx, BLOCK_OUTPUT_ID, &block_output,
+                               NPT_OBJECT_TYPE_IDXGIOUTPUT);
+   take_calls = 0;
+   take_device = NULL;
+   blocked = unblock = false;
+}
+
+/* IDXGIOutput::TakeOwnership of `output_id` for `device_id`. */
+struct take_cmd {
+   struct npt_command_header h;
+   uint64_t device;
+   BOOL exclusive;
+} __attribute__((packed));
+
+static struct take_cmd
+take_cmd(uint64_t output_id, uint64_t device_id)
+{
+   struct take_cmd cmd;
+   memset(&cmd, 0, sizeof(cmd));
+   cmd.h.cmd_type = NPT_CMD_TYPE(255, NPT_IFACE_ID_IDXGIOutput,
+                                 NPT_METHOD_IDXGIOutput_TakeOwnership);
+   cmd.h.object_id = output_id;
+   cmd.h.cmd_size = sizeof(cmd);
+   cmd.device = device_id;
+   cmd.exclusive = 1;
+   return cmd;
+}
+
+struct timed_destroy {
+   pthread_t thread;
+   struct destroy_ring_call call;
+   struct timespec t0;
+   long ms;
+};
+
+static void *
+timed_destroy_thread(void *p)
+{
+   struct timed_destroy *d = p;
+   destroy_ring_call(&d->call);
+   d->ms = ms_since(&d->t0);
+   return NULL;
+}
+
+static bool
+start_destroy(struct timed_destroy *d, struct rig *r, uint64_t id)
+{
+   d->call = (struct destroy_ring_call){ r, id, false };
+   d->ms = -1;
+   clock_gettime(CLOCK_MONOTONIC, &d->t0);
+   return pthread_create(&d->thread, NULL, timed_destroy_thread, d) == 0;
+}
+
+/* A ring's published commands are a call waiting for an object another
+ * ring has yet to register, and a second call behind it; the guest then
+ * destroys the ring.  The object is registered while the DESTROY_RING
+ * runs: both calls run, the ring is destroyed at its tail, and the context
+ * is not fatal (before: the stop ended the wait, and neither ran). */
+static int
+test_destroy_runs_what_was_published(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   drain_objects(&r);
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   const struct take_cmd waits = take_cmd(DRAIN_OUTPUT_ID, DRAIN_DEVICE_ID);
+   const struct take_cmd then = take_cmd(DRAIN_OUTPUT_ID, DRAIN_DEVICE_ID);
+   rig_stage(&r, &r.peer, &waits, sizeof(waits));
+   rig_stage(&r, &r.peer, &then, sizeof(then));
+   EXPECT(rig_publish(&r, &r.peer));
+   usleep(50000);
+   EXPECT(take_calls == 0);
+
+   struct timed_destroy d;
+   EXPECT(start_destroy(&d, &r, PEER_RING_ID));
+   usleep(100000);
+   npt_context_register_object(r.ctx, DRAIN_DEVICE_ID, &drain_device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   pthread_join(d.thread, NULL);
+   fprintf(stderr, "(destroyed after %ld ms) ", d.ms);
+   EXPECT(d.call.ok);
+   EXPECT(take_calls == 2);
+   EXPECT(take_device == &drain_device);
+   EXPECT(atomic_load((_Atomic uint32_t *)(void *)(r.mem + PEER_HEAD_OFF)) ==
+          r.peer.tail);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A ring's published commands are a WAIT_PEER on a ring inside a back-end
+ * call that does not return, and a call behind it; the guest destroys the
+ * waiting ring.  The DESTROY_RING gives the drain about a second, then
+ * stops the ring where it is: the call behind the cut wait does not run,
+ * and the context is not fatal (before: the stop ended the wait at once
+ * and the call ran, unordered). */
+static int
+test_destroy_drain_is_bounded(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   drain_objects(&r);
+   npt_context_register_object(r.ctx, DRAIN_DEVICE_ID, &drain_device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   const struct take_cmd hangs = take_cmd(BLOCK_OUTPUT_ID, DRAIN_DEVICE_ID);
+   EXPECT(rig_record(&r, &r.peer, &hangs, sizeof(hangs)));
+   for (int i = 0; i < 1000 && !blocked; i++)
+      usleep(1000);
+   EXPECT(blocked);
+
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(PEER_RING_ID, r.peer.tail);
+   const struct take_cmd behind = take_cmd(DRAIN_OUTPUT_ID, DRAIN_DEVICE_ID);
+   rig_stage(&r, &r.ring, &wait, sizeof(wait));
+   rig_stage(&r, &r.ring, &behind, sizeof(behind));
+   EXPECT(rig_publish(&r, &r.ring));
+   usleep(50000);
+
+   struct timed_destroy d;
+   EXPECT(start_destroy(&d, &r, RING_ID));
+   pthread_join(d.thread, NULL);
+   fprintf(stderr, "(destroyed after %ld ms) ", d.ms);
+   EXPECT(d.call.ok);
+   EXPECT(d.ms >= 900 && d.ms < 2000);
+   EXPECT(take_calls == 0);
+   EXPECT(!r.ctx->cs_fatal_error);
+
+   unblock_take_ownership();
+   rig_fini(&r);
+   return 0;
+}
+
+/* A ring submission's command is inside a back-end call when the guest
+ * destroys the ring; the call returns once the DESTROY_RING has stopped
+ * the ring.  The command ran to its end, so its fence retires without
+ * FATAL (before: the stop counted it as cut short). */
+static int
+test_destroy_while_a_submission_runs(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   drain_objects(&r);
+   npt_context_register_object(r.ctx, DRAIN_DEVICE_ID, &drain_device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   const struct take_cmd hangs = take_cmd(BLOCK_OUTPUT_ID, DRAIN_DEVICE_ID);
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &hangs, sizeof(hangs)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 5));
+   for (int i = 0; i < 1000 && !blocked; i++)
+      usleep(1000);
+   EXPECT(blocked);
+
+   struct timed_destroy d;
+   EXPECT(start_destroy(&d, &r, RING_ID));
+   usleep(100000);
+   unblock_take_ownership();
+   pthread_join(d.thread, NULL);
+   EXPECT(d.call.ok);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 5));
+   EXPECT(!was_retired_fatal(0));
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A ring's published command waits for an object another ring has yet to
+ * register, and a ring submission is due where the ring's stream ends;
+ * the guest destroys the ring, and the object comes during the
+ * DESTROY_RING.  The drain runs both: the command, then the submission,
+ * whose fence retires without FATAL. */
+static int
+test_destroy_runs_a_submission_at_the_tail(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   drain_objects(&r);
+   const struct take_cmd waits = take_cmd(DRAIN_OUTPUT_ID, DRAIN_DEVICE_ID);
+   EXPECT(rig_record(&r, &r.ring, &waits, sizeof(waits)));
+   const struct take_cmd then = take_cmd(DRAIN_OUTPUT_ID, DRAIN_DEVICE_ID);
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &then, sizeof(then)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 6));
+   usleep(50000);
+   EXPECT(take_calls == 0);
+
+   struct timed_destroy d;
+   EXPECT(start_destroy(&d, &r, RING_ID));
+   usleep(100000);
+   npt_context_register_object(r.ctx, DRAIN_DEVICE_ID, &drain_device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   pthread_join(d.thread, NULL);
+   EXPECT(d.call.ok);
+   EXPECT(take_calls == 2);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 6));
+   EXPECT(!was_retired_fatal(0));
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
+/* A ring held in a WAIT_VQ_SEQNO for a seqno the context path has not
+ * submitted is destroyed.  The context path is the one destroying it, so
+ * the seqno never comes: the drain stops there at once, and the context
+ * is not fatal (before: the stop failed the wait, which made the context
+ * fatal). */
+static int
+test_destroy_ring_held_for_a_virtqueue_seqno(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   uint32_t held_at;
+   EXPECT(rig_hold_ring(&r, &r.peer, &held_at));
+   usleep(50000);
+   struct timed_destroy d;
+   EXPECT(start_destroy(&d, &r, PEER_RING_ID));
+   pthread_join(d.thread, NULL);
+   fprintf(stderr, "(destroyed after %ld ms) ", d.ms);
+   EXPECT(d.call.ok);
+   EXPECT(d.ms < 500);
+   usleep(50000);
+   EXPECT(!r.ctx->cs_fatal_error);
+   EXPECT(rig_advance(&r, 2));
+   EXPECT(rig_drained(&r));
+   rig_fini(&r);
+   return 0;
+}
+
+/* A ring executes a command stream from a resource: a WAIT_PEER on a ring
+ * inside a back-end call that does not return, and a call behind it.  The
+ * guest destroys the waiting ring; the drain runs out and the stop ends the
+ * wait unmet.  The call behind the edge does not run, as in the ring's own
+ * stream (before: the stream's loop went on and ran it). */
+static int
+test_destroy_cuts_an_executed_stream(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   drain_objects(&r);
+   npt_context_register_object(r.ctx, DRAIN_DEVICE_ID, &drain_device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   const struct take_cmd hangs = take_cmd(BLOCK_OUTPUT_ID, DRAIN_DEVICE_ID);
+   EXPECT(rig_record(&r, &r.peer, &hangs, sizeof(hangs)));
+   for (int i = 0; i < 1000 && !blocked; i++)
+      usleep(1000);
+   EXPECT(blocked);
+
+   uint8_t *mem2;
+   const int fd2 = rig_shm(RES2_SIZE, &mem2);
+   EXPECT(fd2 >= 0);
+   EXPECT(npt_context_import_resource(r.ctx, RES2_ID, VIRGL_RESOURCE_FD_SHM,
+                                      fd2, RES2_SIZE));
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(PEER_RING_ID, r.peer.tail);
+   const struct take_cmd behind = take_cmd(DRAIN_OUTPUT_ID, DRAIN_DEVICE_ID);
+   memcpy(mem2, &wait, sizeof(wait));
+   memcpy(mem2 + sizeof(wait), &behind, sizeof(behind));
+   struct npt_cmd_execute_command_stream exec;
+   memset(&exec, 0, sizeof(exec));
+   exec.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_RESOURCE,
+      NPT_TRANSPORT_RESOURCE_EXECUTE_CMD_STREAM);
+   exec.header.cmd_size = sizeof(exec);
+   exec.res_id = RES2_ID;
+   exec.size = sizeof(wait) + sizeof(behind);
+   EXPECT(rig_record(&r, &r.ring, &exec, sizeof(exec)));
+   usleep(50000);
+
+   struct timed_destroy d;
+   EXPECT(start_destroy(&d, &r, RING_ID));
+   pthread_join(d.thread, NULL);
+   fprintf(stderr, "(destroyed after %ld ms) ", d.ms);
+   EXPECT(d.call.ok);
+   EXPECT(take_calls == 0);
+   EXPECT(!r.ctx->cs_fatal_error);
+
+   unblock_take_ownership();
+   rig_fini(&r);
+   munmap(mem2, RES2_SIZE);
+   return 0;
+}
+
+/* A ring submission's command is a WAIT_PEER on a ring inside a back-end
+ * call that does not return; the guest destroys the ring, the drain runs
+ * out and the stop ends the wait unmet.  The submission did not run as
+ * written, so its fence retires FATAL (before: without, as if the edge had
+ * been met). */
+static int
+test_destroy_cuts_a_submission_waiting_on_a_peer(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   drain_objects(&r);
+   npt_context_register_object(r.ctx, DRAIN_DEVICE_ID, &drain_device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   EXPECT(rig_create_ring(&r, &r.peer, PEER_RING_ID, PEER_HEAD_OFF,
+                          PEER_TAIL_OFF, PEER_STATUS_OFF, PEER_BUF_OFF));
+   const struct take_cmd hangs = take_cmd(BLOCK_OUTPUT_ID, DRAIN_DEVICE_ID);
+   EXPECT(rig_record(&r, &r.peer, &hangs, sizeof(hangs)));
+   for (int i = 0; i < 1000 && !blocked; i++)
+      usleep(1000);
+   EXPECT(blocked);
+
+   const struct npt_cmd_wait_peer_ring wait =
+      wait_peer_cmd(PEER_RING_ID, r.peer.tail);
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &wait, sizeof(wait)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 7));
+   usleep(50000);
+   EXPECT(count_retired() == 0);
+
+   struct timed_destroy d;
+   EXPECT(start_destroy(&d, &r, RING_ID));
+   pthread_join(d.thread, NULL);
+   fprintf(stderr, "(destroyed after %ld ms) ", d.ms);
+   EXPECT(d.call.ok);
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 7));
+   EXPECT(was_retired_fatal(0));
+
+   unblock_take_ownership();
+   rig_fini(&r);
+   return 0;
+}
+
 /* A stand-in object whose Releases are counted. */
 static int counted_releases;
 
@@ -3109,6 +3490,13 @@ main(void)
    RUN(test_wait_chain_is_not_a_cycle);
    RUN(test_wait_for_a_position_taken_back);
    RUN(test_virtqueue_wait_naming_another_ring);
+   RUN(test_destroy_runs_what_was_published);
+   RUN(test_destroy_drain_is_bounded);
+   RUN(test_destroy_while_a_submission_runs);
+   RUN(test_destroy_runs_a_submission_at_the_tail);
+   RUN(test_destroy_ring_held_for_a_virtqueue_seqno);
+   RUN(test_destroy_cuts_an_executed_stream);
+   RUN(test_destroy_cuts_a_submission_waiting_on_a_peer);
    RUN(test_release_for_a_position_taken_back);
    RUN(test_context_destroyed_while_a_release_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
