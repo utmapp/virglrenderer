@@ -52,13 +52,9 @@ npt_decode_ID3D12DeviceChild_GetDevice_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvDevice = _gid;
-        if (_gid) {
-            args->ppvDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvDevice) return;
-            *args->ppvDevice = NULL;
-        } else {
-            args->ppvDevice = NULL;
-        }
+        args->ppvDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvDevice) return;
+        *args->ppvDevice = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -152,6 +148,14 @@ npt_dispatch_ID3D12DeviceChild_GetDevice(struct npt_dispatch_context *ctx,
         args.ret = ctx->id3d12devicechild_dispatch_overrides->GetDevice(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppvDevice);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvDevice && *args.ppvDevice && !args._guest_id_ppvDevice) {
+        npt_com_release(*args.ppvDevice);
+        *args.ppvDevice = NULL;
     }
 
     /* Register any output COM handles in the context object table so

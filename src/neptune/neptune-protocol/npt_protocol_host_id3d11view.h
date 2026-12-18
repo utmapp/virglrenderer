@@ -41,13 +41,9 @@ npt_decode_ID3D11View_GetResource_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppResource = _gid;
-        if (_gid) {
-            args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppResource) return;
-            *args->ppResource = NULL;
-        } else {
-            args->ppResource = NULL;
-        }
+        args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppResource) return;
+        *args->ppResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -140,6 +136,14 @@ npt_dispatch_ID3D11View_GetResource(struct npt_dispatch_context *ctx,
         ctx->id3d11view_dispatch_overrides->GetResource(ctx, &args, _original);
     } else {
         _original(args._self, args.ppResource);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppResource && *args.ppResource && !args._guest_id_ppResource) {
+        npt_com_release(*args.ppResource);
+        *args.ppResource = NULL;
     }
 
     /* Register any output COM handles in the context object table so

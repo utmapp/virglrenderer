@@ -201,13 +201,9 @@ npt_decode_ID3D12SDKConfiguration1_CreateDeviceFactory_args_temp(struct npt_cs_d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvFactory = _gid;
-        if (_gid) {
-            args->ppvFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvFactory) return;
-            *args->ppvFactory = NULL;
-        } else {
-            args->ppvFactory = NULL;
-        }
+        args->ppvFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvFactory) return;
+        *args->ppvFactory = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -299,10 +295,21 @@ npt_dispatch_ID3D12SDKConfiguration1_CreateDeviceFactory(struct npt_dispatch_con
         PFN_ID3D12SDKConfiguration1_CreateDeviceFactory, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12SDKConfiguration1_CreateDeviceFactory);
 
-    if (ctx->id3d12sdkconfiguration1_dispatch_overrides && ctx->id3d12sdkconfiguration1_dispatch_overrides->CreateDeviceFactory) {
+    if (!args._guest_id_ppvFactory) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12sdkconfiguration1_dispatch_overrides && ctx->id3d12sdkconfiguration1_dispatch_overrides->CreateDeviceFactory) {
         args.ret = ctx->id3d12sdkconfiguration1_dispatch_overrides->CreateDeviceFactory(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.SDKVersion, args.SDKPath, args.riid, args.ppvFactory);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvFactory && *args.ppvFactory && !args._guest_id_ppvFactory) {
+        npt_com_release(*args.ppvFactory);
+        *args.ppvFactory = NULL;
     }
 
     /* Register any output COM handles in the context object table so

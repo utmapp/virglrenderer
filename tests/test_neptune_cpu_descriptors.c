@@ -799,6 +799,24 @@ create_extra_heaps(struct npt_context *ctx)
    return true;
 }
 
+/* Skip heap range registration for a validation-only call. */
+static int
+test_heap_for_a_null_out_pointer_takes_no_handles(void)
+{
+   struct npt_context *ctx = make_context();
+   EXPECT(ctx);
+   const uint32_t heaps = ctx->descriptor_heaps.count;
+   EXPECT(create_heap_node(ctx, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, RTV_COUNT, 0,
+                           &NPT_IID_ID3D12DescriptorHeap, 1));
+   EXPECT(extra_heap[0].refs == 0);
+   EXPECT(ctx->descriptor_heaps.count == heaps);
+   EXPECT(!ctx->cs_fatal_error);
+   EXPECT(create_rtv(ctx, extra_rtv(0, 0), 0));
+   EXPECT(backend_calls == 0 && freed_writes == 0);
+   npt_context_destroy(ctx);
+   return 0;
+}
+
 /* Exceed the cache capacity in one command to exercise deferred eviction. */
 static int
 test_heaps_pushed_out_of_the_cache_are_let_go(void)
@@ -891,6 +909,7 @@ main(void)
    RUN(test_decoder_keeps_no_heap_alive);
    RUN(test_heap_made_as_a_base_interface_is_forgotten);
    RUN(test_heap_under_a_held_id_leaves_no_range);
+   RUN(test_heap_for_a_null_out_pointer_takes_no_handles);
    RUN(test_heaps_pushed_out_of_the_cache_are_let_go);
    RUN(test_heap_pushed_out_mid_command_outlives_the_call);
    RUN(test_com_release_lets_go_of_a_cached_heap);

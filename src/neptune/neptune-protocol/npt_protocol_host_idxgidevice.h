@@ -42,13 +42,9 @@ npt_decode_IDXGIDevice_GetAdapter_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_pAdapter = _gid;
-        if (_gid) {
-            args->pAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->pAdapter) return;
-            *args->pAdapter = NULL;
-        } else {
-            args->pAdapter = NULL;
-        }
+        args->pAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->pAdapter) return;
+        *args->pAdapter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -137,10 +133,21 @@ npt_dispatch_IDXGIDevice_GetAdapter(struct npt_dispatch_context *ctx,
         PFN_IDXGIDevice_GetAdapter, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIDevice_GetAdapter);
 
-    if (ctx->idxgidevice_dispatch_overrides && ctx->idxgidevice_dispatch_overrides->GetAdapter) {
+    if (!args._guest_id_pAdapter) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgidevice_dispatch_overrides && ctx->idxgidevice_dispatch_overrides->GetAdapter) {
         args.ret = ctx->idxgidevice_dispatch_overrides->GetAdapter(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pAdapter);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.pAdapter && *args.pAdapter && !args._guest_id_pAdapter) {
+        npt_com_release(*args.pAdapter);
+        *args.pAdapter = NULL;
     }
 
     /* Register any output COM handles in the context object table so

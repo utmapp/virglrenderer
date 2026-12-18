@@ -554,13 +554,9 @@ npt_decode_IDXGIResource1_CreateSubresourceSurface_args_temp(struct npt_cs_decod
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSurface = _gid;
-        if (_gid) {
-            args->ppSurface = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSurface) return;
-            *args->ppSurface = NULL;
-        } else {
-            args->ppSurface = NULL;
-        }
+        args->ppSurface = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSurface) return;
+        *args->ppSurface = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -650,10 +646,21 @@ npt_dispatch_IDXGIResource1_CreateSubresourceSurface(struct npt_dispatch_context
         PFN_IDXGIResource1_CreateSubresourceSurface, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIResource1_CreateSubresourceSurface);
 
-    if (ctx->idxgiresource1_dispatch_overrides && ctx->idxgiresource1_dispatch_overrides->CreateSubresourceSurface) {
+    if (!args._guest_id_ppSurface) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgiresource1_dispatch_overrides && ctx->idxgiresource1_dispatch_overrides->CreateSubresourceSurface) {
         args.ret = ctx->idxgiresource1_dispatch_overrides->CreateSubresourceSurface(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.index, args.ppSurface);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppSurface && *args.ppSurface && !args._guest_id_ppSurface) {
+        npt_com_release(*args.ppSurface);
+        *args.ppSurface = NULL;
     }
 
     /* Register any output COM handles in the context object table so

@@ -217,13 +217,9 @@ npt_decode_ID3D12PipelineLibrary_LoadGraphicsPipeline_args_temp(struct npt_cs_de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPipelineState = _gid;
-        if (_gid) {
-            args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPipelineState) return;
-            *args->ppPipelineState = NULL;
-        } else {
-            args->ppPipelineState = NULL;
-        }
+        args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPipelineState) return;
+        *args->ppPipelineState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -317,10 +313,21 @@ npt_dispatch_ID3D12PipelineLibrary_LoadGraphicsPipeline(struct npt_dispatch_cont
         PFN_ID3D12PipelineLibrary_LoadGraphicsPipeline, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12PipelineLibrary_LoadGraphicsPipeline);
 
-    if (ctx->id3d12pipelinelibrary_dispatch_overrides && ctx->id3d12pipelinelibrary_dispatch_overrides->LoadGraphicsPipeline) {
+    if (!args._guest_id_ppPipelineState) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12pipelinelibrary_dispatch_overrides && ctx->id3d12pipelinelibrary_dispatch_overrides->LoadGraphicsPipeline) {
         args.ret = ctx->id3d12pipelinelibrary_dispatch_overrides->LoadGraphicsPipeline(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pName, args.pDesc, args.riid, args.ppPipelineState);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppPipelineState && *args.ppPipelineState && !args._guest_id_ppPipelineState) {
+        npt_com_release(*args.ppPipelineState);
+        *args.ppPipelineState = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -407,13 +414,9 @@ npt_decode_ID3D12PipelineLibrary_LoadComputePipeline_args_temp(struct npt_cs_dec
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPipelineState = _gid;
-        if (_gid) {
-            args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPipelineState) return;
-            *args->ppPipelineState = NULL;
-        } else {
-            args->ppPipelineState = NULL;
-        }
+        args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPipelineState) return;
+        *args->ppPipelineState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -507,10 +510,21 @@ npt_dispatch_ID3D12PipelineLibrary_LoadComputePipeline(struct npt_dispatch_conte
         PFN_ID3D12PipelineLibrary_LoadComputePipeline, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12PipelineLibrary_LoadComputePipeline);
 
-    if (ctx->id3d12pipelinelibrary_dispatch_overrides && ctx->id3d12pipelinelibrary_dispatch_overrides->LoadComputePipeline) {
+    if (!args._guest_id_ppPipelineState) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12pipelinelibrary_dispatch_overrides && ctx->id3d12pipelinelibrary_dispatch_overrides->LoadComputePipeline) {
         args.ret = ctx->id3d12pipelinelibrary_dispatch_overrides->LoadComputePipeline(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pName, args.pDesc, args.riid, args.ppPipelineState);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppPipelineState && *args.ppPipelineState && !args._guest_id_ppPipelineState) {
+        npt_com_release(*args.ppPipelineState);
+        *args.ppPipelineState = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -881,13 +895,9 @@ npt_decode_ID3D12PipelineLibrary1_LoadPipeline_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPipelineState = _gid;
-        if (_gid) {
-            args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPipelineState) return;
-            *args->ppPipelineState = NULL;
-        } else {
-            args->ppPipelineState = NULL;
-        }
+        args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPipelineState) return;
+        *args->ppPipelineState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -981,10 +991,21 @@ npt_dispatch_ID3D12PipelineLibrary1_LoadPipeline(struct npt_dispatch_context *ct
         PFN_ID3D12PipelineLibrary1_LoadPipeline, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12PipelineLibrary1_LoadPipeline);
 
-    if (ctx->id3d12pipelinelibrary1_dispatch_overrides && ctx->id3d12pipelinelibrary1_dispatch_overrides->LoadPipeline) {
+    if (!args._guest_id_ppPipelineState) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12pipelinelibrary1_dispatch_overrides && ctx->id3d12pipelinelibrary1_dispatch_overrides->LoadPipeline) {
         args.ret = ctx->id3d12pipelinelibrary1_dispatch_overrides->LoadPipeline(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pName, args.pDesc, args.riid, args.ppPipelineState);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppPipelineState && *args.ppPipelineState && !args._guest_id_ppPipelineState) {
+        npt_com_release(*args.ppPipelineState);
+        *args.ppPipelineState = NULL;
     }
 
     /* Register any output COM handles in the context object table so

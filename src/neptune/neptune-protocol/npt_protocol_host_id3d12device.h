@@ -184,13 +184,9 @@ npt_decode_ID3D12Device_CreateCommandQueue_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCommandQueue = _gid;
-        if (_gid) {
-            args->ppCommandQueue = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCommandQueue) return;
-            *args->ppCommandQueue = NULL;
-        } else {
-            args->ppCommandQueue = NULL;
-        }
+        args->ppCommandQueue = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCommandQueue) return;
+        *args->ppCommandQueue = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -281,10 +277,21 @@ npt_dispatch_ID3D12Device_CreateCommandQueue(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device_CreateCommandQueue, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateCommandQueue);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateCommandQueue) {
+    if (!args._guest_id_ppCommandQueue) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateCommandQueue) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateCommandQueue(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppCommandQueue);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppCommandQueue && *args.ppCommandQueue && !args._guest_id_ppCommandQueue) {
+        npt_com_release(*args.ppCommandQueue);
+        *args.ppCommandQueue = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -353,13 +360,9 @@ npt_decode_ID3D12Device_CreateCommandAllocator_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCommandAllocator = _gid;
-        if (_gid) {
-            args->ppCommandAllocator = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCommandAllocator) return;
-            *args->ppCommandAllocator = NULL;
-        } else {
-            args->ppCommandAllocator = NULL;
-        }
+        args->ppCommandAllocator = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCommandAllocator) return;
+        *args->ppCommandAllocator = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -450,10 +453,21 @@ npt_dispatch_ID3D12Device_CreateCommandAllocator(struct npt_dispatch_context *ct
         PFN_ID3D12Device_CreateCommandAllocator, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateCommandAllocator);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateCommandAllocator) {
+    if (!args._guest_id_ppCommandAllocator) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateCommandAllocator) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateCommandAllocator(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.type, args.riid, args.ppCommandAllocator);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppCommandAllocator && *args.ppCommandAllocator && !args._guest_id_ppCommandAllocator) {
+        npt_com_release(*args.ppCommandAllocator);
+        *args.ppCommandAllocator = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -530,13 +544,9 @@ npt_decode_ID3D12Device_CreateGraphicsPipelineState_args_temp(struct npt_cs_deco
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPipelineState = _gid;
-        if (_gid) {
-            args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPipelineState) return;
-            *args->ppPipelineState = NULL;
-        } else {
-            args->ppPipelineState = NULL;
-        }
+        args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPipelineState) return;
+        *args->ppPipelineState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -629,10 +639,21 @@ npt_dispatch_ID3D12Device_CreateGraphicsPipelineState(struct npt_dispatch_contex
         PFN_ID3D12Device_CreateGraphicsPipelineState, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateGraphicsPipelineState);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateGraphicsPipelineState) {
+    if (!args._guest_id_ppPipelineState) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateGraphicsPipelineState) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateGraphicsPipelineState(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppPipelineState);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppPipelineState && *args.ppPipelineState && !args._guest_id_ppPipelineState) {
+        npt_com_release(*args.ppPipelineState);
+        *args.ppPipelineState = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -709,13 +730,9 @@ npt_decode_ID3D12Device_CreateComputePipelineState_args_temp(struct npt_cs_decod
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPipelineState = _gid;
-        if (_gid) {
-            args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPipelineState) return;
-            *args->ppPipelineState = NULL;
-        } else {
-            args->ppPipelineState = NULL;
-        }
+        args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPipelineState) return;
+        *args->ppPipelineState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -808,10 +825,21 @@ npt_dispatch_ID3D12Device_CreateComputePipelineState(struct npt_dispatch_context
         PFN_ID3D12Device_CreateComputePipelineState, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateComputePipelineState);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateComputePipelineState) {
+    if (!args._guest_id_ppPipelineState) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateComputePipelineState) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateComputePipelineState(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppPipelineState);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppPipelineState && *args.ppPipelineState && !args._guest_id_ppPipelineState) {
+        npt_com_release(*args.ppPipelineState);
+        *args.ppPipelineState = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -894,13 +922,9 @@ npt_decode_ID3D12Device_CreateCommandList_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCommandList = _gid;
-        if (_gid) {
-            args->ppCommandList = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCommandList) return;
-            *args->ppCommandList = NULL;
-        } else {
-            args->ppCommandList = NULL;
-        }
+        args->ppCommandList = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCommandList) return;
+        *args->ppCommandList = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -998,10 +1022,21 @@ npt_dispatch_ID3D12Device_CreateCommandList(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device_CreateCommandList, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateCommandList);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateCommandList) {
+    if (!args._guest_id_ppCommandList) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateCommandList) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateCommandList(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.nodeMask, args.type, args.pCommandAllocator, args.pInitialState, args.riid, args.ppCommandList);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppCommandList && *args.ppCommandList && !args._guest_id_ppCommandList) {
+        npt_com_release(*args.ppCommandList);
+        *args.ppCommandList = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -1230,13 +1265,9 @@ npt_decode_ID3D12Device_CreateDescriptorHeap_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvHeap = _gid;
-        if (_gid) {
-            args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvHeap) return;
-            *args->ppvHeap = NULL;
-        } else {
-            args->ppvHeap = NULL;
-        }
+        args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvHeap) return;
+        *args->ppvHeap = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1327,10 +1358,21 @@ npt_dispatch_ID3D12Device_CreateDescriptorHeap(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device_CreateDescriptorHeap, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateDescriptorHeap);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateDescriptorHeap) {
+    if (!args._guest_id_ppvHeap) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateDescriptorHeap) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateDescriptorHeap(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDescriptorHeapDesc, args.riid, args.ppvHeap);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvHeap && *args.ppvHeap && !args._guest_id_ppvHeap) {
+        npt_com_release(*args.ppvHeap);
+        *args.ppvHeap = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -1537,13 +1579,9 @@ npt_decode_ID3D12Device_CreateRootSignature_args_temp(struct npt_cs_decoder *dec
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvRootSignature = _gid;
-        if (_gid) {
-            args->ppvRootSignature = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvRootSignature) return;
-            *args->ppvRootSignature = NULL;
-        } else {
-            args->ppvRootSignature = NULL;
-        }
+        args->ppvRootSignature = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvRootSignature) return;
+        *args->ppvRootSignature = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pBlobWithRootSignature > 0 && _cnt_pBlobWithRootSignature < (uint64_t)(args->blobLengthInBytes)) ||
@@ -1642,10 +1680,21 @@ npt_dispatch_ID3D12Device_CreateRootSignature(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device_CreateRootSignature, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateRootSignature);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateRootSignature) {
+    if (!args._guest_id_ppvRootSignature) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateRootSignature) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateRootSignature(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.nodeMask, args.pBlobWithRootSignature, args.blobLengthInBytes, args.riid, args.ppvRootSignature);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvRootSignature && *args.ppvRootSignature && !args._guest_id_ppvRootSignature) {
+        npt_com_release(*args.ppvRootSignature);
+        *args.ppvRootSignature = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -3410,13 +3459,9 @@ npt_decode_ID3D12Device_CreateCommittedResource_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3517,6 +3562,18 @@ npt_dispatch_ID3D12Device_CreateCommittedResource(struct npt_dispatch_context *c
         args.ret = _original(args._self, args.pHeapProperties, args.HeapFlags, args.pDesc, args.InitialResourceState, args.pOptimizedClearValue, args.riidResource, args.ppvResource);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3591,13 +3648,9 @@ npt_decode_ID3D12Device_CreateHeap_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvHeap = _gid;
-        if (_gid) {
-            args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvHeap) return;
-            *args->ppvHeap = NULL;
-        } else {
-            args->ppvHeap = NULL;
-        }
+        args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvHeap) return;
+        *args->ppvHeap = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3694,6 +3747,18 @@ npt_dispatch_ID3D12Device_CreateHeap(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppvHeap);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvHeap && *args.ppvHeap && !args._guest_id_ppvHeap) {
+        npt_com_release(*args.ppvHeap);
+        *args.ppvHeap = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvHeap)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3786,13 +3851,9 @@ npt_decode_ID3D12Device_CreatePlacedResource_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3896,6 +3957,18 @@ npt_dispatch_ID3D12Device_CreatePlacedResource(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pHeap, args.HeapOffset, args.pDesc, args.InitialState, args.pOptimizedClearValue, args.riid, args.ppvResource);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3980,13 +4053,9 @@ npt_decode_ID3D12Device_CreateReservedResource_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -4084,6 +4153,18 @@ npt_dispatch_ID3D12Device_CreateReservedResource(struct npt_dispatch_context *ct
     } else {
         args.ret = _original(args._self, args.pDesc, args.InitialState, args.pOptimizedClearValue, args.riid, args.ppvResource);
     }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -4310,13 +4391,9 @@ npt_decode_ID3D12Device_OpenSharedHandle_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvObj = _gid;
-        if (_gid) {
-            args->ppvObj = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvObj) return;
-            *args->ppvObj = NULL;
-        } else {
-            args->ppvObj = NULL;
-        }
+        args->ppvObj = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvObj) return;
+        *args->ppvObj = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -4412,6 +4489,14 @@ npt_dispatch_ID3D12Device_OpenSharedHandle(struct npt_dispatch_context *ctx,
         args.ret = ctx->id3d12device_dispatch_overrides->OpenSharedHandle(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.NTHandle, args.riid, args.ppvObj);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvObj && *args.ppvObj && !args._guest_id_ppvObj) {
+        npt_com_release(*args.ppvObj);
+        *args.ppvObj = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -4934,13 +5019,9 @@ npt_decode_ID3D12Device_CreateFence_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppFence = _gid;
-        if (_gid) {
-            args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppFence) return;
-            *args->ppFence = NULL;
-        } else {
-            args->ppFence = NULL;
-        }
+        args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppFence) return;
+        *args->ppFence = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -5032,10 +5113,21 @@ npt_dispatch_ID3D12Device_CreateFence(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device_CreateFence, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device_CreateFence);
 
-    if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateFence) {
+    if (!args._guest_id_ppFence) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device_dispatch_overrides && ctx->id3d12device_dispatch_overrides->CreateFence) {
         args.ret = ctx->id3d12device_dispatch_overrides->CreateFence(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.InitialValue, args.Flags, args.riid, args.ppFence);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppFence && *args.ppFence && !args._guest_id_ppFence) {
+        npt_com_release(*args.ppFence);
+        *args.ppFence = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -5490,13 +5582,9 @@ npt_decode_ID3D12Device_CreateQueryHeap_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvHeap = _gid;
-        if (_gid) {
-            args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvHeap) return;
-            *args->ppvHeap = NULL;
-        } else {
-            args->ppvHeap = NULL;
-        }
+        args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvHeap) return;
+        *args->ppvHeap = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -5592,6 +5680,18 @@ npt_dispatch_ID3D12Device_CreateQueryHeap(struct npt_dispatch_context *ctx,
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppvHeap);
     }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvHeap && *args.ppvHeap && !args._guest_id_ppvHeap) {
+        npt_com_release(*args.ppvHeap);
+        *args.ppvHeap = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvHeap)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -5798,13 +5898,9 @@ npt_decode_ID3D12Device_CreateCommandSignature_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvCommandSignature = _gid;
-        if (_gid) {
-            args->ppvCommandSignature = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvCommandSignature) return;
-            *args->ppvCommandSignature = NULL;
-        } else {
-            args->ppvCommandSignature = NULL;
-        }
+        args->ppvCommandSignature = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvCommandSignature) return;
+        *args->ppvCommandSignature = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -5902,6 +5998,18 @@ npt_dispatch_ID3D12Device_CreateCommandSignature(struct npt_dispatch_context *ct
     } else {
         args.ret = _original(args._self, args.pDesc, args.pRootSignature, args.riid, args.ppvCommandSignature);
     }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvCommandSignature && *args.ppvCommandSignature && !args._guest_id_ppvCommandSignature) {
+        npt_com_release(*args.ppvCommandSignature);
+        *args.ppvCommandSignature = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvCommandSignature)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -6323,13 +6431,9 @@ npt_decode_ID3D12Device1_CreatePipelineLibrary_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPipelineLibrary = _gid;
-        if (_gid) {
-            args->ppPipelineLibrary = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPipelineLibrary) return;
-            *args->ppPipelineLibrary = NULL;
-        } else {
-            args->ppPipelineLibrary = NULL;
-        }
+        args->ppPipelineLibrary = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPipelineLibrary) return;
+        *args->ppPipelineLibrary = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pLibraryBlob > 0 && _cnt_pLibraryBlob < (uint64_t)(args->BlobLength)) ||
@@ -6427,10 +6531,21 @@ npt_dispatch_ID3D12Device1_CreatePipelineLibrary(struct npt_dispatch_context *ct
         PFN_ID3D12Device1_CreatePipelineLibrary, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device1_CreatePipelineLibrary);
 
-    if (ctx->id3d12device1_dispatch_overrides && ctx->id3d12device1_dispatch_overrides->CreatePipelineLibrary) {
+    if (!args._guest_id_ppPipelineLibrary) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device1_dispatch_overrides && ctx->id3d12device1_dispatch_overrides->CreatePipelineLibrary) {
         args.ret = ctx->id3d12device1_dispatch_overrides->CreatePipelineLibrary(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pLibraryBlob, args.BlobLength, args.riid, args.ppPipelineLibrary);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppPipelineLibrary && *args.ppPipelineLibrary && !args._guest_id_ppPipelineLibrary) {
+        npt_com_release(*args.ppPipelineLibrary);
+        *args.ppPipelineLibrary = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -6863,13 +6978,9 @@ npt_decode_ID3D12Device2_CreatePipelineState_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPipelineState = _gid;
-        if (_gid) {
-            args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPipelineState) return;
-            *args->ppPipelineState = NULL;
-        } else {
-            args->ppPipelineState = NULL;
-        }
+        args->ppPipelineState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPipelineState) return;
+        *args->ppPipelineState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -6962,10 +7073,21 @@ npt_dispatch_ID3D12Device2_CreatePipelineState(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device2_CreatePipelineState, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device2_CreatePipelineState);
 
-    if (ctx->id3d12device2_dispatch_overrides && ctx->id3d12device2_dispatch_overrides->CreatePipelineState) {
+    if (!args._guest_id_ppPipelineState) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device2_dispatch_overrides && ctx->id3d12device2_dispatch_overrides->CreatePipelineState) {
         args.ret = ctx->id3d12device2_dispatch_overrides->CreatePipelineState(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppPipelineState);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppPipelineState && *args.ppPipelineState && !args._guest_id_ppPipelineState) {
+        npt_com_release(*args.ppPipelineState);
+        *args.ppPipelineState = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -7112,10 +7234,21 @@ npt_dispatch_ID3D12Device3_OpenExistingHeapFromAddress(struct npt_dispatch_conte
         PFN_ID3D12Device3_OpenExistingHeapFromAddress, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device3_OpenExistingHeapFromAddress);
 
-    if (ctx->id3d12device3_dispatch_overrides && ctx->id3d12device3_dispatch_overrides->OpenExistingHeapFromAddress) {
+    if (!args._guest_id_ppvHeap) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device3_dispatch_overrides && ctx->id3d12device3_dispatch_overrides->OpenExistingHeapFromAddress) {
         args.ret = ctx->id3d12device3_dispatch_overrides->OpenExistingHeapFromAddress(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pAddress, args.riid, args.ppvHeap);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvHeap && *args.ppvHeap && !args._guest_id_ppvHeap) {
+        npt_com_release(*args.ppvHeap);
+        *args.ppvHeap = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -7188,13 +7321,9 @@ npt_decode_ID3D12Device3_OpenExistingHeapFromFileMapping_args_temp(struct npt_cs
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvHeap = _gid;
-        if (_gid) {
-            args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvHeap) return;
-            *args->ppvHeap = NULL;
-        } else {
-            args->ppvHeap = NULL;
-        }
+        args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvHeap) return;
+        *args->ppvHeap = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7286,10 +7415,21 @@ npt_dispatch_ID3D12Device3_OpenExistingHeapFromFileMapping(struct npt_dispatch_c
         PFN_ID3D12Device3_OpenExistingHeapFromFileMapping, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device3_OpenExistingHeapFromFileMapping);
 
-    if (ctx->id3d12device3_dispatch_overrides && ctx->id3d12device3_dispatch_overrides->OpenExistingHeapFromFileMapping) {
+    if (!args._guest_id_ppvHeap) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device3_dispatch_overrides && ctx->id3d12device3_dispatch_overrides->OpenExistingHeapFromFileMapping) {
         args.ret = ctx->id3d12device3_dispatch_overrides->OpenExistingHeapFromFileMapping(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.hFileMapping, args.riid, args.ppvHeap);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvHeap && *args.ppvHeap && !args._guest_id_ppvHeap) {
+        npt_com_release(*args.ppvHeap);
+        *args.ppvHeap = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -7533,13 +7673,9 @@ npt_decode_ID3D12Device4_CreateCommandList1_args_temp(struct npt_cs_decoder *dec
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCommandList = _gid;
-        if (_gid) {
-            args->ppCommandList = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCommandList) return;
-            *args->ppCommandList = NULL;
-        } else {
-            args->ppCommandList = NULL;
-        }
+        args->ppCommandList = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCommandList) return;
+        *args->ppCommandList = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7632,10 +7768,21 @@ npt_dispatch_ID3D12Device4_CreateCommandList1(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device4_CreateCommandList1, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device4_CreateCommandList1);
 
-    if (ctx->id3d12device4_dispatch_overrides && ctx->id3d12device4_dispatch_overrides->CreateCommandList1) {
+    if (!args._guest_id_ppCommandList) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device4_dispatch_overrides && ctx->id3d12device4_dispatch_overrides->CreateCommandList1) {
         args.ret = ctx->id3d12device4_dispatch_overrides->CreateCommandList1(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.nodeMask, args.type, args.flags, args.riid, args.ppCommandList);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppCommandList && *args.ppCommandList && !args._guest_id_ppCommandList) {
+        npt_com_release(*args.ppCommandList);
+        *args.ppCommandList = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -7712,13 +7859,9 @@ npt_decode_ID3D12Device4_CreateProtectedResourceSession_args_temp(struct npt_cs_
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSession = _gid;
-        if (_gid) {
-            args->ppSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSession) return;
-            *args->ppSession = NULL;
-        } else {
-            args->ppSession = NULL;
-        }
+        args->ppSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSession) return;
+        *args->ppSession = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7809,10 +7952,21 @@ npt_dispatch_ID3D12Device4_CreateProtectedResourceSession(struct npt_dispatch_co
         PFN_ID3D12Device4_CreateProtectedResourceSession, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device4_CreateProtectedResourceSession);
 
-    if (ctx->id3d12device4_dispatch_overrides && ctx->id3d12device4_dispatch_overrides->CreateProtectedResourceSession) {
+    if (!args._guest_id_ppSession) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device4_dispatch_overrides && ctx->id3d12device4_dispatch_overrides->CreateProtectedResourceSession) {
         args.ret = ctx->id3d12device4_dispatch_overrides->CreateProtectedResourceSession(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppSession);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppSession && *args.ppSession && !args._guest_id_ppSession) {
+        npt_com_release(*args.ppSession);
+        *args.ppSession = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -7917,13 +8071,9 @@ npt_decode_ID3D12Device4_CreateCommittedResource1_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -8026,6 +8176,18 @@ npt_dispatch_ID3D12Device4_CreateCommittedResource1(struct npt_dispatch_context 
         args.ret = _original(args._self, args.pHeapProperties, args.HeapFlags, args.pDesc, args.InitialResourceState, args.pOptimizedClearValue, args.pProtectedSession, args.riidResource, args.ppvResource);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -8106,13 +8268,9 @@ npt_decode_ID3D12Device4_CreateHeap1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvHeap = _gid;
-        if (_gid) {
-            args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvHeap) return;
-            *args->ppvHeap = NULL;
-        } else {
-            args->ppvHeap = NULL;
-        }
+        args->ppvHeap = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvHeap) return;
+        *args->ppvHeap = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -8211,6 +8369,18 @@ npt_dispatch_ID3D12Device4_CreateHeap1(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc, args.pProtectedSession, args.riid, args.ppvHeap);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvHeap && *args.ppvHeap && !args._guest_id_ppvHeap) {
+        npt_com_release(*args.ppvHeap);
+        *args.ppvHeap = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvHeap)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -8301,13 +8471,9 @@ npt_decode_ID3D12Device4_CreateReservedResource1_args_temp(struct npt_cs_decoder
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -8407,6 +8573,18 @@ npt_dispatch_ID3D12Device4_CreateReservedResource1(struct npt_dispatch_context *
     } else {
         args.ret = _original(args._self, args.pDesc, args.InitialState, args.pOptimizedClearValue, args.pProtectedSession, args.riid, args.ppvResource);
     }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -8670,13 +8848,9 @@ npt_decode_ID3D12Device5_CreateLifetimeTracker_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvTracker = _gid;
-        if (_gid) {
-            args->ppvTracker = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvTracker) return;
-            *args->ppvTracker = NULL;
-        } else {
-            args->ppvTracker = NULL;
-        }
+        args->ppvTracker = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvTracker) return;
+        *args->ppvTracker = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -8770,10 +8944,21 @@ npt_dispatch_ID3D12Device5_CreateLifetimeTracker(struct npt_dispatch_context *ct
         PFN_ID3D12Device5_CreateLifetimeTracker, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device5_CreateLifetimeTracker);
 
-    if (ctx->id3d12device5_dispatch_overrides && ctx->id3d12device5_dispatch_overrides->CreateLifetimeTracker) {
+    if (!args._guest_id_ppvTracker) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device5_dispatch_overrides && ctx->id3d12device5_dispatch_overrides->CreateLifetimeTracker) {
         args.ret = ctx->id3d12device5_dispatch_overrides->CreateLifetimeTracker(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pOwner, args.riid, args.ppvTracker);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvTracker && *args.ppvTracker && !args._guest_id_ppvTracker) {
+        npt_com_release(*args.ppvTracker);
+        *args.ppvTracker = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -8987,13 +9172,9 @@ npt_decode_ID3D12Device5_CreateMetaCommand_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppMetaCommand = _gid;
-        if (_gid) {
-            args->ppMetaCommand = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppMetaCommand) return;
-            *args->ppMetaCommand = NULL;
-        } else {
-            args->ppMetaCommand = NULL;
-        }
+        args->ppMetaCommand = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppMetaCommand) return;
+        *args->ppMetaCommand = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pCreationParametersData > 0 && _cnt_pCreationParametersData < (uint64_t)(args->CreationParametersDataSizeInBytes))) {
@@ -9092,10 +9273,21 @@ npt_dispatch_ID3D12Device5_CreateMetaCommand(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device5_CreateMetaCommand, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device5_CreateMetaCommand);
 
-    if (ctx->id3d12device5_dispatch_overrides && ctx->id3d12device5_dispatch_overrides->CreateMetaCommand) {
+    if (!args._guest_id_ppMetaCommand) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device5_dispatch_overrides && ctx->id3d12device5_dispatch_overrides->CreateMetaCommand) {
         args.ret = ctx->id3d12device5_dispatch_overrides->CreateMetaCommand(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.CommandId, args.NodeMask, args.pCreationParametersData, args.CreationParametersDataSizeInBytes, args.riid, args.ppMetaCommand);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppMetaCommand && *args.ppMetaCommand && !args._guest_id_ppMetaCommand) {
+        npt_com_release(*args.ppMetaCommand);
+        *args.ppMetaCommand = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -9172,13 +9364,9 @@ npt_decode_ID3D12Device5_CreateStateObject_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppStateObject = _gid;
-        if (_gid) {
-            args->ppStateObject = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppStateObject) return;
-            *args->ppStateObject = NULL;
-        } else {
-            args->ppStateObject = NULL;
-        }
+        args->ppStateObject = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppStateObject) return;
+        *args->ppStateObject = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9271,10 +9459,21 @@ npt_dispatch_ID3D12Device5_CreateStateObject(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device5_CreateStateObject, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device5_CreateStateObject);
 
-    if (ctx->id3d12device5_dispatch_overrides && ctx->id3d12device5_dispatch_overrides->CreateStateObject) {
+    if (!args._guest_id_ppStateObject) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device5_dispatch_overrides && ctx->id3d12device5_dispatch_overrides->CreateStateObject) {
         args.ret = ctx->id3d12device5_dispatch_overrides->CreateStateObject(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppStateObject);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppStateObject && *args.ppStateObject && !args._guest_id_ppStateObject) {
+        npt_com_release(*args.ppStateObject);
+        *args.ppStateObject = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -9788,13 +9987,9 @@ npt_decode_ID3D12Device7_AddToStateObject_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppNewStateObject = _gid;
-        if (_gid) {
-            args->ppNewStateObject = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppNewStateObject) return;
-            *args->ppNewStateObject = NULL;
-        } else {
-            args->ppNewStateObject = NULL;
-        }
+        args->ppNewStateObject = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppNewStateObject) return;
+        *args->ppNewStateObject = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9891,10 +10086,21 @@ npt_dispatch_ID3D12Device7_AddToStateObject(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device7_AddToStateObject, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device7_AddToStateObject);
 
-    if (ctx->id3d12device7_dispatch_overrides && ctx->id3d12device7_dispatch_overrides->AddToStateObject) {
+    if (!args._guest_id_ppNewStateObject) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device7_dispatch_overrides && ctx->id3d12device7_dispatch_overrides->AddToStateObject) {
         args.ret = ctx->id3d12device7_dispatch_overrides->AddToStateObject(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pAddition, args.pStateObjectToGrowFrom, args.riid, args.ppNewStateObject);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppNewStateObject && *args.ppNewStateObject && !args._guest_id_ppNewStateObject) {
+        npt_com_release(*args.ppNewStateObject);
+        *args.ppNewStateObject = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -9969,13 +10175,9 @@ npt_decode_ID3D12Device7_CreateProtectedResourceSession1_args_temp(struct npt_cs
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSession = _gid;
-        if (_gid) {
-            args->ppSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSession) return;
-            *args->ppSession = NULL;
-        } else {
-            args->ppSession = NULL;
-        }
+        args->ppSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSession) return;
+        *args->ppSession = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -10066,10 +10268,21 @@ npt_dispatch_ID3D12Device7_CreateProtectedResourceSession1(struct npt_dispatch_c
         PFN_ID3D12Device7_CreateProtectedResourceSession1, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device7_CreateProtectedResourceSession1);
 
-    if (ctx->id3d12device7_dispatch_overrides && ctx->id3d12device7_dispatch_overrides->CreateProtectedResourceSession1) {
+    if (!args._guest_id_ppSession) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device7_dispatch_overrides && ctx->id3d12device7_dispatch_overrides->CreateProtectedResourceSession1) {
         args.ret = ctx->id3d12device7_dispatch_overrides->CreateProtectedResourceSession1(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppSession);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppSession && *args.ppSession && !args._guest_id_ppSession) {
+        npt_com_release(*args.ppSession);
+        *args.ppSession = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -10366,13 +10579,9 @@ npt_decode_ID3D12Device8_CreateCommittedResource2_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -10475,6 +10684,18 @@ npt_dispatch_ID3D12Device8_CreateCommittedResource2(struct npt_dispatch_context 
         args.ret = _original(args._self, args.pHeapProperties, args.HeapFlags, args.pDesc, args.InitialResourceState, args.pOptimizedClearValue, args.pProtectedSession, args.riidResource, args.ppvResource);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -10567,13 +10788,9 @@ npt_decode_ID3D12Device8_CreatePlacedResource1_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -10676,6 +10893,18 @@ npt_dispatch_ID3D12Device8_CreatePlacedResource1(struct npt_dispatch_context *ct
     } else {
         args.ret = _original(args._self, args.pHeap, args.HeapOffset, args.pDesc, args.InitialState, args.pOptimizedClearValue, args.riid, args.ppvResource);
     }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -11169,13 +11398,9 @@ npt_decode_ID3D12Device9_CreateShaderCacheSession_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvSession = _gid;
-        if (_gid) {
-            args->ppvSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvSession) return;
-            *args->ppvSession = NULL;
-        } else {
-            args->ppvSession = NULL;
-        }
+        args->ppvSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvSession) return;
+        *args->ppvSession = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -11271,6 +11496,18 @@ npt_dispatch_ID3D12Device9_CreateShaderCacheSession(struct npt_dispatch_context 
     } else {
         args.ret = _original(args._self, args.pDesc, args.riid, args.ppvSession);
     }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvSession && *args.ppvSession && !args._guest_id_ppvSession) {
+        npt_com_release(*args.ppvSession);
+        *args.ppvSession = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvSession)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -11484,13 +11721,9 @@ npt_decode_ID3D12Device9_CreateCommandQueue1_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCommandQueue = _gid;
-        if (_gid) {
-            args->ppCommandQueue = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCommandQueue) return;
-            *args->ppCommandQueue = NULL;
-        } else {
-            args->ppCommandQueue = NULL;
-        }
+        args->ppCommandQueue = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCommandQueue) return;
+        *args->ppCommandQueue = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -11582,10 +11815,21 @@ npt_dispatch_ID3D12Device9_CreateCommandQueue1(struct npt_dispatch_context *ctx,
         PFN_ID3D12Device9_CreateCommandQueue1, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device9_CreateCommandQueue1);
 
-    if (ctx->id3d12device9_dispatch_overrides && ctx->id3d12device9_dispatch_overrides->CreateCommandQueue1) {
+    if (!args._guest_id_ppCommandQueue) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device9_dispatch_overrides && ctx->id3d12device9_dispatch_overrides->CreateCommandQueue1) {
         args.ret = ctx->id3d12device9_dispatch_overrides->CreateCommandQueue1(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.CreatorID, args.riid, args.ppCommandQueue);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppCommandQueue && *args.ppCommandQueue && !args._guest_id_ppCommandQueue) {
+        npt_com_release(*args.ppCommandQueue);
+        *args.ppCommandQueue = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -11705,13 +11949,9 @@ npt_decode_ID3D12Device10_CreateCommittedResource3_args_temp(struct npt_cs_decod
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pCastableFormats > 0 && _cnt_pCastableFormats < (uint64_t)(args->NumCastableFormats))) {
@@ -11821,6 +12061,18 @@ npt_dispatch_ID3D12Device10_CreateCommittedResource3(struct npt_dispatch_context
         args.ret = _original(args._self, args.pHeapProperties, args.HeapFlags, args.pDesc, args.InitialLayout, args.pOptimizedClearValue, args.pProtectedSession, args.NumCastableFormats, args.pCastableFormats, args.riidResource, args.ppvResource);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -11928,13 +12180,9 @@ npt_decode_ID3D12Device10_CreatePlacedResource2_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pCastableFormats > 0 && _cnt_pCastableFormats < (uint64_t)(args->NumCastableFormats))) {
@@ -12045,6 +12293,18 @@ npt_dispatch_ID3D12Device10_CreatePlacedResource2(struct npt_dispatch_context *c
         args.ret = _original(args._self, args.pHeap, args.HeapOffset, args.pDesc, args.InitialLayout, args.pOptimizedClearValue, args.NumCastableFormats, args.pCastableFormats, args.riid, args.ppvResource);
     }
 
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -12150,13 +12410,9 @@ npt_decode_ID3D12Device10_CreateReservedResource2_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pCastableFormats > 0 && _cnt_pCastableFormats < (uint64_t)(args->NumCastableFormats))) {
@@ -12263,6 +12519,18 @@ npt_dispatch_ID3D12Device10_CreateReservedResource2(struct npt_dispatch_context 
     } else {
         args.ret = _original(args._self, args.pDesc, args.InitialLayout, args.pOptimizedClearValue, args.pProtectedSession, args.NumCastableFormats, args.pCastableFormats, args.riid, args.ppvResource);
     }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    /* With all outputs omitted, successful argument validation returns
+     * S_FALSE. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppvResource)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -12783,10 +13051,21 @@ npt_dispatch_ID3D12Device13_OpenExistingHeapFromAddress1(struct npt_dispatch_con
         PFN_ID3D12Device13_OpenExistingHeapFromAddress1, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device13_OpenExistingHeapFromAddress1);
 
-    if (ctx->id3d12device13_dispatch_overrides && ctx->id3d12device13_dispatch_overrides->OpenExistingHeapFromAddress1) {
+    if (!args._guest_id_ppvHeap) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device13_dispatch_overrides && ctx->id3d12device13_dispatch_overrides->OpenExistingHeapFromAddress1) {
         args.ret = ctx->id3d12device13_dispatch_overrides->OpenExistingHeapFromAddress1(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pAddress, args.size, args.riid, args.ppvHeap);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvHeap && *args.ppvHeap && !args._guest_id_ppvHeap) {
+        npt_com_release(*args.ppvHeap);
+        *args.ppvHeap = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -12879,13 +13158,9 @@ npt_decode_ID3D12Device14_CreateRootSignatureFromSubobjectInLibrary_args_temp(st
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvRootSignature = _gid;
-        if (_gid) {
-            args->ppvRootSignature = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvRootSignature) return;
-            *args->ppvRootSignature = NULL;
-        } else {
-            args->ppvRootSignature = NULL;
-        }
+        args->ppvRootSignature = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvRootSignature) return;
+        *args->ppvRootSignature = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pLibraryBlob > 0 && _cnt_pLibraryBlob < (uint64_t)(args->blobLengthInBytes)) ||
@@ -12985,10 +13260,21 @@ npt_dispatch_ID3D12Device14_CreateRootSignatureFromSubobjectInLibrary(struct npt
         PFN_ID3D12Device14_CreateRootSignatureFromSubobjectInLibrary, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12Device14_CreateRootSignatureFromSubobjectInLibrary);
 
-    if (ctx->id3d12device14_dispatch_overrides && ctx->id3d12device14_dispatch_overrides->CreateRootSignatureFromSubobjectInLibrary) {
+    if (!args._guest_id_ppvRootSignature) {
+        /* ID zero indicates a missing required output pointer. */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12device14_dispatch_overrides && ctx->id3d12device14_dispatch_overrides->CreateRootSignatureFromSubobjectInLibrary) {
         args.ret = ctx->id3d12device14_dispatch_overrides->CreateRootSignatureFromSubobjectInLibrary(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.nodeMask, args.pLibraryBlob, args.blobLengthInBytes, args.subobjectName, args.riid, args.ppvRootSignature);
+    }
+
+    /* Some backends write through optional pointers unconditionally. Release
+     * any object stored in the temporary slot because the guest supplied no
+     * ID for it. */
+    if (args.ppvRootSignature && *args.ppvRootSignature && !args._guest_id_ppvRootSignature) {
+        npt_com_release(*args.ppvRootSignature);
+        *args.ppvRootSignature = NULL;
     }
 
     /* Register any output COM handles in the context object table so
