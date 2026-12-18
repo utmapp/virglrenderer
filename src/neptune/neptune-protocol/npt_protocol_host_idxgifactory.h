@@ -44,13 +44,9 @@ npt_decode_IDXGIFactory_EnumAdapters_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppAdapter = _gid;
-        if (_gid) {
-            args->ppAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppAdapter) return;
-            *args->ppAdapter = NULL;
-        } else {
-            args->ppAdapter = NULL;
-        }
+        args->ppAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppAdapter) return;
+        *args->ppAdapter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -140,10 +136,21 @@ npt_dispatch_IDXGIFactory_EnumAdapters(struct npt_dispatch_context *ctx,
         PFN_IDXGIFactory_EnumAdapters, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory_EnumAdapters);
 
-    if (ctx->idxgifactory_dispatch_overrides && ctx->idxgifactory_dispatch_overrides->EnumAdapters) {
+    if (!args._guest_id_ppAdapter) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory_dispatch_overrides && ctx->idxgifactory_dispatch_overrides->EnumAdapters) {
         args.ret = ctx->idxgifactory_dispatch_overrides->EnumAdapters(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.Adapter, args.ppAdapter);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppAdapter && *args.ppAdapter && !args._guest_id_ppAdapter) {
+        npt_com_release(*args.ppAdapter);
+        *args.ppAdapter = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -474,13 +481,9 @@ npt_decode_IDXGIFactory_CreateSwapChain_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSwapChain = _gid;
-        if (_gid) {
-            args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSwapChain) return;
-            *args->ppSwapChain = NULL;
-        } else {
-            args->ppSwapChain = NULL;
-        }
+        args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSwapChain) return;
+        *args->ppSwapChain = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -576,10 +579,21 @@ npt_dispatch_IDXGIFactory_CreateSwapChain(struct npt_dispatch_context *ctx,
         PFN_IDXGIFactory_CreateSwapChain, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory_CreateSwapChain);
 
-    if (ctx->idxgifactory_dispatch_overrides && ctx->idxgifactory_dispatch_overrides->CreateSwapChain) {
+    if (!args._guest_id_ppSwapChain) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory_dispatch_overrides && ctx->idxgifactory_dispatch_overrides->CreateSwapChain) {
         args.ret = ctx->idxgifactory_dispatch_overrides->CreateSwapChain(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.pDesc, args.ppSwapChain);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSwapChain && *args.ppSwapChain && !args._guest_id_ppSwapChain) {
+        npt_com_release(*args.ppSwapChain);
+        *args.ppSwapChain = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -641,13 +655,9 @@ npt_decode_IDXGIFactory_CreateSoftwareAdapter_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppAdapter = _gid;
-        if (_gid) {
-            args->ppAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppAdapter) return;
-            *args->ppAdapter = NULL;
-        } else {
-            args->ppAdapter = NULL;
-        }
+        args->ppAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppAdapter) return;
+        *args->ppAdapter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -738,10 +748,21 @@ npt_dispatch_IDXGIFactory_CreateSoftwareAdapter(struct npt_dispatch_context *ctx
         PFN_IDXGIFactory_CreateSoftwareAdapter, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory_CreateSoftwareAdapter);
 
-    if (ctx->idxgifactory_dispatch_overrides && ctx->idxgifactory_dispatch_overrides->CreateSoftwareAdapter) {
+    if (!args._guest_id_ppAdapter) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory_dispatch_overrides && ctx->idxgifactory_dispatch_overrides->CreateSoftwareAdapter) {
         args.ret = ctx->idxgifactory_dispatch_overrides->CreateSoftwareAdapter(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.Module, args.ppAdapter);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppAdapter && *args.ppAdapter && !args._guest_id_ppAdapter) {
+        npt_com_release(*args.ppAdapter);
+        *args.ppAdapter = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -800,13 +821,9 @@ npt_decode_IDXGIFactory1_EnumAdapters1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppAdapter = _gid;
-        if (_gid) {
-            args->ppAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppAdapter) return;
-            *args->ppAdapter = NULL;
-        } else {
-            args->ppAdapter = NULL;
-        }
+        args->ppAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppAdapter) return;
+        *args->ppAdapter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -896,10 +913,21 @@ npt_dispatch_IDXGIFactory1_EnumAdapters1(struct npt_dispatch_context *ctx,
         PFN_IDXGIFactory1_EnumAdapters1, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory1_EnumAdapters1);
 
-    if (ctx->idxgifactory1_dispatch_overrides && ctx->idxgifactory1_dispatch_overrides->EnumAdapters1) {
+    if (!args._guest_id_ppAdapter) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory1_dispatch_overrides && ctx->idxgifactory1_dispatch_overrides->EnumAdapters1) {
         args.ret = ctx->idxgifactory1_dispatch_overrides->EnumAdapters1(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.Adapter, args.ppAdapter);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppAdapter && *args.ppAdapter && !args._guest_id_ppAdapter) {
+        npt_com_release(*args.ppAdapter);
+        *args.ppAdapter = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -1235,13 +1263,9 @@ npt_decode_IDXGIFactory2_CreateSwapChainForHwnd_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSwapChain = _gid;
-        if (_gid) {
-            args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSwapChain) return;
-            *args->ppSwapChain = NULL;
-        } else {
-            args->ppSwapChain = NULL;
-        }
+        args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSwapChain) return;
+        *args->ppSwapChain = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1340,10 +1364,21 @@ npt_dispatch_IDXGIFactory2_CreateSwapChainForHwnd(struct npt_dispatch_context *c
         PFN_IDXGIFactory2_CreateSwapChainForHwnd, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory2_CreateSwapChainForHwnd);
 
-    if (ctx->idxgifactory2_dispatch_overrides && ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForHwnd) {
+    if (!args._guest_id_ppSwapChain) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory2_dispatch_overrides && ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForHwnd) {
         args.ret = ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForHwnd(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.hWnd, args.pDesc, args.pFullscreenDesc, args.pRestrictToOutput, args.ppSwapChain);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSwapChain && *args.ppSwapChain && !args._guest_id_ppSwapChain) {
+        npt_com_release(*args.ppSwapChain);
+        *args.ppSwapChain = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -1427,13 +1462,9 @@ npt_decode_IDXGIFactory2_CreateSwapChainForCoreWindow_args_temp(struct npt_cs_de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSwapChain = _gid;
-        if (_gid) {
-            args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSwapChain) return;
-            *args->ppSwapChain = NULL;
-        } else {
-            args->ppSwapChain = NULL;
-        }
+        args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSwapChain) return;
+        *args->ppSwapChain = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1533,10 +1564,21 @@ npt_dispatch_IDXGIFactory2_CreateSwapChainForCoreWindow(struct npt_dispatch_cont
         PFN_IDXGIFactory2_CreateSwapChainForCoreWindow, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory2_CreateSwapChainForCoreWindow);
 
-    if (ctx->idxgifactory2_dispatch_overrides && ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForCoreWindow) {
+    if (!args._guest_id_ppSwapChain) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory2_dispatch_overrides && ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForCoreWindow) {
         args.ret = ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForCoreWindow(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.pWindow, args.pDesc, args.pRestrictToOutput, args.ppSwapChain);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSwapChain && *args.ppSwapChain && !args._guest_id_ppSwapChain) {
+        npt_com_release(*args.ppSwapChain);
+        *args.ppSwapChain = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -2548,13 +2590,9 @@ npt_decode_IDXGIFactory2_CreateSwapChainForComposition_args_temp(struct npt_cs_d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSwapChain = _gid;
-        if (_gid) {
-            args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSwapChain) return;
-            *args->ppSwapChain = NULL;
-        } else {
-            args->ppSwapChain = NULL;
-        }
+        args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSwapChain) return;
+        *args->ppSwapChain = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -2650,10 +2688,21 @@ npt_dispatch_IDXGIFactory2_CreateSwapChainForComposition(struct npt_dispatch_con
         PFN_IDXGIFactory2_CreateSwapChainForComposition, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory2_CreateSwapChainForComposition);
 
-    if (ctx->idxgifactory2_dispatch_overrides && ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForComposition) {
+    if (!args._guest_id_ppSwapChain) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory2_dispatch_overrides && ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForComposition) {
         args.ret = ctx->idxgifactory2_dispatch_overrides->CreateSwapChainForComposition(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.pDesc, args.pRestrictToOutput, args.ppSwapChain);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSwapChain && *args.ppSwapChain && !args._guest_id_ppSwapChain) {
+        npt_com_release(*args.ppSwapChain);
+        *args.ppSwapChain = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -2845,13 +2894,9 @@ npt_decode_IDXGIFactory4_EnumAdapterByLuid_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvAdapter = _gid;
-        if (_gid) {
-            args->ppvAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvAdapter) return;
-            *args->ppvAdapter = NULL;
-        } else {
-            args->ppvAdapter = NULL;
-        }
+        args->ppvAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvAdapter) return;
+        *args->ppvAdapter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -2942,10 +2987,21 @@ npt_dispatch_IDXGIFactory4_EnumAdapterByLuid(struct npt_dispatch_context *ctx,
         PFN_IDXGIFactory4_EnumAdapterByLuid, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory4_EnumAdapterByLuid);
 
-    if (ctx->idxgifactory4_dispatch_overrides && ctx->idxgifactory4_dispatch_overrides->EnumAdapterByLuid) {
+    if (!args._guest_id_ppvAdapter) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory4_dispatch_overrides && ctx->idxgifactory4_dispatch_overrides->EnumAdapterByLuid) {
         args.ret = ctx->idxgifactory4_dispatch_overrides->EnumAdapterByLuid(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.AdapterLuid, args.riid, args.ppvAdapter);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvAdapter && *args.ppvAdapter && !args._guest_id_ppvAdapter) {
+        npt_com_release(*args.ppvAdapter);
+        *args.ppvAdapter = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -3011,13 +3067,9 @@ npt_decode_IDXGIFactory4_EnumWarpAdapter_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvAdapter = _gid;
-        if (_gid) {
-            args->ppvAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvAdapter) return;
-            *args->ppvAdapter = NULL;
-        } else {
-            args->ppvAdapter = NULL;
-        }
+        args->ppvAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvAdapter) return;
+        *args->ppvAdapter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3107,10 +3159,21 @@ npt_dispatch_IDXGIFactory4_EnumWarpAdapter(struct npt_dispatch_context *ctx,
         PFN_IDXGIFactory4_EnumWarpAdapter, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory4_EnumWarpAdapter);
 
-    if (ctx->idxgifactory4_dispatch_overrides && ctx->idxgifactory4_dispatch_overrides->EnumWarpAdapter) {
+    if (!args._guest_id_ppvAdapter) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory4_dispatch_overrides && ctx->idxgifactory4_dispatch_overrides->EnumWarpAdapter) {
         args.ret = ctx->idxgifactory4_dispatch_overrides->EnumWarpAdapter(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppvAdapter);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvAdapter && *args.ppvAdapter && !args._guest_id_ppvAdapter) {
+        npt_com_release(*args.ppvAdapter);
+        *args.ppvAdapter = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -3332,13 +3395,9 @@ npt_decode_IDXGIFactory6_EnumAdapterByGpuPreference_args_temp(struct npt_cs_deco
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvAdapter = _gid;
-        if (_gid) {
-            args->ppvAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvAdapter) return;
-            *args->ppvAdapter = NULL;
-        } else {
-            args->ppvAdapter = NULL;
-        }
+        args->ppvAdapter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvAdapter) return;
+        *args->ppvAdapter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3430,10 +3489,21 @@ npt_dispatch_IDXGIFactory6_EnumAdapterByGpuPreference(struct npt_dispatch_contex
         PFN_IDXGIFactory6_EnumAdapterByGpuPreference, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactory6_EnumAdapterByGpuPreference);
 
-    if (ctx->idxgifactory6_dispatch_overrides && ctx->idxgifactory6_dispatch_overrides->EnumAdapterByGpuPreference) {
+    if (!args._guest_id_ppvAdapter) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactory6_dispatch_overrides && ctx->idxgifactory6_dispatch_overrides->EnumAdapterByGpuPreference) {
         args.ret = ctx->idxgifactory6_dispatch_overrides->EnumAdapterByGpuPreference(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.Adapter, args.GpuPreference, args.riid, args.ppvAdapter);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvAdapter && *args.ppvAdapter && !args._guest_id_ppvAdapter) {
+        npt_com_release(*args.ppvAdapter);
+        *args.ppvAdapter = NULL;
     }
 
     /* Register any output COM handles in the context object table so

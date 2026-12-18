@@ -178,13 +178,9 @@ npt_decode_ID3D12Heap1_GetProtectedResourceSession_args_temp(struct npt_cs_decod
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppProtectedSession = _gid;
-        if (_gid) {
-            args->ppProtectedSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppProtectedSession) return;
-            *args->ppProtectedSession = NULL;
-        } else {
-            args->ppProtectedSession = NULL;
-        }
+        args->ppProtectedSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppProtectedSession) return;
+        *args->ppProtectedSession = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -278,6 +274,14 @@ npt_dispatch_ID3D12Heap1_GetProtectedResourceSession(struct npt_dispatch_context
         args.ret = ctx->id3d12heap1_dispatch_overrides->GetProtectedResourceSession(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppProtectedSession);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppProtectedSession && *args.ppProtectedSession && !args._guest_id_ppProtectedSession) {
+        npt_com_release(*args.ppProtectedSession);
+        *args.ppProtectedSession = NULL;
     }
 
     /* Register any output COM handles in the context object table so

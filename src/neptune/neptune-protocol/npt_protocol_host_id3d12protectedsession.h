@@ -52,13 +52,9 @@ npt_decode_ID3D12ProtectedSession_GetStatusFence_args_temp(struct npt_cs_decoder
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppFence = _gid;
-        if (_gid) {
-            args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppFence) return;
-            *args->ppFence = NULL;
-        } else {
-            args->ppFence = NULL;
-        }
+        args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppFence) return;
+        *args->ppFence = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -152,6 +148,14 @@ npt_dispatch_ID3D12ProtectedSession_GetStatusFence(struct npt_dispatch_context *
         args.ret = ctx->id3d12protectedsession_dispatch_overrides->GetStatusFence(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppFence);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppFence && *args.ppFence && !args._guest_id_ppFence) {
+        npt_com_release(*args.ppFence);
+        *args.ppFence = NULL;
     }
 
     /* Register any output COM handles in the context object table so

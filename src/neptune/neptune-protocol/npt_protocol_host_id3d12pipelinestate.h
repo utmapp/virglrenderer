@@ -42,13 +42,9 @@ npt_decode_ID3D12PipelineState_GetCachedBlob_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppBlob = _gid;
-        if (_gid) {
-            args->ppBlob = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppBlob) return;
-            *args->ppBlob = NULL;
-        } else {
-            args->ppBlob = NULL;
-        }
+        args->ppBlob = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppBlob) return;
+        *args->ppBlob = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -137,10 +133,21 @@ npt_dispatch_ID3D12PipelineState_GetCachedBlob(struct npt_dispatch_context *ctx,
         PFN_ID3D12PipelineState_GetCachedBlob, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12PipelineState_GetCachedBlob);
 
-    if (ctx->id3d12pipelinestate_dispatch_overrides && ctx->id3d12pipelinestate_dispatch_overrides->GetCachedBlob) {
+    if (!args._guest_id_ppBlob) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12pipelinestate_dispatch_overrides && ctx->id3d12pipelinestate_dispatch_overrides->GetCachedBlob) {
         args.ret = ctx->id3d12pipelinestate_dispatch_overrides->GetCachedBlob(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.ppBlob);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppBlob && *args.ppBlob && !args._guest_id_ppBlob) {
+        npt_com_release(*args.ppBlob);
+        *args.ppBlob = NULL;
     }
 
     /* Register any output COM handles in the context object table so

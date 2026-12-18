@@ -178,13 +178,9 @@ npt_decode_ID3D12SwapChainAssistant_GetSwapChainObject_args_temp(struct npt_cs_d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppv = _gid;
-        if (_gid) {
-            args->ppv = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppv) return;
-            *args->ppv = NULL;
-        } else {
-            args->ppv = NULL;
-        }
+        args->ppv = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppv) return;
+        *args->ppv = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -274,10 +270,21 @@ npt_dispatch_ID3D12SwapChainAssistant_GetSwapChainObject(struct npt_dispatch_con
         PFN_ID3D12SwapChainAssistant_GetSwapChainObject, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12SwapChainAssistant_GetSwapChainObject);
 
-    if (ctx->id3d12swapchainassistant_dispatch_overrides && ctx->id3d12swapchainassistant_dispatch_overrides->GetSwapChainObject) {
+    if (!args._guest_id_ppv) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12swapchainassistant_dispatch_overrides && ctx->id3d12swapchainassistant_dispatch_overrides->GetSwapChainObject) {
         args.ret = ctx->id3d12swapchainassistant_dispatch_overrides->GetSwapChainObject(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppv);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppv && *args.ppv && !args._guest_id_ppv) {
+        npt_com_release(*args.ppv);
+        *args.ppv = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -351,13 +358,9 @@ npt_decode_ID3D12SwapChainAssistant_GetCurrentResourceAndCommandQueue_args_temp(
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource = _gid;
-        if (_gid) {
-            args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource) return;
-            *args->ppvResource = NULL;
-        } else {
-            args->ppvResource = NULL;
-        }
+        args->ppvResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource) return;
+        *args->ppvResource = NULL;
     }
     if (npt_decode_simple_pointer(dec)) {
         args->riidQueue = npt_cs_decoder_alloc_temp(dec, sizeof(IID));
@@ -372,13 +375,9 @@ npt_decode_ID3D12SwapChainAssistant_GetCurrentResourceAndCommandQueue_args_temp(
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvQueue = _gid;
-        if (_gid) {
-            args->ppvQueue = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvQueue) return;
-            *args->ppvQueue = NULL;
-        } else {
-            args->ppvQueue = NULL;
-        }
+        args->ppvQueue = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvQueue) return;
+        *args->ppvQueue = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -473,10 +472,25 @@ npt_dispatch_ID3D12SwapChainAssistant_GetCurrentResourceAndCommandQueue(struct n
         PFN_ID3D12SwapChainAssistant_GetCurrentResourceAndCommandQueue, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12SwapChainAssistant_GetCurrentResourceAndCommandQueue);
 
-    if (ctx->id3d12swapchainassistant_dispatch_overrides && ctx->id3d12swapchainassistant_dispatch_overrides->GetCurrentResourceAndCommandQueue) {
+    if (!args._guest_id_ppvResource || !args._guest_id_ppvQueue) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12swapchainassistant_dispatch_overrides && ctx->id3d12swapchainassistant_dispatch_overrides->GetCurrentResourceAndCommandQueue) {
         args.ret = ctx->id3d12swapchainassistant_dispatch_overrides->GetCurrentResourceAndCommandQueue(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riidResource, args.ppvResource, args.riidQueue, args.ppvQueue);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvResource && *args.ppvResource && !args._guest_id_ppvResource) {
+        npt_com_release(*args.ppvResource);
+        *args.ppvResource = NULL;
+    }
+    if (args.ppvQueue && *args.ppvQueue && !args._guest_id_ppvQueue) {
+        npt_com_release(*args.ppvQueue);
+        *args.ppvQueue = NULL;
     }
 
     /* Register any output COM handles in the context object table so

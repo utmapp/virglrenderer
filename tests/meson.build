@@ -138,6 +138,7 @@ if with_neptune
       ['test_neptune_resource_update', 'test_neptune_resource_update.c'],
       ['test_neptune_cpu_descriptors', 'test_neptune_cpu_descriptors.c'],
       ['test_neptune_scanout_bit', 'test_neptune_scanout_bit.c'],
+      ['test_neptune_null_out', 'test_neptune_null_out.c'],
    ]
 
    # Neptune init forks the render server, so point at the in-tree

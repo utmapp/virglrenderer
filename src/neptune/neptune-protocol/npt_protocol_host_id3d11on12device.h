@@ -71,13 +71,9 @@ npt_decode_ID3D11On12Device_CreateWrappedResource_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppResource11 = _gid;
-        if (_gid) {
-            args->ppResource11 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppResource11) return;
-            *args->ppResource11 = NULL;
-        } else {
-            args->ppResource11 = NULL;
-        }
+        args->ppResource11 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppResource11) return;
+        *args->ppResource11 = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -179,6 +175,18 @@ npt_dispatch_ID3D11On12Device_CreateWrappedResource(struct npt_dispatch_context 
     } else {
         args.ret = _original(args._self, args.pResource12, args.pFlags11, args.InState, args.OutState, args.riid, args.ppResource11);
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppResource11 && *args.ppResource11 && !args._guest_id_ppResource11) {
+        npt_com_release(*args.ppResource11);
+        *args.ppResource11 = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppResource11)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -547,13 +555,9 @@ npt_decode_ID3D11On12Device1_GetD3D12Device_args_temp(struct npt_cs_decoder *dec
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvDevice = _gid;
-        if (_gid) {
-            args->ppvDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvDevice) return;
-            *args->ppvDevice = NULL;
-        } else {
-            args->ppvDevice = NULL;
-        }
+        args->ppvDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvDevice) return;
+        *args->ppvDevice = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -643,10 +647,21 @@ npt_dispatch_ID3D11On12Device1_GetD3D12Device(struct npt_dispatch_context *ctx,
         PFN_ID3D11On12Device1_GetD3D12Device, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11On12Device1_GetD3D12Device);
 
-    if (ctx->id3d11on12device1_dispatch_overrides && ctx->id3d11on12device1_dispatch_overrides->GetD3D12Device) {
+    if (!args._guest_id_ppvDevice) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11on12device1_dispatch_overrides && ctx->id3d11on12device1_dispatch_overrides->GetD3D12Device) {
         args.ret = ctx->id3d11on12device1_dispatch_overrides->GetD3D12Device(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppvDevice);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvDevice && *args.ppvDevice && !args._guest_id_ppvDevice) {
+        npt_com_release(*args.ppvDevice);
+        *args.ppvDevice = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -724,13 +739,9 @@ npt_decode_ID3D11On12Device2_UnwrapUnderlyingResource_args_temp(struct npt_cs_de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvResource12 = _gid;
-        if (_gid) {
-            args->ppvResource12 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvResource12) return;
-            *args->ppvResource12 = NULL;
-        } else {
-            args->ppvResource12 = NULL;
-        }
+        args->ppvResource12 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvResource12) return;
+        *args->ppvResource12 = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -828,10 +839,21 @@ npt_dispatch_ID3D11On12Device2_UnwrapUnderlyingResource(struct npt_dispatch_cont
         PFN_ID3D11On12Device2_UnwrapUnderlyingResource, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11On12Device2_UnwrapUnderlyingResource);
 
-    if (ctx->id3d11on12device2_dispatch_overrides && ctx->id3d11on12device2_dispatch_overrides->UnwrapUnderlyingResource) {
+    if (!args._guest_id_ppvResource12) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11on12device2_dispatch_overrides && ctx->id3d11on12device2_dispatch_overrides->UnwrapUnderlyingResource) {
         args.ret = ctx->id3d11on12device2_dispatch_overrides->UnwrapUnderlyingResource(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pResource11, args.pCommandQueue, args.riid, args.ppvResource12);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvResource12 && *args.ppvResource12 && !args._guest_id_ppvResource12) {
+        npt_com_release(*args.ppvResource12);
+        *args.ppvResource12 = NULL;
     }
 
     /* Register any output COM handles in the context object table so

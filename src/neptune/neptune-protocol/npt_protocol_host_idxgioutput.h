@@ -2145,13 +2145,9 @@ npt_decode_IDXGIOutput1_DuplicateOutput_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppOutputDuplication = _gid;
-        if (_gid) {
-            args->ppOutputDuplication = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppOutputDuplication) return;
-            *args->ppOutputDuplication = NULL;
-        } else {
-            args->ppOutputDuplication = NULL;
-        }
+        args->ppOutputDuplication = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppOutputDuplication) return;
+        *args->ppOutputDuplication = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -2244,10 +2240,21 @@ npt_dispatch_IDXGIOutput1_DuplicateOutput(struct npt_dispatch_context *ctx,
         PFN_IDXGIOutput1_DuplicateOutput, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIOutput1_DuplicateOutput);
 
-    if (ctx->idxgioutput1_dispatch_overrides && ctx->idxgioutput1_dispatch_overrides->DuplicateOutput) {
+    if (!args._guest_id_ppOutputDuplication) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgioutput1_dispatch_overrides && ctx->idxgioutput1_dispatch_overrides->DuplicateOutput) {
         args.ret = ctx->idxgioutput1_dispatch_overrides->DuplicateOutput(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.ppOutputDuplication);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppOutputDuplication && *args.ppOutputDuplication && !args._guest_id_ppOutputDuplication) {
+        npt_com_release(*args.ppOutputDuplication);
+        *args.ppOutputDuplication = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -2733,13 +2740,9 @@ npt_decode_IDXGIOutput5_DuplicateOutput1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppOutputDuplication = _gid;
-        if (_gid) {
-            args->ppOutputDuplication = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppOutputDuplication) return;
-            *args->ppOutputDuplication = NULL;
-        } else {
-            args->ppOutputDuplication = NULL;
-        }
+        args->ppOutputDuplication = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppOutputDuplication) return;
+        *args->ppOutputDuplication = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pSupportedFormats > 0 && _cnt_pSupportedFormats < (uint64_t)(args->SupportedFormatsCount)) ||
@@ -2841,10 +2844,21 @@ npt_dispatch_IDXGIOutput5_DuplicateOutput1(struct npt_dispatch_context *ctx,
         PFN_IDXGIOutput5_DuplicateOutput1, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIOutput5_DuplicateOutput1);
 
-    if (ctx->idxgioutput5_dispatch_overrides && ctx->idxgioutput5_dispatch_overrides->DuplicateOutput1) {
+    if (!args._guest_id_ppOutputDuplication) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgioutput5_dispatch_overrides && ctx->idxgioutput5_dispatch_overrides->DuplicateOutput1) {
         args.ret = ctx->idxgioutput5_dispatch_overrides->DuplicateOutput1(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.Flags, args.SupportedFormatsCount, args.pSupportedFormats, args.ppOutputDuplication);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppOutputDuplication && *args.ppOutputDuplication && !args._guest_id_ppOutputDuplication) {
+        npt_com_release(*args.ppOutputDuplication);
+        *args.ppOutputDuplication = NULL;
     }
 
     /* Register any output COM handles in the context object table so

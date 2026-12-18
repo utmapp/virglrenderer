@@ -59,13 +59,9 @@ npt_decode_ID3D11Device_CreateBuffer_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppBuffer = _gid;
-        if (_gid) {
-            args->ppBuffer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppBuffer) return;
-            *args->ppBuffer = NULL;
-        } else {
-            args->ppBuffer = NULL;
-        }
+        args->ppBuffer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppBuffer) return;
+        *args->ppBuffer = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -162,6 +158,18 @@ npt_dispatch_ID3D11Device_CreateBuffer(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc, args.pInitialData, args.ppBuffer);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppBuffer && *args.ppBuffer && !args._guest_id_ppBuffer) {
+        npt_com_release(*args.ppBuffer);
+        *args.ppBuffer = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppBuffer)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -232,13 +240,9 @@ npt_decode_ID3D11Device_CreateTexture1D_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppTexture1D = _gid;
-        if (_gid) {
-            args->ppTexture1D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppTexture1D) return;
-            *args->ppTexture1D = NULL;
-        } else {
-            args->ppTexture1D = NULL;
-        }
+        args->ppTexture1D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppTexture1D) return;
+        *args->ppTexture1D = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -335,6 +339,18 @@ npt_dispatch_ID3D11Device_CreateTexture1D(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc, args.pInitialData, args.ppTexture1D);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppTexture1D && *args.ppTexture1D && !args._guest_id_ppTexture1D) {
+        npt_com_release(*args.ppTexture1D);
+        *args.ppTexture1D = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppTexture1D)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -405,13 +421,9 @@ npt_decode_ID3D11Device_CreateTexture2D_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppTexture2D = _gid;
-        if (_gid) {
-            args->ppTexture2D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppTexture2D) return;
-            *args->ppTexture2D = NULL;
-        } else {
-            args->ppTexture2D = NULL;
-        }
+        args->ppTexture2D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppTexture2D) return;
+        *args->ppTexture2D = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -508,6 +520,18 @@ npt_dispatch_ID3D11Device_CreateTexture2D(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc, args.pInitialData, args.ppTexture2D);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppTexture2D && *args.ppTexture2D && !args._guest_id_ppTexture2D) {
+        npt_com_release(*args.ppTexture2D);
+        *args.ppTexture2D = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppTexture2D)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -578,13 +602,9 @@ npt_decode_ID3D11Device_CreateTexture3D_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppTexture3D = _gid;
-        if (_gid) {
-            args->ppTexture3D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppTexture3D) return;
-            *args->ppTexture3D = NULL;
-        } else {
-            args->ppTexture3D = NULL;
-        }
+        args->ppTexture3D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppTexture3D) return;
+        *args->ppTexture3D = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -681,6 +701,18 @@ npt_dispatch_ID3D11Device_CreateTexture3D(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc, args.pInitialData, args.ppTexture3D);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppTexture3D && *args.ppTexture3D && !args._guest_id_ppTexture3D) {
+        npt_com_release(*args.ppTexture3D);
+        *args.ppTexture3D = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppTexture3D)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -748,13 +780,9 @@ npt_decode_ID3D11Device_CreateShaderResourceView_args_temp(struct npt_cs_decoder
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSRView = _gid;
-        if (_gid) {
-            args->ppSRView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSRView) return;
-            *args->ppSRView = NULL;
-        } else {
-            args->ppSRView = NULL;
-        }
+        args->ppSRView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSRView) return;
+        *args->ppSRView = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -854,6 +882,18 @@ npt_dispatch_ID3D11Device_CreateShaderResourceView(struct npt_dispatch_context *
         args.ret = _original(args._self, args.pResource, args.pDesc, args.ppSRView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSRView && *args.ppSRView && !args._guest_id_ppSRView) {
+        npt_com_release(*args.ppSRView);
+        *args.ppSRView = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppSRView)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -921,13 +961,9 @@ npt_decode_ID3D11Device_CreateUnorderedAccessView_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppUAView = _gid;
-        if (_gid) {
-            args->ppUAView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppUAView) return;
-            *args->ppUAView = NULL;
-        } else {
-            args->ppUAView = NULL;
-        }
+        args->ppUAView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppUAView) return;
+        *args->ppUAView = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1027,6 +1063,18 @@ npt_dispatch_ID3D11Device_CreateUnorderedAccessView(struct npt_dispatch_context 
         args.ret = _original(args._self, args.pResource, args.pDesc, args.ppUAView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppUAView && *args.ppUAView && !args._guest_id_ppUAView) {
+        npt_com_release(*args.ppUAView);
+        *args.ppUAView = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppUAView)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -1094,13 +1142,9 @@ npt_decode_ID3D11Device_CreateRenderTargetView_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppRTView = _gid;
-        if (_gid) {
-            args->ppRTView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppRTView) return;
-            *args->ppRTView = NULL;
-        } else {
-            args->ppRTView = NULL;
-        }
+        args->ppRTView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppRTView) return;
+        *args->ppRTView = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1200,6 +1244,18 @@ npt_dispatch_ID3D11Device_CreateRenderTargetView(struct npt_dispatch_context *ct
         args.ret = _original(args._self, args.pResource, args.pDesc, args.ppRTView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppRTView && *args.ppRTView && !args._guest_id_ppRTView) {
+        npt_com_release(*args.ppRTView);
+        *args.ppRTView = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppRTView)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -1267,13 +1323,9 @@ npt_decode_ID3D11Device_CreateDepthStencilView_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDepthStencilView = _gid;
-        if (_gid) {
-            args->ppDepthStencilView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDepthStencilView) return;
-            *args->ppDepthStencilView = NULL;
-        } else {
-            args->ppDepthStencilView = NULL;
-        }
+        args->ppDepthStencilView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDepthStencilView) return;
+        *args->ppDepthStencilView = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1373,6 +1425,18 @@ npt_dispatch_ID3D11Device_CreateDepthStencilView(struct npt_dispatch_context *ct
         args.ret = _original(args._self, args.pResource, args.pDesc, args.ppDepthStencilView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDepthStencilView && *args.ppDepthStencilView && !args._guest_id_ppDepthStencilView) {
+        npt_com_release(*args.ppDepthStencilView);
+        *args.ppDepthStencilView = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDepthStencilView)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -1455,13 +1519,9 @@ npt_decode_ID3D11Device_CreateInputLayout_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppInputLayout = _gid;
-        if (_gid) {
-            args->ppInputLayout = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppInputLayout) return;
-            *args->ppInputLayout = NULL;
-        } else {
-            args->ppInputLayout = NULL;
-        }
+        args->ppInputLayout = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppInputLayout) return;
+        *args->ppInputLayout = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pInputElementDescs > 0 && _cnt_pInputElementDescs < (uint64_t)(args->NumElements)) ||
@@ -1571,6 +1631,18 @@ npt_dispatch_ID3D11Device_CreateInputLayout(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pInputElementDescs, args.NumElements, args.pShaderBytecodeWithInputSignature, args.BytecodeLength, args.ppInputLayout);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppInputLayout && *args.ppInputLayout && !args._guest_id_ppInputLayout) {
+        npt_com_release(*args.ppInputLayout);
+        *args.ppInputLayout = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppInputLayout)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -1643,13 +1715,9 @@ npt_decode_ID3D11Device_CreateVertexShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppVertexShader = _gid;
-        if (_gid) {
-            args->ppVertexShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppVertexShader) return;
-            *args->ppVertexShader = NULL;
-        } else {
-            args->ppVertexShader = NULL;
-        }
+        args->ppVertexShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppVertexShader) return;
+        *args->ppVertexShader = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pShaderBytecode > 0 && _cnt_pShaderBytecode < (uint64_t)(args->BytecodeLength)) ||
@@ -1754,6 +1822,18 @@ npt_dispatch_ID3D11Device_CreateVertexShader(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pShaderBytecode, args.BytecodeLength, args.pClassLinkage, args.ppVertexShader);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppVertexShader && *args.ppVertexShader && !args._guest_id_ppVertexShader) {
+        npt_com_release(*args.ppVertexShader);
+        *args.ppVertexShader = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppVertexShader)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -1826,13 +1906,9 @@ npt_decode_ID3D11Device_CreateGeometryShader_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppGeometryShader = _gid;
-        if (_gid) {
-            args->ppGeometryShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppGeometryShader) return;
-            *args->ppGeometryShader = NULL;
-        } else {
-            args->ppGeometryShader = NULL;
-        }
+        args->ppGeometryShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppGeometryShader) return;
+        *args->ppGeometryShader = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pShaderBytecode > 0 && _cnt_pShaderBytecode < (uint64_t)(args->BytecodeLength)) ||
@@ -1936,6 +2012,18 @@ npt_dispatch_ID3D11Device_CreateGeometryShader(struct npt_dispatch_context *ctx,
     } else {
         args.ret = _original(args._self, args.pShaderBytecode, args.BytecodeLength, args.pClassLinkage, args.ppGeometryShader);
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppGeometryShader && *args.ppGeometryShader && !args._guest_id_ppGeometryShader) {
+        npt_com_release(*args.ppGeometryShader);
+        *args.ppGeometryShader = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppGeometryShader)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -2042,13 +2130,9 @@ npt_decode_ID3D11Device_CreateGeometryShaderWithStreamOutput_args_temp(struct np
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppGeometryShader = _gid;
-        if (_gid) {
-            args->ppGeometryShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppGeometryShader) return;
-            *args->ppGeometryShader = NULL;
-        } else {
-            args->ppGeometryShader = NULL;
-        }
+        args->ppGeometryShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppGeometryShader) return;
+        *args->ppGeometryShader = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pShaderBytecode > 0 && _cnt_pShaderBytecode < (uint64_t)(args->BytecodeLength)) ||
@@ -2166,6 +2250,18 @@ npt_dispatch_ID3D11Device_CreateGeometryShaderWithStreamOutput(struct npt_dispat
         args.ret = _original(args._self, args.pShaderBytecode, args.BytecodeLength, args.pSODeclaration, args.NumEntries, args.pBufferStrides, args.NumStrides, args.RasterizedStream, args.pClassLinkage, args.ppGeometryShader);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppGeometryShader && *args.ppGeometryShader && !args._guest_id_ppGeometryShader) {
+        npt_com_release(*args.ppGeometryShader);
+        *args.ppGeometryShader = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppGeometryShader)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -2238,13 +2334,9 @@ npt_decode_ID3D11Device_CreatePixelShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPixelShader = _gid;
-        if (_gid) {
-            args->ppPixelShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPixelShader) return;
-            *args->ppPixelShader = NULL;
-        } else {
-            args->ppPixelShader = NULL;
-        }
+        args->ppPixelShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPixelShader) return;
+        *args->ppPixelShader = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pShaderBytecode > 0 && _cnt_pShaderBytecode < (uint64_t)(args->BytecodeLength)) ||
@@ -2349,6 +2441,18 @@ npt_dispatch_ID3D11Device_CreatePixelShader(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pShaderBytecode, args.BytecodeLength, args.pClassLinkage, args.ppPixelShader);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppPixelShader && *args.ppPixelShader && !args._guest_id_ppPixelShader) {
+        npt_com_release(*args.ppPixelShader);
+        *args.ppPixelShader = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppPixelShader)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -2421,13 +2525,9 @@ npt_decode_ID3D11Device_CreateHullShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppHullShader = _gid;
-        if (_gid) {
-            args->ppHullShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppHullShader) return;
-            *args->ppHullShader = NULL;
-        } else {
-            args->ppHullShader = NULL;
-        }
+        args->ppHullShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppHullShader) return;
+        *args->ppHullShader = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pShaderBytecode > 0 && _cnt_pShaderBytecode < (uint64_t)(args->BytecodeLength)) ||
@@ -2532,6 +2632,18 @@ npt_dispatch_ID3D11Device_CreateHullShader(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pShaderBytecode, args.BytecodeLength, args.pClassLinkage, args.ppHullShader);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppHullShader && *args.ppHullShader && !args._guest_id_ppHullShader) {
+        npt_com_release(*args.ppHullShader);
+        *args.ppHullShader = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppHullShader)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -2604,13 +2716,9 @@ npt_decode_ID3D11Device_CreateDomainShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDomainShader = _gid;
-        if (_gid) {
-            args->ppDomainShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDomainShader) return;
-            *args->ppDomainShader = NULL;
-        } else {
-            args->ppDomainShader = NULL;
-        }
+        args->ppDomainShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDomainShader) return;
+        *args->ppDomainShader = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pShaderBytecode > 0 && _cnt_pShaderBytecode < (uint64_t)(args->BytecodeLength)) ||
@@ -2715,6 +2823,18 @@ npt_dispatch_ID3D11Device_CreateDomainShader(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pShaderBytecode, args.BytecodeLength, args.pClassLinkage, args.ppDomainShader);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDomainShader && *args.ppDomainShader && !args._guest_id_ppDomainShader) {
+        npt_com_release(*args.ppDomainShader);
+        *args.ppDomainShader = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDomainShader)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -2787,13 +2907,9 @@ npt_decode_ID3D11Device_CreateComputeShader_args_temp(struct npt_cs_decoder *dec
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppComputeShader = _gid;
-        if (_gid) {
-            args->ppComputeShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppComputeShader) return;
-            *args->ppComputeShader = NULL;
-        } else {
-            args->ppComputeShader = NULL;
-        }
+        args->ppComputeShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppComputeShader) return;
+        *args->ppComputeShader = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pShaderBytecode > 0 && _cnt_pShaderBytecode < (uint64_t)(args->BytecodeLength)) ||
@@ -2898,6 +3014,18 @@ npt_dispatch_ID3D11Device_CreateComputeShader(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pShaderBytecode, args.BytecodeLength, args.pClassLinkage, args.ppComputeShader);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppComputeShader && *args.ppComputeShader && !args._guest_id_ppComputeShader) {
+        npt_com_release(*args.ppComputeShader);
+        *args.ppComputeShader = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppComputeShader)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -2951,13 +3079,9 @@ npt_decode_ID3D11Device_CreateClassLinkage_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppLinkage = _gid;
-        if (_gid) {
-            args->ppLinkage = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppLinkage) return;
-            *args->ppLinkage = NULL;
-        } else {
-            args->ppLinkage = NULL;
-        }
+        args->ppLinkage = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppLinkage) return;
+        *args->ppLinkage = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3046,10 +3170,21 @@ npt_dispatch_ID3D11Device_CreateClassLinkage(struct npt_dispatch_context *ctx,
         PFN_ID3D11Device_CreateClassLinkage, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11Device_CreateClassLinkage);
 
-    if (ctx->id3d11device_dispatch_overrides && ctx->id3d11device_dispatch_overrides->CreateClassLinkage) {
+    if (!args._guest_id_ppLinkage) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11device_dispatch_overrides && ctx->id3d11device_dispatch_overrides->CreateClassLinkage) {
         args.ret = ctx->id3d11device_dispatch_overrides->CreateClassLinkage(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.ppLinkage);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppLinkage && *args.ppLinkage && !args._guest_id_ppLinkage) {
+        npt_com_release(*args.ppLinkage);
+        *args.ppLinkage = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -3115,13 +3250,9 @@ npt_decode_ID3D11Device_CreateBlendState_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppBlendState = _gid;
-        if (_gid) {
-            args->ppBlendState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppBlendState) return;
-            *args->ppBlendState = NULL;
-        } else {
-            args->ppBlendState = NULL;
-        }
+        args->ppBlendState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppBlendState) return;
+        *args->ppBlendState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3217,6 +3348,18 @@ npt_dispatch_ID3D11Device_CreateBlendState(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pBlendStateDesc, args.ppBlendState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppBlendState && *args.ppBlendState && !args._guest_id_ppBlendState) {
+        npt_com_release(*args.ppBlendState);
+        *args.ppBlendState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppBlendState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3280,13 +3423,9 @@ npt_decode_ID3D11Device_CreateDepthStencilState_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDepthStencilState = _gid;
-        if (_gid) {
-            args->ppDepthStencilState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDepthStencilState) return;
-            *args->ppDepthStencilState = NULL;
-        } else {
-            args->ppDepthStencilState = NULL;
-        }
+        args->ppDepthStencilState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDepthStencilState) return;
+        *args->ppDepthStencilState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3382,6 +3521,18 @@ npt_dispatch_ID3D11Device_CreateDepthStencilState(struct npt_dispatch_context *c
         args.ret = _original(args._self, args.pDepthStencilDesc, args.ppDepthStencilState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDepthStencilState && *args.ppDepthStencilState && !args._guest_id_ppDepthStencilState) {
+        npt_com_release(*args.ppDepthStencilState);
+        *args.ppDepthStencilState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDepthStencilState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3445,13 +3596,9 @@ npt_decode_ID3D11Device_CreateRasterizerState_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppRasterizerState = _gid;
-        if (_gid) {
-            args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppRasterizerState) return;
-            *args->ppRasterizerState = NULL;
-        } else {
-            args->ppRasterizerState = NULL;
-        }
+        args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppRasterizerState) return;
+        *args->ppRasterizerState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3547,6 +3694,18 @@ npt_dispatch_ID3D11Device_CreateRasterizerState(struct npt_dispatch_context *ctx
         args.ret = _original(args._self, args.pRasterizerDesc, args.ppRasterizerState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppRasterizerState && *args.ppRasterizerState && !args._guest_id_ppRasterizerState) {
+        npt_com_release(*args.ppRasterizerState);
+        *args.ppRasterizerState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppRasterizerState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3610,13 +3769,9 @@ npt_decode_ID3D11Device_CreateSamplerState_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSamplerState = _gid;
-        if (_gid) {
-            args->ppSamplerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSamplerState) return;
-            *args->ppSamplerState = NULL;
-        } else {
-            args->ppSamplerState = NULL;
-        }
+        args->ppSamplerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSamplerState) return;
+        *args->ppSamplerState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3712,6 +3867,18 @@ npt_dispatch_ID3D11Device_CreateSamplerState(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pSamplerDesc, args.ppSamplerState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSamplerState && *args.ppSamplerState && !args._guest_id_ppSamplerState) {
+        npt_com_release(*args.ppSamplerState);
+        *args.ppSamplerState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppSamplerState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3775,13 +3942,9 @@ npt_decode_ID3D11Device_CreateQuery_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppQuery = _gid;
-        if (_gid) {
-            args->ppQuery = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppQuery) return;
-            *args->ppQuery = NULL;
-        } else {
-            args->ppQuery = NULL;
-        }
+        args->ppQuery = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppQuery) return;
+        *args->ppQuery = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -3877,6 +4040,18 @@ npt_dispatch_ID3D11Device_CreateQuery(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pQueryDesc, args.ppQuery);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppQuery && *args.ppQuery && !args._guest_id_ppQuery) {
+        npt_com_release(*args.ppQuery);
+        *args.ppQuery = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppQuery)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -3940,13 +4115,9 @@ npt_decode_ID3D11Device_CreatePredicate_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPredicate = _gid;
-        if (_gid) {
-            args->ppPredicate = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPredicate) return;
-            *args->ppPredicate = NULL;
-        } else {
-            args->ppPredicate = NULL;
-        }
+        args->ppPredicate = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPredicate) return;
+        *args->ppPredicate = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -4042,6 +4213,18 @@ npt_dispatch_ID3D11Device_CreatePredicate(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pPredicateDesc, args.ppPredicate);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppPredicate && *args.ppPredicate && !args._guest_id_ppPredicate) {
+        npt_com_release(*args.ppPredicate);
+        *args.ppPredicate = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppPredicate)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -4105,13 +4288,9 @@ npt_decode_ID3D11Device_CreateCounter_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCounter = _gid;
-        if (_gid) {
-            args->ppCounter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCounter) return;
-            *args->ppCounter = NULL;
-        } else {
-            args->ppCounter = NULL;
-        }
+        args->ppCounter = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCounter) return;
+        *args->ppCounter = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -4207,6 +4386,18 @@ npt_dispatch_ID3D11Device_CreateCounter(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pCounterDesc, args.ppCounter);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppCounter && *args.ppCounter && !args._guest_id_ppCounter) {
+        npt_com_release(*args.ppCounter);
+        *args.ppCounter = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppCounter)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -4262,13 +4453,9 @@ npt_decode_ID3D11Device_CreateDeferredContext_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDeferredContext = _gid;
-        if (_gid) {
-            args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDeferredContext) return;
-            *args->ppDeferredContext = NULL;
-        } else {
-            args->ppDeferredContext = NULL;
-        }
+        args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDeferredContext) return;
+        *args->ppDeferredContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -4364,6 +4551,18 @@ npt_dispatch_ID3D11Device_CreateDeferredContext(struct npt_dispatch_context *ctx
         args.ret = _original(args._self, args.ContextFlags, args.ppDeferredContext);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDeferredContext && *args.ppDeferredContext && !args._guest_id_ppDeferredContext) {
+        npt_com_release(*args.ppDeferredContext);
+        *args.ppDeferredContext = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDeferredContext)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -4433,13 +4632,9 @@ npt_decode_ID3D11Device_OpenSharedResource_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppResource = _gid;
-        if (_gid) {
-            args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppResource) return;
-            *args->ppResource = NULL;
-        } else {
-            args->ppResource = NULL;
-        }
+        args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppResource) return;
+        *args->ppResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -4535,6 +4730,14 @@ npt_dispatch_ID3D11Device_OpenSharedResource(struct npt_dispatch_context *ctx,
         args.ret = ctx->id3d11device_dispatch_overrides->OpenSharedResource(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.hResource, args.ReturnedInterface, args.ppResource);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppResource && *args.ppResource && !args._guest_id_ppResource) {
+        npt_com_release(*args.ppResource);
+        *args.ppResource = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -6269,13 +6472,9 @@ npt_decode_ID3D11Device_GetImmediateContext_args_temp(struct npt_cs_decoder *dec
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppImmediateContext = _gid;
-        if (_gid) {
-            args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppImmediateContext) return;
-            *args->ppImmediateContext = NULL;
-        } else {
-            args->ppImmediateContext = NULL;
-        }
+        args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppImmediateContext) return;
+        *args->ppImmediateContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -6368,6 +6567,14 @@ npt_dispatch_ID3D11Device_GetImmediateContext(struct npt_dispatch_context *ctx,
         ctx->id3d11device_dispatch_overrides->GetImmediateContext(ctx, &args, _original);
     } else {
         _original(args._self, args.ppImmediateContext);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppImmediateContext && *args.ppImmediateContext && !args._guest_id_ppImmediateContext) {
+        npt_com_release(*args.ppImmediateContext);
+        *args.ppImmediateContext = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -6669,13 +6876,9 @@ npt_decode_ID3D11Device1_GetImmediateContext1_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppImmediateContext = _gid;
-        if (_gid) {
-            args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppImmediateContext) return;
-            *args->ppImmediateContext = NULL;
-        } else {
-            args->ppImmediateContext = NULL;
-        }
+        args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppImmediateContext) return;
+        *args->ppImmediateContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -6770,6 +6973,14 @@ npt_dispatch_ID3D11Device1_GetImmediateContext1(struct npt_dispatch_context *ctx
         _original(args._self, args.ppImmediateContext);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppImmediateContext && *args.ppImmediateContext && !args._guest_id_ppImmediateContext) {
+        npt_com_release(*args.ppImmediateContext);
+        *args.ppImmediateContext = NULL;
+    }
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -6823,13 +7034,9 @@ npt_decode_ID3D11Device1_CreateDeferredContext1_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDeferredContext = _gid;
-        if (_gid) {
-            args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDeferredContext) return;
-            *args->ppDeferredContext = NULL;
-        } else {
-            args->ppDeferredContext = NULL;
-        }
+        args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDeferredContext) return;
+        *args->ppDeferredContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -6925,6 +7132,18 @@ npt_dispatch_ID3D11Device1_CreateDeferredContext1(struct npt_dispatch_context *c
         args.ret = _original(args._self, args.ContextFlags, args.ppDeferredContext);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDeferredContext && *args.ppDeferredContext && !args._guest_id_ppDeferredContext) {
+        npt_com_release(*args.ppDeferredContext);
+        *args.ppDeferredContext = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDeferredContext)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -6988,13 +7207,9 @@ npt_decode_ID3D11Device1_CreateBlendState1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppBlendState = _gid;
-        if (_gid) {
-            args->ppBlendState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppBlendState) return;
-            *args->ppBlendState = NULL;
-        } else {
-            args->ppBlendState = NULL;
-        }
+        args->ppBlendState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppBlendState) return;
+        *args->ppBlendState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7090,6 +7305,18 @@ npt_dispatch_ID3D11Device1_CreateBlendState1(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pBlendStateDesc, args.ppBlendState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppBlendState && *args.ppBlendState && !args._guest_id_ppBlendState) {
+        npt_com_release(*args.ppBlendState);
+        *args.ppBlendState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppBlendState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -7153,13 +7380,9 @@ npt_decode_ID3D11Device1_CreateRasterizerState1_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppRasterizerState = _gid;
-        if (_gid) {
-            args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppRasterizerState) return;
-            *args->ppRasterizerState = NULL;
-        } else {
-            args->ppRasterizerState = NULL;
-        }
+        args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppRasterizerState) return;
+        *args->ppRasterizerState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7255,6 +7478,18 @@ npt_dispatch_ID3D11Device1_CreateRasterizerState1(struct npt_dispatch_context *c
         args.ret = _original(args._self, args.pRasterizerDesc, args.ppRasterizerState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppRasterizerState && *args.ppRasterizerState && !args._guest_id_ppRasterizerState) {
+        npt_com_release(*args.ppRasterizerState);
+        *args.ppRasterizerState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppRasterizerState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -7347,13 +7582,9 @@ npt_decode_ID3D11Device1_CreateDeviceContextState_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppContextState = _gid;
-        if (_gid) {
-            args->ppContextState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppContextState) return;
-            *args->ppContextState = NULL;
-        } else {
-            args->ppContextState = NULL;
-        }
+        args->ppContextState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppContextState) return;
+        *args->ppContextState = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pFeatureLevels > 0 && _cnt_pFeatureLevels < (uint64_t)(args->FeatureLevels)) ||
@@ -7470,6 +7701,18 @@ npt_dispatch_ID3D11Device1_CreateDeviceContextState(struct npt_dispatch_context 
         args.ret = _original(args._self, args.Flags, args.pFeatureLevels, args.FeatureLevels, args.SDKVersion, args.EmulatedInterface, args.pChosenFeatureLevel, args.ppContextState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppContextState && *args.ppContextState && !args._guest_id_ppContextState) {
+        npt_com_release(*args.ppContextState);
+        *args.ppContextState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppContextState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -7539,13 +7782,9 @@ npt_decode_ID3D11Device1_OpenSharedResource1_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppResource = _gid;
-        if (_gid) {
-            args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppResource) return;
-            *args->ppResource = NULL;
-        } else {
-            args->ppResource = NULL;
-        }
+        args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppResource) return;
+        *args->ppResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7637,10 +7876,21 @@ npt_dispatch_ID3D11Device1_OpenSharedResource1(struct npt_dispatch_context *ctx,
         PFN_ID3D11Device1_OpenSharedResource1, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11Device1_OpenSharedResource1);
 
-    if (ctx->id3d11device1_dispatch_overrides && ctx->id3d11device1_dispatch_overrides->OpenSharedResource1) {
+    if (!args._guest_id_ppResource) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11device1_dispatch_overrides && ctx->id3d11device1_dispatch_overrides->OpenSharedResource1) {
         args.ret = ctx->id3d11device1_dispatch_overrides->OpenSharedResource1(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.hResource, args.returnedInterface, args.ppResource);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppResource && *args.ppResource && !args._guest_id_ppResource) {
+        npt_com_release(*args.ppResource);
+        *args.ppResource = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -7720,13 +7970,9 @@ npt_decode_ID3D11Device1_OpenSharedResourceByName_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppResource = _gid;
-        if (_gid) {
-            args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppResource) return;
-            *args->ppResource = NULL;
-        } else {
-            args->ppResource = NULL;
-        }
+        args->ppResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppResource) return;
+        *args->ppResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7818,10 +8064,21 @@ npt_dispatch_ID3D11Device1_OpenSharedResourceByName(struct npt_dispatch_context 
         PFN_ID3D11Device1_OpenSharedResourceByName, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11Device1_OpenSharedResourceByName);
 
-    if (ctx->id3d11device1_dispatch_overrides && ctx->id3d11device1_dispatch_overrides->OpenSharedResourceByName) {
+    if (!args._guest_id_ppResource) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11device1_dispatch_overrides && ctx->id3d11device1_dispatch_overrides->OpenSharedResourceByName) {
         args.ret = ctx->id3d11device1_dispatch_overrides->OpenSharedResourceByName(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.lpName, args.dwDesiredAccess, args.returnedInterface, args.ppResource);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppResource && *args.ppResource && !args._guest_id_ppResource) {
+        npt_com_release(*args.ppResource);
+        *args.ppResource = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -7878,13 +8135,9 @@ npt_decode_ID3D11Device2_GetImmediateContext2_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppImmediateContext = _gid;
-        if (_gid) {
-            args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppImmediateContext) return;
-            *args->ppImmediateContext = NULL;
-        } else {
-            args->ppImmediateContext = NULL;
-        }
+        args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppImmediateContext) return;
+        *args->ppImmediateContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -7979,6 +8232,14 @@ npt_dispatch_ID3D11Device2_GetImmediateContext2(struct npt_dispatch_context *ctx
         _original(args._self, args.ppImmediateContext);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppImmediateContext && *args.ppImmediateContext && !args._guest_id_ppImmediateContext) {
+        npt_com_release(*args.ppImmediateContext);
+        *args.ppImmediateContext = NULL;
+    }
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -8032,13 +8293,9 @@ npt_decode_ID3D11Device2_CreateDeferredContext2_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDeferredContext = _gid;
-        if (_gid) {
-            args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDeferredContext) return;
-            *args->ppDeferredContext = NULL;
-        } else {
-            args->ppDeferredContext = NULL;
-        }
+        args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDeferredContext) return;
+        *args->ppDeferredContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -8133,6 +8390,18 @@ npt_dispatch_ID3D11Device2_CreateDeferredContext2(struct npt_dispatch_context *c
     } else {
         args.ret = _original(args._self, args.ContextFlags, args.ppDeferredContext);
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDeferredContext && *args.ppDeferredContext && !args._guest_id_ppDeferredContext) {
+        npt_com_release(*args.ppDeferredContext);
+        *args.ppDeferredContext = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDeferredContext)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -8559,13 +8828,9 @@ npt_decode_ID3D11Device3_CreateTexture2D1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppTexture2D = _gid;
-        if (_gid) {
-            args->ppTexture2D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppTexture2D) return;
-            *args->ppTexture2D = NULL;
-        } else {
-            args->ppTexture2D = NULL;
-        }
+        args->ppTexture2D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppTexture2D) return;
+        *args->ppTexture2D = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -8662,6 +8927,18 @@ npt_dispatch_ID3D11Device3_CreateTexture2D1(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc1, args.pInitialData, args.ppTexture2D);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppTexture2D && *args.ppTexture2D && !args._guest_id_ppTexture2D) {
+        npt_com_release(*args.ppTexture2D);
+        *args.ppTexture2D = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppTexture2D)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -8732,13 +9009,9 @@ npt_decode_ID3D11Device3_CreateTexture3D1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppTexture3D = _gid;
-        if (_gid) {
-            args->ppTexture3D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppTexture3D) return;
-            *args->ppTexture3D = NULL;
-        } else {
-            args->ppTexture3D = NULL;
-        }
+        args->ppTexture3D = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppTexture3D) return;
+        *args->ppTexture3D = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -8835,6 +9108,18 @@ npt_dispatch_ID3D11Device3_CreateTexture3D1(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pDesc1, args.pInitialData, args.ppTexture3D);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppTexture3D && *args.ppTexture3D && !args._guest_id_ppTexture3D) {
+        npt_com_release(*args.ppTexture3D);
+        *args.ppTexture3D = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppTexture3D)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -8898,13 +9183,9 @@ npt_decode_ID3D11Device3_CreateRasterizerState2_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppRasterizerState = _gid;
-        if (_gid) {
-            args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppRasterizerState) return;
-            *args->ppRasterizerState = NULL;
-        } else {
-            args->ppRasterizerState = NULL;
-        }
+        args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppRasterizerState) return;
+        *args->ppRasterizerState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9000,6 +9281,18 @@ npt_dispatch_ID3D11Device3_CreateRasterizerState2(struct npt_dispatch_context *c
         args.ret = _original(args._self, args.pRasterizerDesc, args.ppRasterizerState);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppRasterizerState && *args.ppRasterizerState && !args._guest_id_ppRasterizerState) {
+        npt_com_release(*args.ppRasterizerState);
+        *args.ppRasterizerState = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppRasterizerState)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -9067,13 +9360,9 @@ npt_decode_ID3D11Device3_CreateShaderResourceView1_args_temp(struct npt_cs_decod
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSRView1 = _gid;
-        if (_gid) {
-            args->ppSRView1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSRView1) return;
-            *args->ppSRView1 = NULL;
-        } else {
-            args->ppSRView1 = NULL;
-        }
+        args->ppSRView1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSRView1) return;
+        *args->ppSRView1 = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9173,6 +9462,18 @@ npt_dispatch_ID3D11Device3_CreateShaderResourceView1(struct npt_dispatch_context
         args.ret = _original(args._self, args.pResource, args.pDesc1, args.ppSRView1);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSRView1 && *args.ppSRView1 && !args._guest_id_ppSRView1) {
+        npt_com_release(*args.ppSRView1);
+        *args.ppSRView1 = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppSRView1)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -9240,13 +9541,9 @@ npt_decode_ID3D11Device3_CreateUnorderedAccessView1_args_temp(struct npt_cs_deco
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppUAView1 = _gid;
-        if (_gid) {
-            args->ppUAView1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppUAView1) return;
-            *args->ppUAView1 = NULL;
-        } else {
-            args->ppUAView1 = NULL;
-        }
+        args->ppUAView1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppUAView1) return;
+        *args->ppUAView1 = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9346,6 +9643,18 @@ npt_dispatch_ID3D11Device3_CreateUnorderedAccessView1(struct npt_dispatch_contex
         args.ret = _original(args._self, args.pResource, args.pDesc1, args.ppUAView1);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppUAView1 && *args.ppUAView1 && !args._guest_id_ppUAView1) {
+        npt_com_release(*args.ppUAView1);
+        *args.ppUAView1 = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppUAView1)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -9413,13 +9722,9 @@ npt_decode_ID3D11Device3_CreateRenderTargetView1_args_temp(struct npt_cs_decoder
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppRTView1 = _gid;
-        if (_gid) {
-            args->ppRTView1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppRTView1) return;
-            *args->ppRTView1 = NULL;
-        } else {
-            args->ppRTView1 = NULL;
-        }
+        args->ppRTView1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppRTView1) return;
+        *args->ppRTView1 = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9519,6 +9824,18 @@ npt_dispatch_ID3D11Device3_CreateRenderTargetView1(struct npt_dispatch_context *
         args.ret = _original(args._self, args.pResource, args.pDesc1, args.ppRTView1);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppRTView1 && *args.ppRTView1 && !args._guest_id_ppRTView1) {
+        npt_com_release(*args.ppRTView1);
+        *args.ppRTView1 = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppRTView1)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -9582,13 +9899,9 @@ npt_decode_ID3D11Device3_CreateQuery1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppQuery1 = _gid;
-        if (_gid) {
-            args->ppQuery1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppQuery1) return;
-            *args->ppQuery1 = NULL;
-        } else {
-            args->ppQuery1 = NULL;
-        }
+        args->ppQuery1 = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppQuery1) return;
+        *args->ppQuery1 = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9684,6 +9997,18 @@ npt_dispatch_ID3D11Device3_CreateQuery1(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.pQueryDesc1, args.ppQuery1);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppQuery1 && *args.ppQuery1 && !args._guest_id_ppQuery1) {
+        npt_com_release(*args.ppQuery1);
+        *args.ppQuery1 = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppQuery1)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -9737,13 +10062,9 @@ npt_decode_ID3D11Device3_GetImmediateContext3_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppImmediateContext = _gid;
-        if (_gid) {
-            args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppImmediateContext) return;
-            *args->ppImmediateContext = NULL;
-        } else {
-            args->ppImmediateContext = NULL;
-        }
+        args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppImmediateContext) return;
+        *args->ppImmediateContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9838,6 +10159,14 @@ npt_dispatch_ID3D11Device3_GetImmediateContext3(struct npt_dispatch_context *ctx
         _original(args._self, args.ppImmediateContext);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppImmediateContext && *args.ppImmediateContext && !args._guest_id_ppImmediateContext) {
+        npt_com_release(*args.ppImmediateContext);
+        *args.ppImmediateContext = NULL;
+    }
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -9891,13 +10220,9 @@ npt_decode_ID3D11Device3_CreateDeferredContext3_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDeferredContext = _gid;
-        if (_gid) {
-            args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDeferredContext) return;
-            *args->ppDeferredContext = NULL;
-        } else {
-            args->ppDeferredContext = NULL;
-        }
+        args->ppDeferredContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDeferredContext) return;
+        *args->ppDeferredContext = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -9992,6 +10317,18 @@ npt_dispatch_ID3D11Device3_CreateDeferredContext3(struct npt_dispatch_context *c
     } else {
         args.ret = _original(args._self, args.ContextFlags, args.ppDeferredContext);
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDeferredContext && *args.ppDeferredContext && !args._guest_id_ppDeferredContext) {
+        npt_com_release(*args.ppDeferredContext);
+        *args.ppDeferredContext = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDeferredContext)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
@@ -10474,13 +10811,9 @@ npt_decode_ID3D11Device5_OpenSharedFence_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppFence = _gid;
-        if (_gid) {
-            args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppFence) return;
-            *args->ppFence = NULL;
-        } else {
-            args->ppFence = NULL;
-        }
+        args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppFence) return;
+        *args->ppFence = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -10578,6 +10911,14 @@ npt_dispatch_ID3D11Device5_OpenSharedFence(struct npt_dispatch_context *ctx,
         args.ret = _original(args._self, args.hFence, args.ReturnedInterface, args.ppFence);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppFence && *args.ppFence && !args._guest_id_ppFence) {
+        npt_com_release(*args.ppFence);
+        *args.ppFence = NULL;
+    }
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -10646,13 +10987,9 @@ npt_decode_ID3D11Device5_CreateFence_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppFence = _gid;
-        if (_gid) {
-            args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppFence) return;
-            *args->ppFence = NULL;
-        } else {
-            args->ppFence = NULL;
-        }
+        args->ppFence = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppFence) return;
+        *args->ppFence = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -10749,6 +11086,18 @@ npt_dispatch_ID3D11Device5_CreateFence(struct npt_dispatch_context *ctx,
     } else {
         args.ret = _original(args._self, args.InitialValue, args.Flags, args.ReturnedInterface, args.ppFence);
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppFence && *args.ppFence && !args._guest_id_ppFence) {
+        npt_com_release(*args.ppFence);
+        *args.ppFence = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppFence)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**

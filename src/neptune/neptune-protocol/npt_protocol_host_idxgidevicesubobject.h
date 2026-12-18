@@ -52,13 +52,9 @@ npt_decode_IDXGIDeviceSubObject_GetDevice_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDevice = _gid;
-        if (_gid) {
-            args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDevice) return;
-            *args->ppDevice = NULL;
-        } else {
-            args->ppDevice = NULL;
-        }
+        args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDevice) return;
+        *args->ppDevice = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -148,10 +144,21 @@ npt_dispatch_IDXGIDeviceSubObject_GetDevice(struct npt_dispatch_context *ctx,
         PFN_IDXGIDeviceSubObject_GetDevice, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIDeviceSubObject_GetDevice);
 
-    if (ctx->idxgidevicesubobject_dispatch_overrides && ctx->idxgidevicesubobject_dispatch_overrides->GetDevice) {
+    if (!args._guest_id_ppDevice) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgidevicesubobject_dispatch_overrides && ctx->idxgidevicesubobject_dispatch_overrides->GetDevice) {
         args.ret = ctx->idxgidevicesubobject_dispatch_overrides->GetDevice(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppDevice);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDevice && *args.ppDevice && !args._guest_id_ppDevice) {
+        npt_com_release(*args.ppDevice);
+        *args.ppDevice = NULL;
     }
 
     /* Register any output COM handles in the context object table so

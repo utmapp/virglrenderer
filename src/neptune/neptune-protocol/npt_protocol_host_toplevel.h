@@ -47,13 +47,9 @@ npt_decode_CreateDXGIFactory_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppFactory = _gid;
-        if (_gid) {
-            args->ppFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppFactory) return;
-            *args->ppFactory = NULL;
-        } else {
-            args->ppFactory = NULL;
-        }
+        args->ppFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppFactory) return;
+        *args->ppFactory = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -110,12 +106,23 @@ npt_dispatch_CreateDXGIFactory(struct npt_dispatch_context *ctx,
         return;
     }
 
-    if (ctx->toplevel_dispatch_overrides &&
-        ctx->toplevel_dispatch_overrides->CreateDXGIFactory) {
+    if (!args._guest_id_ppFactory) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->toplevel_dispatch_overrides &&
+               ctx->toplevel_dispatch_overrides->CreateDXGIFactory) {
         args.ret = ctx->toplevel_dispatch_overrides->CreateDXGIFactory(ctx, &args);
     } else {
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppFactory && *args.ppFactory && !args._guest_id_ppFactory) {
+        npt_com_release(*args.ppFactory);
+        *args.ppFactory = NULL;
     }
 
     /* Register any output COM handles.  Top-level functions with a
@@ -177,13 +184,9 @@ npt_decode_CreateDXGIFactory1_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppFactory = _gid;
-        if (_gid) {
-            args->ppFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppFactory) return;
-            *args->ppFactory = NULL;
-        } else {
-            args->ppFactory = NULL;
-        }
+        args->ppFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppFactory) return;
+        *args->ppFactory = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -240,12 +243,23 @@ npt_dispatch_CreateDXGIFactory1(struct npt_dispatch_context *ctx,
         return;
     }
 
-    if (ctx->toplevel_dispatch_overrides &&
-        ctx->toplevel_dispatch_overrides->CreateDXGIFactory1) {
+    if (!args._guest_id_ppFactory) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->toplevel_dispatch_overrides &&
+               ctx->toplevel_dispatch_overrides->CreateDXGIFactory1) {
         args.ret = ctx->toplevel_dispatch_overrides->CreateDXGIFactory1(ctx, &args);
     } else {
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppFactory && *args.ppFactory && !args._guest_id_ppFactory) {
+        npt_com_release(*args.ppFactory);
+        *args.ppFactory = NULL;
     }
 
     /* Register any output COM handles.  Top-level functions with a
@@ -309,13 +323,9 @@ npt_decode_CreateDXGIFactory2_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppFactory = _gid;
-        if (_gid) {
-            args->ppFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppFactory) return;
-            *args->ppFactory = NULL;
-        } else {
-            args->ppFactory = NULL;
-        }
+        args->ppFactory = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppFactory) return;
+        *args->ppFactory = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -373,12 +383,23 @@ npt_dispatch_CreateDXGIFactory2(struct npt_dispatch_context *ctx,
         return;
     }
 
-    if (ctx->toplevel_dispatch_overrides &&
-        ctx->toplevel_dispatch_overrides->CreateDXGIFactory2) {
+    if (!args._guest_id_ppFactory) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->toplevel_dispatch_overrides &&
+               ctx->toplevel_dispatch_overrides->CreateDXGIFactory2) {
         args.ret = ctx->toplevel_dispatch_overrides->CreateDXGIFactory2(ctx, &args);
     } else {
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppFactory && *args.ppFactory && !args._guest_id_ppFactory) {
+        npt_com_release(*args.ppFactory);
+        *args.ppFactory = NULL;
     }
 
     /* Register any output COM handles.  Top-level functions with a
@@ -566,25 +587,17 @@ npt_decode_D3D11CreateDevice_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDevice = _gid;
-        if (_gid) {
-            args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDevice) return;
-            *args->ppDevice = NULL;
-        } else {
-            args->ppDevice = NULL;
-        }
+        args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDevice) return;
+        *args->ppDevice = NULL;
     }
     {
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppImmediateContext = _gid;
-        if (_gid) {
-            args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppImmediateContext) return;
-            *args->ppImmediateContext = NULL;
-        } else {
-            args->ppImmediateContext = NULL;
-        }
+        args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppImmediateContext) return;
+        *args->ppImmediateContext = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pFeatureLevels > 0 && _cnt_pFeatureLevels < (uint64_t)(args->FeatureLevels))) {
@@ -675,6 +688,22 @@ npt_dispatch_D3D11CreateDevice(struct npt_dispatch_context *ctx,
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDevice && *args.ppDevice && !args._guest_id_ppDevice) {
+        npt_com_release(*args.ppDevice);
+        *args.ppDevice = NULL;
+    }
+    if (args.ppImmediateContext && *args.ppImmediateContext && !args._guest_id_ppImmediateContext) {
+        npt_com_release(*args.ppImmediateContext);
+        *args.ppImmediateContext = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDevice && !args._guest_id_ppImmediateContext)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles.  Top-level functions with a
      * riid + void** pair (CreateDXGIFactory1, D3D12CreateDevice, ...)
@@ -787,37 +816,25 @@ npt_decode_D3D11CreateDeviceAndSwapChain_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSwapChain = _gid;
-        if (_gid) {
-            args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSwapChain) return;
-            *args->ppSwapChain = NULL;
-        } else {
-            args->ppSwapChain = NULL;
-        }
+        args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSwapChain) return;
+        *args->ppSwapChain = NULL;
     }
     {
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDevice = _gid;
-        if (_gid) {
-            args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDevice) return;
-            *args->ppDevice = NULL;
-        } else {
-            args->ppDevice = NULL;
-        }
+        args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDevice) return;
+        *args->ppDevice = NULL;
     }
     {
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppImmediateContext = _gid;
-        if (_gid) {
-            args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppImmediateContext) return;
-            *args->ppImmediateContext = NULL;
-        } else {
-            args->ppImmediateContext = NULL;
-        }
+        args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppImmediateContext) return;
+        *args->ppImmediateContext = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pFeatureLevels > 0 && _cnt_pFeatureLevels < (uint64_t)(args->FeatureLevels))) {
@@ -914,6 +931,26 @@ npt_dispatch_D3D11CreateDeviceAndSwapChain(struct npt_dispatch_context *ctx,
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSwapChain && *args.ppSwapChain && !args._guest_id_ppSwapChain) {
+        npt_com_release(*args.ppSwapChain);
+        *args.ppSwapChain = NULL;
+    }
+    if (args.ppDevice && *args.ppDevice && !args._guest_id_ppDevice) {
+        npt_com_release(*args.ppDevice);
+        *args.ppDevice = NULL;
+    }
+    if (args.ppImmediateContext && *args.ppImmediateContext && !args._guest_id_ppImmediateContext) {
+        npt_com_release(*args.ppImmediateContext);
+        *args.ppImmediateContext = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppSwapChain && !args._guest_id_ppDevice && !args._guest_id_ppImmediateContext)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles.  Top-level functions with a
      * riid + void** pair (CreateDXGIFactory1, D3D12CreateDevice, ...)
@@ -1030,25 +1067,17 @@ npt_decode_D3D11On12CreateDevice_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDevice = _gid;
-        if (_gid) {
-            args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDevice) return;
-            *args->ppDevice = NULL;
-        } else {
-            args->ppDevice = NULL;
-        }
+        args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDevice) return;
+        *args->ppDevice = NULL;
     }
     {
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppImmediateContext = _gid;
-        if (_gid) {
-            args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppImmediateContext) return;
-            *args->ppImmediateContext = NULL;
-        } else {
-            args->ppImmediateContext = NULL;
-        }
+        args->ppImmediateContext = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppImmediateContext) return;
+        *args->ppImmediateContext = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pFeatureLevels > 0 && _cnt_pFeatureLevels < (uint64_t)(args->FeatureLevels))) {
@@ -1153,6 +1182,22 @@ npt_dispatch_D3D11On12CreateDevice(struct npt_dispatch_context *ctx,
         return;
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDevice && *args.ppDevice && !args._guest_id_ppDevice) {
+        npt_com_release(*args.ppDevice);
+        *args.ppDevice = NULL;
+    }
+    if (args.ppImmediateContext && *args.ppImmediateContext && !args._guest_id_ppImmediateContext) {
+        npt_com_release(*args.ppImmediateContext);
+        *args.ppImmediateContext = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDevice && !args._guest_id_ppImmediateContext)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles.  Top-level functions with a
      * riid + void** pair (CreateDXGIFactory1, D3D12CreateDevice, ...)
      * get runtime type resolution via npt_object_type_from_iid. */
@@ -1225,13 +1270,9 @@ npt_decode_D3D12CreateDevice_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDevice = _gid;
-        if (_gid) {
-            args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDevice) return;
-            *args->ppDevice = NULL;
-        } else {
-            args->ppDevice = NULL;
-        }
+        args->ppDevice = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDevice) return;
+        *args->ppDevice = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1298,6 +1339,18 @@ npt_dispatch_D3D12CreateDevice(struct npt_dispatch_context *ctx,
         npt_cs_decoder_set_fatal(ctx->decoder);
         return;
     }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDevice && *args.ppDevice && !args._guest_id_ppDevice) {
+        npt_com_release(*args.ppDevice);
+        *args.ppDevice = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppDevice)
+        args.ret = (HRESULT)1 /* S_FALSE */;
 
     /* Register any output COM handles.  Top-level functions with a
      * riid + void** pair (CreateDXGIFactory1, D3D12CreateDevice, ...)

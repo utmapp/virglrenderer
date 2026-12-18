@@ -41,13 +41,9 @@ npt_decode_ID3D11ClassInstance_GetClassLinkage_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppLinkage = _gid;
-        if (_gid) {
-            args->ppLinkage = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppLinkage) return;
-            *args->ppLinkage = NULL;
-        } else {
-            args->ppLinkage = NULL;
-        }
+        args->ppLinkage = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppLinkage) return;
+        *args->ppLinkage = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -140,6 +136,14 @@ npt_dispatch_ID3D11ClassInstance_GetClassLinkage(struct npt_dispatch_context *ct
         ctx->id3d11classinstance_dispatch_overrides->GetClassLinkage(ctx, &args, _original);
     } else {
         _original(args._self, args.ppLinkage);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppLinkage && *args.ppLinkage && !args._guest_id_ppLinkage) {
+        npt_com_release(*args.ppLinkage);
+        *args.ppLinkage = NULL;
     }
 
     /* Register any output COM handles in the context object table so

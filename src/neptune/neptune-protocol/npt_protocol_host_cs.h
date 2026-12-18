@@ -128,8 +128,11 @@
  *   the field for the subsequent npt_replace_*_handle pass to convert
  *   it to a real handle via the dispatch context.
  *
- *   -- COM vtable access --
+ *   -- COM objects --
  *   void **npt_com_vtable(void *obj)
+ *   npt_com_release(void *obj)
+ *       IUnknown::Release.  The dispatch releases with it an object the
+ *       back end stored through an out pointer the guest passed as NULL.
  *
  *   -- Logging --
  *   npt_log(fmt, ...)    (printf-style macro or function)

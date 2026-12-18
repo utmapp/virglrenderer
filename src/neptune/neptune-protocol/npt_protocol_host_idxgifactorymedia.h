@@ -69,13 +69,9 @@ npt_decode_IDXGIFactoryMedia_CreateSwapChainForCompositionSurfaceHandle_args_tem
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSwapChain = _gid;
-        if (_gid) {
-            args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSwapChain) return;
-            *args->ppSwapChain = NULL;
-        } else {
-            args->ppSwapChain = NULL;
-        }
+        args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSwapChain) return;
+        *args->ppSwapChain = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -173,10 +169,21 @@ npt_dispatch_IDXGIFactoryMedia_CreateSwapChainForCompositionSurfaceHandle(struct
         PFN_IDXGIFactoryMedia_CreateSwapChainForCompositionSurfaceHandle, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactoryMedia_CreateSwapChainForCompositionSurfaceHandle);
 
-    if (ctx->idxgifactorymedia_dispatch_overrides && ctx->idxgifactorymedia_dispatch_overrides->CreateSwapChainForCompositionSurfaceHandle) {
+    if (!args._guest_id_ppSwapChain) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactorymedia_dispatch_overrides && ctx->idxgifactorymedia_dispatch_overrides->CreateSwapChainForCompositionSurfaceHandle) {
         args.ret = ctx->idxgifactorymedia_dispatch_overrides->CreateSwapChainForCompositionSurfaceHandle(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.hSurface, args.pDesc, args.pRestrictToOutput, args.ppSwapChain);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSwapChain && *args.ppSwapChain && !args._guest_id_ppSwapChain) {
+        npt_com_release(*args.ppSwapChain);
+        *args.ppSwapChain = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -266,13 +273,9 @@ npt_decode_IDXGIFactoryMedia_CreateDecodeSwapChainForCompositionSurfaceHandle_ar
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSwapChain = _gid;
-        if (_gid) {
-            args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSwapChain) return;
-            *args->ppSwapChain = NULL;
-        } else {
-            args->ppSwapChain = NULL;
-        }
+        args->ppSwapChain = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSwapChain) return;
+        *args->ppSwapChain = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -374,10 +377,21 @@ npt_dispatch_IDXGIFactoryMedia_CreateDecodeSwapChainForCompositionSurfaceHandle(
         PFN_IDXGIFactoryMedia_CreateDecodeSwapChainForCompositionSurfaceHandle, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIFactoryMedia_CreateDecodeSwapChainForCompositionSurfaceHandle);
 
-    if (ctx->idxgifactorymedia_dispatch_overrides && ctx->idxgifactorymedia_dispatch_overrides->CreateDecodeSwapChainForCompositionSurfaceHandle) {
+    if (!args._guest_id_ppSwapChain) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgifactorymedia_dispatch_overrides && ctx->idxgifactorymedia_dispatch_overrides->CreateDecodeSwapChainForCompositionSurfaceHandle) {
         args.ret = ctx->idxgifactorymedia_dispatch_overrides->CreateDecodeSwapChainForCompositionSurfaceHandle(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDevice, args.hSurface, args.pDesc, args.pYuvDecodeBuffers, args.pRestrictToOutput, args.ppSwapChain);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSwapChain && *args.ppSwapChain && !args._guest_id_ppSwapChain) {
+        npt_com_release(*args.ppSwapChain);
+        *args.ppSwapChain = NULL;
     }
 
     /* Register any output COM handles in the context object table so

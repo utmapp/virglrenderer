@@ -15,6 +15,19 @@
 
 #include "neptune-protocol/npt_protocol_host_toplevel.h"
 
+/* The out slot a device-creation function is given: NULL for an out
+ * pointer the guest passed as NULL (id 0).  The decoder backs every out
+ * pointer, since a back end may store through one whatever the API allows;
+ * these functions take NULL in every back end (DXVK, DXMT and vkd3d-proton
+ * check it; D3DMetal serves the D3D12CreateDevice(..., NULL) probe every
+ * D3D12 title makes), and a backed slot would have them build a whole
+ * device for a call that only asks whether one can be made. */
+static inline void **
+npt_wanted_out(uint64_t guest_id, void **slot)
+{
+   return guest_id ? slot : NULL;
+}
+
 /* ================================================================== */
 /* DXGI factory creation                                                */
 /* ================================================================== */
@@ -87,9 +100,12 @@ npt_override_D3D11CreateDevice(UNUSED struct npt_dispatch_context *dctx,
       args->pFeatureLevels,
       args->FeatureLevels,
       args->SDKVersion,
-      args->ppDevice,
+      (ID3D11Device **)npt_wanted_out(args->_guest_id_ppDevice,
+                                      (void **)args->ppDevice),
       args->pFeatureLevel,
-      args->ppImmediateContext);
+      (ID3D11DeviceContext **)npt_wanted_out(
+         args->_guest_id_ppImmediateContext,
+         (void **)args->ppImmediateContext));
    return args->ret;
 }
 
@@ -105,7 +121,12 @@ npt_override_D3D11On12CreateDevice(UNUSED struct npt_dispatch_context *dctx,
    args->ret = lib->pfn_D3D11On12CreateDevice(
       args->pDevice, args->Flags, args->pFeatureLevels, args->FeatureLevels,
       args->ppCommandQueues, args->NumQueues, args->NodeMask,
-      args->ppDevice, args->ppImmediateContext, args->pChosenFeatureLevel);
+      (ID3D11Device **)npt_wanted_out(args->_guest_id_ppDevice,
+                                      (void **)args->ppDevice),
+      (ID3D11DeviceContext **)npt_wanted_out(
+         args->_guest_id_ppImmediateContext,
+         (void **)args->ppImmediateContext),
+      args->pChosenFeatureLevel);
    return args->ret;
 }
 
@@ -125,7 +146,9 @@ npt_override_D3D12CreateDevice(UNUSED struct npt_dispatch_context *dctx,
    args->ret = lib->pfn_D3D12CreateDevice(args->pAdapter,
                                            args->MinimumFeatureLevel,
                                            args->riid,
-                                           args->ppDevice);
+                                           npt_wanted_out(
+                                              args->_guest_id_ppDevice,
+                                              args->ppDevice));
    return args->ret;
 }
 

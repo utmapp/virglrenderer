@@ -173,13 +173,9 @@ npt_decode_IDXGIOutputDuplication_AcquireNextFrame_args_temp(struct npt_cs_decod
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDesktopResource = _gid;
-        if (_gid) {
-            args->ppDesktopResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDesktopResource) return;
-            *args->ppDesktopResource = NULL;
-        } else {
-            args->ppDesktopResource = NULL;
-        }
+        args->ppDesktopResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDesktopResource) return;
+        *args->ppDesktopResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -274,10 +270,21 @@ npt_dispatch_IDXGIOutputDuplication_AcquireNextFrame(struct npt_dispatch_context
         PFN_IDXGIOutputDuplication_AcquireNextFrame, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIOutputDuplication_AcquireNextFrame);
 
-    if (ctx->idxgioutputduplication_dispatch_overrides && ctx->idxgioutputduplication_dispatch_overrides->AcquireNextFrame) {
+    if (!args._guest_id_ppDesktopResource) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgioutputduplication_dispatch_overrides && ctx->idxgioutputduplication_dispatch_overrides->AcquireNextFrame) {
         args.ret = ctx->idxgioutputduplication_dispatch_overrides->AcquireNextFrame(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.TimeoutInMilliseconds, args.pFrameInfo, args.ppDesktopResource);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDesktopResource && *args.ppDesktopResource && !args._guest_id_ppDesktopResource) {
+        npt_com_release(*args.ppDesktopResource);
+        *args.ppDesktopResource = NULL;
     }
 
     /* Register any output COM handles in the context object table so

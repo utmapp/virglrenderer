@@ -55,13 +55,9 @@ npt_decode_ID3D11ClassLinkage_GetClassInstance_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppInstance = _gid;
-        if (_gid) {
-            args->ppInstance = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppInstance) return;
-            *args->ppInstance = NULL;
-        } else {
-            args->ppInstance = NULL;
-        }
+        args->ppInstance = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppInstance) return;
+        *args->ppInstance = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -152,10 +148,21 @@ npt_dispatch_ID3D11ClassLinkage_GetClassInstance(struct npt_dispatch_context *ct
         PFN_ID3D11ClassLinkage_GetClassInstance, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11ClassLinkage_GetClassInstance);
 
-    if (ctx->id3d11classlinkage_dispatch_overrides && ctx->id3d11classlinkage_dispatch_overrides->GetClassInstance) {
+    if (!args._guest_id_ppInstance) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11classlinkage_dispatch_overrides && ctx->id3d11classlinkage_dispatch_overrides->GetClassInstance) {
         args.ret = ctx->id3d11classlinkage_dispatch_overrides->GetClassInstance(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pClassInstanceName, args.InstanceIndex, args.ppInstance);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppInstance && *args.ppInstance && !args._guest_id_ppInstance) {
+        npt_com_release(*args.ppInstance);
+        *args.ppInstance = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -228,13 +235,9 @@ npt_decode_ID3D11ClassLinkage_CreateClassInstance_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppInstance = _gid;
-        if (_gid) {
-            args->ppInstance = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppInstance) return;
-            *args->ppInstance = NULL;
-        } else {
-            args->ppInstance = NULL;
-        }
+        args->ppInstance = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppInstance) return;
+        *args->ppInstance = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -328,10 +331,21 @@ npt_dispatch_ID3D11ClassLinkage_CreateClassInstance(struct npt_dispatch_context 
         PFN_ID3D11ClassLinkage_CreateClassInstance, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11ClassLinkage_CreateClassInstance);
 
-    if (ctx->id3d11classlinkage_dispatch_overrides && ctx->id3d11classlinkage_dispatch_overrides->CreateClassInstance) {
+    if (!args._guest_id_ppInstance) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11classlinkage_dispatch_overrides && ctx->id3d11classlinkage_dispatch_overrides->CreateClassInstance) {
         args.ret = ctx->id3d11classlinkage_dispatch_overrides->CreateClassInstance(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pClassTypeName, args.ConstantBufferOffset, args.ConstantVectorOffset, args.TextureOffset, args.SamplerOffset, args.ppInstance);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppInstance && *args.ppInstance && !args._guest_id_ppInstance) {
+        npt_com_release(*args.ppInstance);
+        *args.ppInstance = NULL;
     }
 
     /* Register any output COM handles in the context object table so

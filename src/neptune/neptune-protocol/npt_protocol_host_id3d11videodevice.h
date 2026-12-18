@@ -61,13 +61,9 @@ npt_decode_ID3D11VideoDevice_CreateVideoDecoder_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDecoder = _gid;
-        if (_gid) {
-            args->ppDecoder = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDecoder) return;
-            *args->ppDecoder = NULL;
-        } else {
-            args->ppDecoder = NULL;
-        }
+        args->ppDecoder = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDecoder) return;
+        *args->ppDecoder = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -158,10 +154,21 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoDecoder(struct npt_dispatch_context *c
         PFN_ID3D11VideoDevice_CreateVideoDecoder, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11VideoDevice_CreateVideoDecoder);
 
-    if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateVideoDecoder) {
+    if (!args._guest_id_ppDecoder) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateVideoDecoder) {
         args.ret = ctx->id3d11videodevice_dispatch_overrides->CreateVideoDecoder(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pVideoDesc, args.pConfig, args.ppDecoder);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDecoder && *args.ppDecoder && !args._guest_id_ppDecoder) {
+        npt_com_release(*args.ppDecoder);
+        *args.ppDecoder = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -225,13 +232,9 @@ npt_decode_ID3D11VideoDevice_CreateVideoProcessor_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppVideoProcessor = _gid;
-        if (_gid) {
-            args->ppVideoProcessor = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppVideoProcessor) return;
-            *args->ppVideoProcessor = NULL;
-        } else {
-            args->ppVideoProcessor = NULL;
-        }
+        args->ppVideoProcessor = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppVideoProcessor) return;
+        *args->ppVideoProcessor = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -325,10 +328,21 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessor(struct npt_dispatch_context 
         PFN_ID3D11VideoDevice_CreateVideoProcessor, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11VideoDevice_CreateVideoProcessor);
 
-    if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateVideoProcessor) {
+    if (!args._guest_id_ppVideoProcessor) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateVideoProcessor) {
         args.ret = ctx->id3d11videodevice_dispatch_overrides->CreateVideoProcessor(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pEnum, args.RateConversionIndex, args.ppVideoProcessor);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppVideoProcessor && *args.ppVideoProcessor && !args._guest_id_ppVideoProcessor) {
+        npt_com_release(*args.ppVideoProcessor);
+        *args.ppVideoProcessor = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -386,13 +400,9 @@ npt_decode_ID3D11VideoDevice_CreateAuthenticatedChannel_args_temp(struct npt_cs_
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppAuthenticatedChannel = _gid;
-        if (_gid) {
-            args->ppAuthenticatedChannel = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppAuthenticatedChannel) return;
-            *args->ppAuthenticatedChannel = NULL;
-        } else {
-            args->ppAuthenticatedChannel = NULL;
-        }
+        args->ppAuthenticatedChannel = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppAuthenticatedChannel) return;
+        *args->ppAuthenticatedChannel = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -482,10 +492,21 @@ npt_dispatch_ID3D11VideoDevice_CreateAuthenticatedChannel(struct npt_dispatch_co
         PFN_ID3D11VideoDevice_CreateAuthenticatedChannel, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11VideoDevice_CreateAuthenticatedChannel);
 
-    if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateAuthenticatedChannel) {
+    if (!args._guest_id_ppAuthenticatedChannel) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateAuthenticatedChannel) {
         args.ret = ctx->id3d11videodevice_dispatch_overrides->CreateAuthenticatedChannel(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.ChannelType, args.ppAuthenticatedChannel);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppAuthenticatedChannel && *args.ppAuthenticatedChannel && !args._guest_id_ppAuthenticatedChannel) {
+        npt_com_release(*args.ppAuthenticatedChannel);
+        *args.ppAuthenticatedChannel = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -569,13 +590,9 @@ npt_decode_ID3D11VideoDevice_CreateCryptoSession_args_temp(struct npt_cs_decoder
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCryptoSession = _gid;
-        if (_gid) {
-            args->ppCryptoSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCryptoSession) return;
-            *args->ppCryptoSession = NULL;
-        } else {
-            args->ppCryptoSession = NULL;
-        }
+        args->ppCryptoSession = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCryptoSession) return;
+        *args->ppCryptoSession = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -667,10 +684,21 @@ npt_dispatch_ID3D11VideoDevice_CreateCryptoSession(struct npt_dispatch_context *
         PFN_ID3D11VideoDevice_CreateCryptoSession, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11VideoDevice_CreateCryptoSession);
 
-    if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateCryptoSession) {
+    if (!args._guest_id_ppCryptoSession) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateCryptoSession) {
         args.ret = ctx->id3d11videodevice_dispatch_overrides->CreateCryptoSession(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pCryptoType, args.pDecoderProfile, args.pKeyExchangeType, args.ppCryptoSession);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppCryptoSession && *args.ppCryptoSession && !args._guest_id_ppCryptoSession) {
+        npt_com_release(*args.ppCryptoSession);
+        *args.ppCryptoSession = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -742,13 +770,9 @@ npt_decode_ID3D11VideoDevice_CreateVideoDecoderOutputView_args_temp(struct npt_c
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppVDOVView = _gid;
-        if (_gid) {
-            args->ppVDOVView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppVDOVView) return;
-            *args->ppVDOVView = NULL;
-        } else {
-            args->ppVDOVView = NULL;
-        }
+        args->ppVDOVView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppVDOVView) return;
+        *args->ppVDOVView = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -848,6 +872,18 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoDecoderOutputView(struct npt_dispatch_
         args.ret = _original(args._self, args.pResource, args.pDesc, args.ppVDOVView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppVDOVView && *args.ppVDOVView && !args._guest_id_ppVDOVView) {
+        npt_com_release(*args.ppVDOVView);
+        *args.ppVDOVView = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppVDOVView)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -923,13 +959,9 @@ npt_decode_ID3D11VideoDevice_CreateVideoProcessorInputView_args_temp(struct npt_
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppVPIView = _gid;
-        if (_gid) {
-            args->ppVPIView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppVPIView) return;
-            *args->ppVPIView = NULL;
-        } else {
-            args->ppVPIView = NULL;
-        }
+        args->ppVPIView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppVPIView) return;
+        *args->ppVPIView = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1033,6 +1065,18 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessorInputView(struct npt_dispatch
         args.ret = _original(args._self, args.pResource, args.pEnum, args.pDesc, args.ppVPIView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppVPIView && *args.ppVPIView && !args._guest_id_ppVPIView) {
+        npt_com_release(*args.ppVPIView);
+        *args.ppVPIView = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppVPIView)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -1108,13 +1152,9 @@ npt_decode_ID3D11VideoDevice_CreateVideoProcessorOutputView_args_temp(struct npt
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppVPOView = _gid;
-        if (_gid) {
-            args->ppVPOView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppVPOView) return;
-            *args->ppVPOView = NULL;
-        } else {
-            args->ppVPOView = NULL;
-        }
+        args->ppVPOView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppVPOView) return;
+        *args->ppVPOView = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1218,6 +1258,18 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessorOutputView(struct npt_dispatc
         args.ret = _original(args._self, args.pResource, args.pEnum, args.pDesc, args.ppVPOView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppVPOView && *args.ppVPOView && !args._guest_id_ppVPOView) {
+        npt_com_release(*args.ppVPOView);
+        *args.ppVPOView = NULL;
+    }
+    /* Every out pointer NULL: the call only validates its arguments,
+     * which D3D answers with S_FALSE when they pass. */
+    if (args.ret == (HRESULT)0 /* S_OK */ && !args._guest_id_ppVPOView)
+        args.ret = (HRESULT)1 /* S_FALSE */;
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -1281,13 +1333,9 @@ npt_decode_ID3D11VideoDevice_CreateVideoProcessorEnumerator_args_temp(struct npt
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppEnum = _gid;
-        if (_gid) {
-            args->ppEnum = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppEnum) return;
-            *args->ppEnum = NULL;
-        } else {
-            args->ppEnum = NULL;
-        }
+        args->ppEnum = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppEnum) return;
+        *args->ppEnum = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1377,10 +1425,21 @@ npt_dispatch_ID3D11VideoDevice_CreateVideoProcessorEnumerator(struct npt_dispatc
         PFN_ID3D11VideoDevice_CreateVideoProcessorEnumerator, npt_com_vtable(args._self),
         NPT_VTBL_ID3D11VideoDevice_CreateVideoProcessorEnumerator);
 
-    if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateVideoProcessorEnumerator) {
+    if (!args._guest_id_ppEnum) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d11videodevice_dispatch_overrides && ctx->id3d11videodevice_dispatch_overrides->CreateVideoProcessorEnumerator) {
         args.ret = ctx->id3d11videodevice_dispatch_overrides->CreateVideoProcessorEnumerator(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.ppEnum);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppEnum && *args.ppEnum && !args._guest_id_ppEnum) {
+        npt_com_release(*args.ppEnum);
+        *args.ppEnum = NULL;
     }
 
     /* Register any output COM handles in the context object table so

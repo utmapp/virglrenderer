@@ -9982,13 +9982,9 @@ npt_decode_ID3D11DeviceContext_PSGetShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPixelShader = _gid;
-        if (_gid) {
-            args->ppPixelShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPixelShader) return;
-            *args->ppPixelShader = NULL;
-        } else {
-            args->ppPixelShader = NULL;
-        }
+        args->ppPixelShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPixelShader) return;
+        *args->ppPixelShader = NULL;
     }
     _cnt_ppClassInstances = npt_decode_array_count_unchecked(dec);
     _has_cnt_ppClassInstances = _cnt_ppClassInstances != 0;
@@ -10123,6 +10119,14 @@ npt_dispatch_ID3D11DeviceContext_PSGetShader(struct npt_dispatch_context *ctx,
         ctx->id3d11devicecontext_dispatch_overrides->PSGetShader(ctx, &args, _original);
     } else {
         _original(args._self, args.ppPixelShader, args.ppClassInstances, args.pNumClassInstances);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppPixelShader && *args.ppPixelShader && !args._guest_id_ppPixelShader) {
+        npt_com_release(*args.ppPixelShader);
+        *args.ppPixelShader = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -10386,13 +10390,9 @@ npt_decode_ID3D11DeviceContext_VSGetShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppVertexShader = _gid;
-        if (_gid) {
-            args->ppVertexShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppVertexShader) return;
-            *args->ppVertexShader = NULL;
-        } else {
-            args->ppVertexShader = NULL;
-        }
+        args->ppVertexShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppVertexShader) return;
+        *args->ppVertexShader = NULL;
     }
     _cnt_ppClassInstances = npt_decode_array_count_unchecked(dec);
     _has_cnt_ppClassInstances = _cnt_ppClassInstances != 0;
@@ -10527,6 +10527,14 @@ npt_dispatch_ID3D11DeviceContext_VSGetShader(struct npt_dispatch_context *ctx,
         ctx->id3d11devicecontext_dispatch_overrides->VSGetShader(ctx, &args, _original);
     } else {
         _original(args._self, args.ppVertexShader, args.ppClassInstances, args.pNumClassInstances);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppVertexShader && *args.ppVertexShader && !args._guest_id_ppVertexShader) {
+        npt_com_release(*args.ppVertexShader);
+        *args.ppVertexShader = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -10781,13 +10789,9 @@ npt_decode_ID3D11DeviceContext_IAGetInputLayout_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppInputLayout = _gid;
-        if (_gid) {
-            args->ppInputLayout = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppInputLayout) return;
-            *args->ppInputLayout = NULL;
-        } else {
-            args->ppInputLayout = NULL;
-        }
+        args->ppInputLayout = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppInputLayout) return;
+        *args->ppInputLayout = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -10880,6 +10884,14 @@ npt_dispatch_ID3D11DeviceContext_IAGetInputLayout(struct npt_dispatch_context *c
         ctx->id3d11devicecontext_dispatch_overrides->IAGetInputLayout(ctx, &args, _original);
     } else {
         _original(args._self, args.ppInputLayout);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppInputLayout && *args.ppInputLayout && !args._guest_id_ppInputLayout) {
+        npt_com_release(*args.ppInputLayout);
+        *args.ppInputLayout = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -11204,13 +11216,9 @@ npt_decode_ID3D11DeviceContext_IAGetIndexBuffer_args_temp(struct npt_cs_decoder 
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_pIndexBuffer = _gid;
-        if (_gid) {
-            args->pIndexBuffer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->pIndexBuffer) return;
-            *args->pIndexBuffer = NULL;
-        } else {
-            args->pIndexBuffer = NULL;
-        }
+        args->pIndexBuffer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->pIndexBuffer) return;
+        *args->pIndexBuffer = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -11325,6 +11333,14 @@ npt_dispatch_ID3D11DeviceContext_IAGetIndexBuffer(struct npt_dispatch_context *c
         ctx->id3d11devicecontext_dispatch_overrides->IAGetIndexBuffer(ctx, &args, _original);
     } else {
         _original(args._self, args.pIndexBuffer, args.Format, args.Offset);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.pIndexBuffer && *args.pIndexBuffer && !args._guest_id_pIndexBuffer) {
+        npt_com_release(*args.pIndexBuffer);
+        *args.pIndexBuffer = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -11576,13 +11592,9 @@ npt_decode_ID3D11DeviceContext_GSGetShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppGeometryShader = _gid;
-        if (_gid) {
-            args->ppGeometryShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppGeometryShader) return;
-            *args->ppGeometryShader = NULL;
-        } else {
-            args->ppGeometryShader = NULL;
-        }
+        args->ppGeometryShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppGeometryShader) return;
+        *args->ppGeometryShader = NULL;
     }
     _cnt_ppClassInstances = npt_decode_array_count_unchecked(dec);
     _has_cnt_ppClassInstances = _cnt_ppClassInstances != 0;
@@ -11717,6 +11729,14 @@ npt_dispatch_ID3D11DeviceContext_GSGetShader(struct npt_dispatch_context *ctx,
         ctx->id3d11devicecontext_dispatch_overrides->GSGetShader(ctx, &args, _original);
     } else {
         _original(args._self, args.ppGeometryShader, args.ppClassInstances, args.pNumClassInstances);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppGeometryShader && *args.ppGeometryShader && !args._guest_id_ppGeometryShader) {
+        npt_com_release(*args.ppGeometryShader);
+        *args.ppGeometryShader = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -12298,13 +12318,9 @@ npt_decode_ID3D11DeviceContext_GetPredication_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPredicate = _gid;
-        if (_gid) {
-            args->ppPredicate = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPredicate) return;
-            *args->ppPredicate = NULL;
-        } else {
-            args->ppPredicate = NULL;
-        }
+        args->ppPredicate = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPredicate) return;
+        *args->ppPredicate = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -12408,6 +12424,14 @@ npt_dispatch_ID3D11DeviceContext_GetPredication(struct npt_dispatch_context *ctx
         ctx->id3d11devicecontext_dispatch_overrides->GetPredication(ctx, &args, _original);
     } else {
         _original(args._self, args.ppPredicate, args.pPredicateValue);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppPredicate && *args.ppPredicate && !args._guest_id_ppPredicate) {
+        npt_com_release(*args.ppPredicate);
+        *args.ppPredicate = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -12871,13 +12895,9 @@ npt_decode_ID3D11DeviceContext_OMGetRenderTargets_args_temp(struct npt_cs_decode
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDepthStencilView = _gid;
-        if (_gid) {
-            args->ppDepthStencilView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDepthStencilView) return;
-            *args->ppDepthStencilView = NULL;
-        } else {
-            args->ppDepthStencilView = NULL;
-        }
+        args->ppDepthStencilView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDepthStencilView) return;
+        *args->ppDepthStencilView = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_ppRenderTargetViews > 0 && _cnt_ppRenderTargetViews != (uint64_t)(args->NumViews))) {
@@ -12989,6 +13009,14 @@ npt_dispatch_ID3D11DeviceContext_OMGetRenderTargets(struct npt_dispatch_context 
         _original(args._self, args.NumViews, args.ppRenderTargetViews, args.ppDepthStencilView);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDepthStencilView && *args.ppDepthStencilView && !args._guest_id_ppDepthStencilView) {
+        npt_com_release(*args.ppDepthStencilView);
+        *args.ppDepthStencilView = NULL;
+    }
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -13094,13 +13122,9 @@ npt_decode_ID3D11DeviceContext_OMGetRenderTargetsAndUnorderedAccessViews_args_te
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDepthStencilView = _gid;
-        if (_gid) {
-            args->ppDepthStencilView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDepthStencilView) return;
-            *args->ppDepthStencilView = NULL;
-        } else {
-            args->ppDepthStencilView = NULL;
-        }
+        args->ppDepthStencilView = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDepthStencilView) return;
+        *args->ppDepthStencilView = NULL;
     }
     npt_decode_UINT(dec, &args->UAVStartSlot);
     npt_decode_UINT(dec, &args->NumUAVs);
@@ -13252,6 +13276,14 @@ npt_dispatch_ID3D11DeviceContext_OMGetRenderTargetsAndUnorderedAccessViews(struc
         _original(args._self, args.NumRTVs, args.ppRenderTargetViews, args.ppDepthStencilView, args.UAVStartSlot, args.NumUAVs, args.ppUnorderedAccessViews);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDepthStencilView && *args.ppDepthStencilView && !args._guest_id_ppDepthStencilView) {
+        npt_com_release(*args.ppDepthStencilView);
+        *args.ppDepthStencilView = NULL;
+    }
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -13338,13 +13370,9 @@ npt_decode_ID3D11DeviceContext_OMGetBlendState_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppBlendState = _gid;
-        if (_gid) {
-            args->ppBlendState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppBlendState) return;
-            *args->ppBlendState = NULL;
-        } else {
-            args->ppBlendState = NULL;
-        }
+        args->ppBlendState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppBlendState) return;
+        *args->ppBlendState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -13465,6 +13493,14 @@ npt_dispatch_ID3D11DeviceContext_OMGetBlendState(struct npt_dispatch_context *ct
         _original(args._self, args.ppBlendState, args.BlendFactor, args.pSampleMask);
     }
 
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppBlendState && *args.ppBlendState && !args._guest_id_ppBlendState) {
+        npt_com_release(*args.ppBlendState);
+        *args.ppBlendState = NULL;
+    }
+
     /* Register any output COM handles in the context object table so
      * later commands that reference them can be validated.  A void**
      * output takes its type from the REFIID input paired with it.  A
@@ -13526,13 +13562,9 @@ npt_decode_ID3D11DeviceContext_OMGetDepthStencilState_args_temp(struct npt_cs_de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDepthStencilState = _gid;
-        if (_gid) {
-            args->ppDepthStencilState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDepthStencilState) return;
-            *args->ppDepthStencilState = NULL;
-        } else {
-            args->ppDepthStencilState = NULL;
-        }
+        args->ppDepthStencilState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDepthStencilState) return;
+        *args->ppDepthStencilState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -13636,6 +13668,14 @@ npt_dispatch_ID3D11DeviceContext_OMGetDepthStencilState(struct npt_dispatch_cont
         ctx->id3d11devicecontext_dispatch_overrides->OMGetDepthStencilState(ctx, &args, _original);
     } else {
         _original(args._self, args.ppDepthStencilState, args.pStencilRef);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDepthStencilState && *args.ppDepthStencilState && !args._guest_id_ppDepthStencilState) {
+        npt_com_release(*args.ppDepthStencilState);
+        *args.ppDepthStencilState = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -13875,13 +13915,9 @@ npt_decode_ID3D11DeviceContext_RSGetState_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppRasterizerState = _gid;
-        if (_gid) {
-            args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppRasterizerState) return;
-            *args->ppRasterizerState = NULL;
-        } else {
-            args->ppRasterizerState = NULL;
-        }
+        args->ppRasterizerState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppRasterizerState) return;
+        *args->ppRasterizerState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -13974,6 +14010,14 @@ npt_dispatch_ID3D11DeviceContext_RSGetState(struct npt_dispatch_context *ctx,
         ctx->id3d11devicecontext_dispatch_overrides->RSGetState(ctx, &args, _original);
     } else {
         _original(args._self, args.ppRasterizerState);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppRasterizerState && *args.ppRasterizerState && !args._guest_id_ppRasterizerState) {
+        npt_com_release(*args.ppRasterizerState);
+        *args.ppRasterizerState = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -14575,13 +14619,9 @@ npt_decode_ID3D11DeviceContext_HSGetShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppHullShader = _gid;
-        if (_gid) {
-            args->ppHullShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppHullShader) return;
-            *args->ppHullShader = NULL;
-        } else {
-            args->ppHullShader = NULL;
-        }
+        args->ppHullShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppHullShader) return;
+        *args->ppHullShader = NULL;
     }
     _cnt_ppClassInstances = npt_decode_array_count_unchecked(dec);
     _has_cnt_ppClassInstances = _cnt_ppClassInstances != 0;
@@ -14716,6 +14756,14 @@ npt_dispatch_ID3D11DeviceContext_HSGetShader(struct npt_dispatch_context *ctx,
         ctx->id3d11devicecontext_dispatch_overrides->HSGetShader(ctx, &args, _original);
     } else {
         _original(args._self, args.ppHullShader, args.ppClassInstances, args.pNumClassInstances);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppHullShader && *args.ppHullShader && !args._guest_id_ppHullShader) {
+        npt_com_release(*args.ppHullShader);
+        *args.ppHullShader = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -15357,13 +15405,9 @@ npt_decode_ID3D11DeviceContext_DSGetShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppDomainShader = _gid;
-        if (_gid) {
-            args->ppDomainShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppDomainShader) return;
-            *args->ppDomainShader = NULL;
-        } else {
-            args->ppDomainShader = NULL;
-        }
+        args->ppDomainShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppDomainShader) return;
+        *args->ppDomainShader = NULL;
     }
     _cnt_ppClassInstances = npt_decode_array_count_unchecked(dec);
     _has_cnt_ppClassInstances = _cnt_ppClassInstances != 0;
@@ -15498,6 +15542,14 @@ npt_dispatch_ID3D11DeviceContext_DSGetShader(struct npt_dispatch_context *ctx,
         ctx->id3d11devicecontext_dispatch_overrides->DSGetShader(ctx, &args, _original);
     } else {
         _original(args._self, args.ppDomainShader, args.ppClassInstances, args.pNumClassInstances);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppDomainShader && *args.ppDomainShader && !args._guest_id_ppDomainShader) {
+        npt_com_release(*args.ppDomainShader);
+        *args.ppDomainShader = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -16328,13 +16380,9 @@ npt_decode_ID3D11DeviceContext_CSGetShader_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppComputeShader = _gid;
-        if (_gid) {
-            args->ppComputeShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppComputeShader) return;
-            *args->ppComputeShader = NULL;
-        } else {
-            args->ppComputeShader = NULL;
-        }
+        args->ppComputeShader = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppComputeShader) return;
+        *args->ppComputeShader = NULL;
     }
     _cnt_ppClassInstances = npt_decode_array_count_unchecked(dec);
     _has_cnt_ppClassInstances = _cnt_ppClassInstances != 0;
@@ -16469,6 +16517,14 @@ npt_dispatch_ID3D11DeviceContext_CSGetShader(struct npt_dispatch_context *ctx,
         ctx->id3d11devicecontext_dispatch_overrides->CSGetShader(ctx, &args, _original);
     } else {
         _original(args._self, args.ppComputeShader, args.ppClassInstances, args.pNumClassInstances);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppComputeShader && *args.ppComputeShader && !args._guest_id_ppComputeShader) {
+        npt_com_release(*args.ppComputeShader);
+        *args.ppComputeShader = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -17405,13 +17461,9 @@ npt_decode_ID3D11DeviceContext_FinishCommandList_args_temp(struct npt_cs_decoder
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppCommandList = _gid;
-        if (_gid) {
-            args->ppCommandList = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppCommandList) return;
-            *args->ppCommandList = NULL;
-        } else {
-            args->ppCommandList = NULL;
-        }
+        args->ppCommandList = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppCommandList) return;
+        *args->ppCommandList = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -17505,6 +17557,14 @@ npt_dispatch_ID3D11DeviceContext_FinishCommandList(struct npt_dispatch_context *
         args.ret = ctx->id3d11devicecontext_dispatch_overrides->FinishCommandList(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.RestoreDeferredContextState, args.ppCommandList);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppCommandList && *args.ppCommandList && !args._guest_id_ppCommandList) {
+        npt_com_release(*args.ppCommandList);
+        *args.ppCommandList = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -20878,13 +20938,9 @@ npt_decode_ID3D11DeviceContext1_SwapDeviceContextState_args_temp(struct npt_cs_d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppPreviousState = _gid;
-        if (_gid) {
-            args->ppPreviousState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppPreviousState) return;
-            *args->ppPreviousState = NULL;
-        } else {
-            args->ppPreviousState = NULL;
-        }
+        args->ppPreviousState = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppPreviousState) return;
+        *args->ppPreviousState = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -20981,6 +21037,14 @@ npt_dispatch_ID3D11DeviceContext1_SwapDeviceContextState(struct npt_dispatch_con
         ctx->id3d11devicecontext1_dispatch_overrides->SwapDeviceContextState(ctx, &args, _original);
     } else {
         _original(args._self, args.pState, args.ppPreviousState);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppPreviousState && *args.ppPreviousState && !args._guest_id_ppPreviousState) {
+        npt_com_release(*args.ppPreviousState);
+        *args.ppPreviousState = NULL;
     }
 
     /* Register any output COM handles in the context object table so

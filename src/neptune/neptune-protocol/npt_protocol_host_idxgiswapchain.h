@@ -182,13 +182,9 @@ npt_decode_IDXGISwapChain_GetBuffer_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppSurface = _gid;
-        if (_gid) {
-            args->ppSurface = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppSurface) return;
-            *args->ppSurface = NULL;
-        } else {
-            args->ppSurface = NULL;
-        }
+        args->ppSurface = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppSurface) return;
+        *args->ppSurface = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -279,10 +275,21 @@ npt_dispatch_IDXGISwapChain_GetBuffer(struct npt_dispatch_context *ctx,
         PFN_IDXGISwapChain_GetBuffer, npt_com_vtable(args._self),
         NPT_VTBL_IDXGISwapChain_GetBuffer);
 
-    if (ctx->idxgiswapchain_dispatch_overrides && ctx->idxgiswapchain_dispatch_overrides->GetBuffer) {
+    if (!args._guest_id_ppSurface) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgiswapchain_dispatch_overrides && ctx->idxgiswapchain_dispatch_overrides->GetBuffer) {
         args.ret = ctx->idxgiswapchain_dispatch_overrides->GetBuffer(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.Buffer, args.riid, args.ppSurface);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppSurface && *args.ppSurface && !args._guest_id_ppSurface) {
+        npt_com_release(*args.ppSurface);
+        *args.ppSurface = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -481,13 +488,9 @@ npt_decode_IDXGISwapChain_GetFullscreenState_args_temp(struct npt_cs_decoder *de
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppTarget = _gid;
-        if (_gid) {
-            args->ppTarget = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppTarget) return;
-            *args->ppTarget = NULL;
-        } else {
-            args->ppTarget = NULL;
-        }
+        args->ppTarget = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppTarget) return;
+        *args->ppTarget = NULL;
     }
     /* Allocate temp storage for output-only parameters */
     if (args->_present & (1u << 0)) {
@@ -591,6 +594,14 @@ npt_dispatch_IDXGISwapChain_GetFullscreenState(struct npt_dispatch_context *ctx,
         args.ret = ctx->idxgiswapchain_dispatch_overrides->GetFullscreenState(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pFullscreen, args.ppTarget);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppTarget && *args.ppTarget && !args._guest_id_ppTarget) {
+        npt_com_release(*args.ppTarget);
+        *args.ppTarget = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -1046,13 +1057,9 @@ npt_decode_IDXGISwapChain_GetContainingOutput_args_temp(struct npt_cs_decoder *d
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppOutput = _gid;
-        if (_gid) {
-            args->ppOutput = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppOutput) return;
-            *args->ppOutput = NULL;
-        } else {
-            args->ppOutput = NULL;
-        }
+        args->ppOutput = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppOutput) return;
+        *args->ppOutput = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1141,10 +1148,21 @@ npt_dispatch_IDXGISwapChain_GetContainingOutput(struct npt_dispatch_context *ctx
         PFN_IDXGISwapChain_GetContainingOutput, npt_com_vtable(args._self),
         NPT_VTBL_IDXGISwapChain_GetContainingOutput);
 
-    if (ctx->idxgiswapchain_dispatch_overrides && ctx->idxgiswapchain_dispatch_overrides->GetContainingOutput) {
+    if (!args._guest_id_ppOutput) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgiswapchain_dispatch_overrides && ctx->idxgiswapchain_dispatch_overrides->GetContainingOutput) {
         args.ret = ctx->idxgiswapchain_dispatch_overrides->GetContainingOutput(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.ppOutput);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppOutput && *args.ppOutput && !args._guest_id_ppOutput) {
+        npt_com_release(*args.ppOutput);
+        *args.ppOutput = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -1853,13 +1871,9 @@ npt_decode_IDXGISwapChain1_GetCoreWindow_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppUnk = _gid;
-        if (_gid) {
-            args->ppUnk = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppUnk) return;
-            *args->ppUnk = NULL;
-        } else {
-            args->ppUnk = NULL;
-        }
+        args->ppUnk = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppUnk) return;
+        *args->ppUnk = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -1949,10 +1963,21 @@ npt_dispatch_IDXGISwapChain1_GetCoreWindow(struct npt_dispatch_context *ctx,
         PFN_IDXGISwapChain1_GetCoreWindow, npt_com_vtable(args._self),
         NPT_VTBL_IDXGISwapChain1_GetCoreWindow);
 
-    if (ctx->idxgiswapchain1_dispatch_overrides && ctx->idxgiswapchain1_dispatch_overrides->GetCoreWindow) {
+    if (!args._guest_id_ppUnk) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgiswapchain1_dispatch_overrides && ctx->idxgiswapchain1_dispatch_overrides->GetCoreWindow) {
         args.ret = ctx->idxgiswapchain1_dispatch_overrides->GetCoreWindow(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.refiid, args.ppUnk);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppUnk && *args.ppUnk && !args._guest_id_ppUnk) {
+        npt_com_release(*args.ppUnk);
+        *args.ppUnk = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -2270,13 +2295,9 @@ npt_decode_IDXGISwapChain1_GetRestrictToOutput_args_temp(struct npt_cs_decoder *
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppRestrictToOutput = _gid;
-        if (_gid) {
-            args->ppRestrictToOutput = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppRestrictToOutput) return;
-            *args->ppRestrictToOutput = NULL;
-        } else {
-            args->ppRestrictToOutput = NULL;
-        }
+        args->ppRestrictToOutput = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppRestrictToOutput) return;
+        *args->ppRestrictToOutput = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -2365,10 +2386,21 @@ npt_dispatch_IDXGISwapChain1_GetRestrictToOutput(struct npt_dispatch_context *ct
         PFN_IDXGISwapChain1_GetRestrictToOutput, npt_com_vtable(args._self),
         NPT_VTBL_IDXGISwapChain1_GetRestrictToOutput);
 
-    if (ctx->idxgiswapchain1_dispatch_overrides && ctx->idxgiswapchain1_dispatch_overrides->GetRestrictToOutput) {
+    if (!args._guest_id_ppRestrictToOutput) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgiswapchain1_dispatch_overrides && ctx->idxgiswapchain1_dispatch_overrides->GetRestrictToOutput) {
         args.ret = ctx->idxgiswapchain1_dispatch_overrides->GetRestrictToOutput(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.ppRestrictToOutput);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppRestrictToOutput && *args.ppRestrictToOutput && !args._guest_id_ppRestrictToOutput) {
+        npt_com_release(*args.ppRestrictToOutput);
+        *args.ppRestrictToOutput = NULL;
     }
 
     /* Register any output COM handles in the context object table so

@@ -533,13 +533,9 @@ npt_decode_IDXGIObject_GetParent_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppParent = _gid;
-        if (_gid) {
-            args->ppParent = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppParent) return;
-            *args->ppParent = NULL;
-        } else {
-            args->ppParent = NULL;
-        }
+        args->ppParent = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppParent) return;
+        *args->ppParent = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -629,10 +625,21 @@ npt_dispatch_IDXGIObject_GetParent(struct npt_dispatch_context *ctx,
         PFN_IDXGIObject_GetParent, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIObject_GetParent);
 
-    if (ctx->idxgiobject_dispatch_overrides && ctx->idxgiobject_dispatch_overrides->GetParent) {
+    if (!args._guest_id_ppParent) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgiobject_dispatch_overrides && ctx->idxgiobject_dispatch_overrides->GetParent) {
         args.ret = ctx->idxgiobject_dispatch_overrides->GetParent(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppParent);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppParent && *args.ppParent && !args._guest_id_ppParent) {
+        npt_com_release(*args.ppParent);
+        *args.ppParent = NULL;
     }
 
     /* Register any output COM handles in the context object table so

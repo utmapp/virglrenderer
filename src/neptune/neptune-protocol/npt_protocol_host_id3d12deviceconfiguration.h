@@ -347,25 +347,17 @@ npt_decode_ID3D12DeviceConfiguration_SerializeVersionedRootSignature_args_temp(s
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppResult = _gid;
-        if (_gid) {
-            args->ppResult = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppResult) return;
-            *args->ppResult = NULL;
-        } else {
-            args->ppResult = NULL;
-        }
+        args->ppResult = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppResult) return;
+        *args->ppResult = NULL;
     }
     {
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppError = _gid;
-        if (_gid) {
-            args->ppError = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppError) return;
-            *args->ppError = NULL;
-        } else {
-            args->ppError = NULL;
-        }
+        args->ppError = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppError) return;
+        *args->ppError = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -459,10 +451,25 @@ npt_dispatch_ID3D12DeviceConfiguration_SerializeVersionedRootSignature(struct np
         PFN_ID3D12DeviceConfiguration_SerializeVersionedRootSignature, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12DeviceConfiguration_SerializeVersionedRootSignature);
 
-    if (ctx->id3d12deviceconfiguration_dispatch_overrides && ctx->id3d12deviceconfiguration_dispatch_overrides->SerializeVersionedRootSignature) {
+    if (!args._guest_id_ppResult) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12deviceconfiguration_dispatch_overrides && ctx->id3d12deviceconfiguration_dispatch_overrides->SerializeVersionedRootSignature) {
         args.ret = ctx->id3d12deviceconfiguration_dispatch_overrides->SerializeVersionedRootSignature(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pDesc, args.ppResult, args.ppError);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppResult && *args.ppResult && !args._guest_id_ppResult) {
+        npt_com_release(*args.ppResult);
+        *args.ppResult = NULL;
+    }
+    if (args.ppError && *args.ppError && !args._guest_id_ppError) {
+        npt_com_release(*args.ppError);
+        *args.ppError = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -543,13 +550,9 @@ npt_decode_ID3D12DeviceConfiguration_CreateVersionedRootSignatureDeserializer_ar
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvDeserializer = _gid;
-        if (_gid) {
-            args->ppvDeserializer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvDeserializer) return;
-            *args->ppvDeserializer = NULL;
-        } else {
-            args->ppvDeserializer = NULL;
-        }
+        args->ppvDeserializer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvDeserializer) return;
+        *args->ppvDeserializer = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pBlob > 0 && _cnt_pBlob < (uint64_t)(args->Size)) ||
@@ -647,10 +650,21 @@ npt_dispatch_ID3D12DeviceConfiguration_CreateVersionedRootSignatureDeserializer(
         PFN_ID3D12DeviceConfiguration_CreateVersionedRootSignatureDeserializer, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12DeviceConfiguration_CreateVersionedRootSignatureDeserializer);
 
-    if (ctx->id3d12deviceconfiguration_dispatch_overrides && ctx->id3d12deviceconfiguration_dispatch_overrides->CreateVersionedRootSignatureDeserializer) {
+    if (!args._guest_id_ppvDeserializer) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12deviceconfiguration_dispatch_overrides && ctx->id3d12deviceconfiguration_dispatch_overrides->CreateVersionedRootSignatureDeserializer) {
         args.ret = ctx->id3d12deviceconfiguration_dispatch_overrides->CreateVersionedRootSignatureDeserializer(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pBlob, args.Size, args.riid, args.ppvDeserializer);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvDeserializer && *args.ppvDeserializer && !args._guest_id_ppvDeserializer) {
+        npt_com_release(*args.ppvDeserializer);
+        *args.ppvDeserializer = NULL;
     }
 
     /* Register any output COM handles in the context object table so
@@ -741,13 +755,9 @@ npt_decode_ID3D12DeviceConfiguration1_CreateVersionedRootSignatureDeserializerFr
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppvDeserializer = _gid;
-        if (_gid) {
-            args->ppvDeserializer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppvDeserializer) return;
-            *args->ppvDeserializer = NULL;
-        } else {
-            args->ppvDeserializer = NULL;
-        }
+        args->ppvDeserializer = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppvDeserializer) return;
+        *args->ppvDeserializer = NULL;
     }
     /* A counted array must hold every element the callee walks. */
     if ((_has_cnt_pLibraryBlob > 0 && _cnt_pLibraryBlob < (uint64_t)(args->Size)) ||
@@ -846,10 +856,21 @@ npt_dispatch_ID3D12DeviceConfiguration1_CreateVersionedRootSignatureDeserializer
         PFN_ID3D12DeviceConfiguration1_CreateVersionedRootSignatureDeserializerFromSubobjectInLibrary, npt_com_vtable(args._self),
         NPT_VTBL_ID3D12DeviceConfiguration1_CreateVersionedRootSignatureDeserializerFromSubobjectInLibrary);
 
-    if (ctx->id3d12deviceconfiguration1_dispatch_overrides && ctx->id3d12deviceconfiguration1_dispatch_overrides->CreateVersionedRootSignatureDeserializerFromSubobjectInLibrary) {
+    if (!args._guest_id_ppvDeserializer) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x80004003 /* E_POINTER */;
+    } else if (ctx->id3d12deviceconfiguration1_dispatch_overrides && ctx->id3d12deviceconfiguration1_dispatch_overrides->CreateVersionedRootSignatureDeserializerFromSubobjectInLibrary) {
         args.ret = ctx->id3d12deviceconfiguration1_dispatch_overrides->CreateVersionedRootSignatureDeserializerFromSubobjectInLibrary(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.pLibraryBlob, args.Size, args.RootSignatureSubobjectName, args.riid, args.ppvDeserializer);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppvDeserializer && *args.ppvDeserializer && !args._guest_id_ppvDeserializer) {
+        npt_com_release(*args.ppvDeserializer);
+        *args.ppvDeserializer = NULL;
     }
 
     /* Register any output COM handles in the context object table so

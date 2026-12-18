@@ -44,13 +44,9 @@ npt_decode_IDXGIAdapter_EnumOutputs_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppOutput = _gid;
-        if (_gid) {
-            args->ppOutput = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppOutput) return;
-            *args->ppOutput = NULL;
-        } else {
-            args->ppOutput = NULL;
-        }
+        args->ppOutput = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppOutput) return;
+        *args->ppOutput = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -140,10 +136,21 @@ npt_dispatch_IDXGIAdapter_EnumOutputs(struct npt_dispatch_context *ctx,
         PFN_IDXGIAdapter_EnumOutputs, npt_com_vtable(args._self),
         NPT_VTBL_IDXGIAdapter_EnumOutputs);
 
-    if (ctx->idxgiadapter_dispatch_overrides && ctx->idxgiadapter_dispatch_overrides->EnumOutputs) {
+    if (!args._guest_id_ppOutput) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgiadapter_dispatch_overrides && ctx->idxgiadapter_dispatch_overrides->EnumOutputs) {
         args.ret = ctx->idxgiadapter_dispatch_overrides->EnumOutputs(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.Output, args.ppOutput);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppOutput && *args.ppOutput && !args._guest_id_ppOutput) {
+        npt_com_release(*args.ppOutput);
+        *args.ppOutput = NULL;
     }
 
     /* Register any output COM handles in the context object table so

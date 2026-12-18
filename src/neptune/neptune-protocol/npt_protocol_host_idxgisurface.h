@@ -436,13 +436,9 @@ npt_decode_IDXGISurface2_GetResource_args_temp(struct npt_cs_decoder *dec,
         uint64_t _gid;
         npt_decode_uint64_t(dec, &_gid);
         args->_guest_id_ppParentResource = _gid;
-        if (_gid) {
-            args->ppParentResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
-            if (!args->ppParentResource) return;
-            *args->ppParentResource = NULL;
-        } else {
-            args->ppParentResource = NULL;
-        }
+        args->ppParentResource = npt_cs_decoder_alloc_temp(dec, sizeof(void *));
+        if (!args->ppParentResource) return;
+        *args->ppParentResource = NULL;
     }
     /* Allocate temp storage for output-only parameters */
 
@@ -537,10 +533,21 @@ npt_dispatch_IDXGISurface2_GetResource(struct npt_dispatch_context *ctx,
         PFN_IDXGISurface2_GetResource, npt_com_vtable(args._self),
         NPT_VTBL_IDXGISurface2_GetResource);
 
-    if (ctx->idxgisurface2_dispatch_overrides && ctx->idxgisurface2_dispatch_overrides->GetResource) {
+    if (!args._guest_id_ppParentResource) {
+        /* A required out pointer the guest passed as NULL (id 0). */
+        args.ret = (HRESULT)0x887A0001 /* DXGI_ERROR_INVALID_CALL */;
+    } else if (ctx->idxgisurface2_dispatch_overrides && ctx->idxgisurface2_dispatch_overrides->GetResource) {
         args.ret = ctx->idxgisurface2_dispatch_overrides->GetResource(ctx, &args, _original);
     } else {
         args.ret = _original(args._self, args.riid, args.ppParentResource, args.pSubresourceIndex);
+    }
+
+    /* An out pointer the guest passed as NULL (id 0) still got a slot:
+     * a back end may store through one whatever the API allows.  No id
+     * names what it stored there, so it is released. */
+    if (args.ppParentResource && *args.ppParentResource && !args._guest_id_ppParentResource) {
+        npt_com_release(*args.ppParentResource);
+        *args.ppParentResource = NULL;
     }
 
     /* Register any output COM handles in the context object table so
