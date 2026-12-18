@@ -22,12 +22,13 @@ npt_dispatch_create_heap_from_shmem(struct npt_context *ctx,
                                     struct npt_cs_encoder *enc,
                                     const struct npt_command_header *header);
 
-/* COM_RELEASE hook: if guest_id is a shmem-imported heap, drop the
- * backing resource's pin and complete a deferred zombie
- * munmap.  Must run AFTER the host library released the heap object.
- * Silent no-op for non-heap ids. */
+/* Remove a shared heap import from the table immediately so the ID can be
+ * reused. Drop the backing pin and finish any deferred unmap in
+ * npt_heap12_drop_released only after the backend releases the heap. */
+void *
+npt_heap12_take_released(struct npt_context *ctx, uint64_t guest_id);
 void
-npt_heap12_on_release_object(struct npt_context *ctx, uint64_t guest_id);
+npt_heap12_drop_released(struct npt_context *ctx, void *import);
 
 /* Context teardown: free zombie resources kept alive only by the
  * import table.  Call BEFORE resource_table destruction. */

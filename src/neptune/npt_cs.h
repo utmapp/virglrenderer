@@ -240,6 +240,11 @@ struct npt_cs_desc_heap_entry {
 struct npt_cs_decoder {
    bool *fatal_error;
 
+   /* Odd generations indicate an active command or batch. A generation change
+    * ends the reader's use of borrowed pointers. */
+   atomic_uint cmd_seq;
+   uint32_t cmd_depth;
+
    /* A nonzero object id npt_cs_handle_lookup could not resolve.
     * Decoder-private, unlike fatal_error, which every decoder of the
     * context shares: the generated dispatch absorbs a miss to drop a

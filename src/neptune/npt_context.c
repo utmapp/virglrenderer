@@ -1042,6 +1042,181 @@ npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
                                          false);
 }
 
+/* Dispatch borrows COM pointers until the command returns. Remove the ID from
+ * the table and caches first so later commands cannot acquire it. Defer the
+ * final Release until every decoder active at removal crosses a command
+ * boundary. Idle decoders never delay reclamation, but a blocked backend call
+ * can. */
+struct npt_retire {
+   struct list_head head;
+   void *obj;
+   void *heap_import;
+   uint32_t count;
+   struct {
+      struct npt_cs_decoder *dec;
+      uint32_t seq;
+   } wait[];
+};
+
+static void
+npt_context_retire_now(struct npt_context *ctx, void *obj, void *heap_import)
+{
+   npt_com_release(obj);
+   /* Release the backing pin only after the backend drops the heap import. */
+   npt_heap12_drop_released(ctx, heap_import);
+}
+
+/* Reclaim objects once all relevant decoders have advanced. */
+static void
+npt_context_retire_run(struct npt_context *ctx)
+{
+   struct list_head ready;
+   list_inithead(&ready);
+   mtx_lock(&ctx->deferred_mutex);
+   list_for_each_entry_safe(struct npt_retire, r, &ctx->retires, head) {
+      for (uint32_t i = 0; i < r->count;) {
+         if (atomic_load(&r->wait[i].dec->cmd_seq) != r->wait[i].seq)
+            r->wait[i] = r->wait[--r->count];
+         else
+            i++;
+      }
+      if (!r->count) {
+         list_del(&r->head);
+         list_addtail(&r->head, &ready);
+      }
+   }
+   atomic_store(&ctx->retire_pending, !list_is_empty(&ctx->retires));
+   mtx_unlock(&ctx->deferred_mutex);
+
+   list_for_each_entry_safe(struct npt_retire, r, &ready, head) {
+      list_del(&r->head);
+      npt_context_retire_now(ctx, r->obj, r->heap_import);
+      free(r);
+   }
+}
+
+/* The decoder of the thread this is: a ring's, or else the context's
+ * (the context path, or its teardown, when no command runs). */
+static struct npt_cs_decoder *
+npt_context_current_decoder(struct npt_context *ctx)
+{
+   struct npt_ring *ring = npt_ring_current();
+   return ring ? &ring->decoder : &ctx->decoder;
+}
+
+/* Only other decoders running a command can hold borrowed pointers. */
+static bool
+npt_context_retire_waits(const struct npt_cs_decoder *dec,
+                         const struct npt_cs_decoder *self, uint32_t seq)
+{
+   return dec != self && (seq & 1);
+}
+
+/* Release the final host reference immediately if no other decoder could
+ * still be using the object. */
+static void
+npt_context_retire_object(struct npt_context *ctx, void *obj,
+                          void *heap_import)
+{
+   const struct npt_cs_decoder *self = npt_context_current_decoder(ctx);
+   /* Pair with npt_context_decoder_enter. A decoder either starts after
+    * removal and misses the ID or appears active in this scan. */
+   atomic_thread_fence(memory_order_seq_cst);
+   mtx_lock(&ctx->deferred_mutex);
+   uint32_t busy = 0;
+   for (uint32_t i = 0; i < ctx->decoder_count; i++)
+      busy += npt_context_retire_waits(ctx->decoders[i], self,
+                                       atomic_load(&ctx->decoders[i]->cmd_seq));
+   struct npt_retire *r =
+      busy ? malloc(sizeof(*r) + busy * sizeof(r->wait[0])) : NULL;
+   if (r) {
+      r->obj = obj;
+      r->heap_import = heap_import;
+      r->count = 0;
+      for (uint32_t i = 0; i < ctx->decoder_count; i++) {
+         const uint32_t seq = atomic_load(&ctx->decoders[i]->cmd_seq);
+         if (npt_context_retire_waits(ctx->decoders[i], self, seq) &&
+             r->count < busy) {
+            r->wait[r->count].dec = ctx->decoders[i];
+            r->wait[r->count].seq = seq;
+            r->count++;
+         }
+      }
+      list_addtail(&r->head, &ctx->retires);
+      atomic_store(&ctx->retire_pending, true);
+   }
+   mtx_unlock(&ctx->deferred_mutex);
+
+   if (!busy) {
+      npt_context_retire_now(ctx, obj, heap_import);
+   } else if (!r) {
+      /* Retain the reference if deferral fails. Another thread may still use
+       * it. */
+      npt_log("object table: allocation failed, object reference "
+              "kept");
+   } else {
+      /* A decoder that exited before retire_pending became visible may have
+       * skipped cleanup. Recheck here. */
+      npt_context_retire_run(ctx);
+   }
+}
+
+void
+npt_context_decoder_enter(struct npt_cs_decoder *dec)
+{
+   if (dec->cmd_depth++)
+      return;
+   atomic_fetch_add(&dec->cmd_seq, 1);
+   /* Pair with npt_context_retire_object before the first lookup. */
+   atomic_thread_fence(memory_order_seq_cst);
+}
+
+void
+npt_context_decoder_leave(struct npt_context *ctx, struct npt_cs_decoder *dec)
+{
+   if (--dec->cmd_depth)
+      return;
+   atomic_fetch_add(&dec->cmd_seq, 1);
+   if (atomic_load(&ctx->retire_pending))
+      npt_context_retire_run(ctx);
+}
+
+bool
+npt_context_decoder_register(struct npt_context *ctx,
+                             struct npt_cs_decoder *dec)
+{
+   mtx_lock(&ctx->deferred_mutex);
+   const bool ok = ctx->decoder_count < NPT_CONTEXT_DECODERS_MAX;
+   if (ok)
+      ctx->decoders[ctx->decoder_count++] = dec;
+   mtx_unlock(&ctx->deferred_mutex);
+   return ok;
+}
+
+void
+npt_context_decoder_unregister(struct npt_context *ctx,
+                               struct npt_cs_decoder *dec)
+{
+   mtx_lock(&ctx->deferred_mutex);
+   for (uint32_t i = 0; i < ctx->decoder_count; i++) {
+      if (ctx->decoders[i] == dec) {
+         ctx->decoders[i] = ctx->decoders[--ctx->decoder_count];
+         break;
+      }
+   }
+   /* An inactive decoder cannot hold borrowed pointers. */
+   list_for_each_entry(struct npt_retire, r, &ctx->retires, head) {
+      for (uint32_t i = 0; i < r->count;) {
+         if (r->wait[i].dec == dec)
+            r->wait[i] = r->wait[--r->count];
+         else
+            i++;
+      }
+   }
+   mtx_unlock(&ctx->deferred_mutex);
+   npt_context_retire_run(ctx);
+}
+
 void
 npt_context_release_object(struct npt_context *ctx, uint64_t guest_id)
 {
@@ -1085,13 +1260,15 @@ npt_context_release_object(struct npt_context *ctx, uint64_t guest_id)
     * a freed pointer. */
    npt_feedback_unregister(ctx, guest_id);
 
-   if (!obj)
+   /* Remove the import with its ID because the guest can reuse the ID
+    * immediately. */
+   void *heap_import = npt_heap12_take_released(ctx, guest_id);
+   if (!obj) {
+      npt_heap12_drop_released(ctx, heap_import);
       return;
+   }
 
-   npt_com_release(obj);
-
-   /* Release the backing pin only after the backend drops the heap import. */
-   npt_heap12_on_release_object(ctx, guest_id);
+   npt_context_retire_object(ctx, obj, heap_import);
 }
 
 void *
@@ -1474,6 +1651,9 @@ npt_context_create(uint32_t ctx_id,
       goto err_deferred_mutex;
    }
    list_inithead(&ctx->deferred_releases);
+   list_inithead(&ctx->retires);
+   atomic_store(&ctx->retire_pending, false);
+   ctx->decoder_count = 0;
 
    ctx->object_table =
       _mesa_hash_table_create(NULL, hash_uint64, equal_uint64);
@@ -1491,6 +1671,7 @@ npt_context_create(uint32_t ctx_id,
 
    if (npt_cs_decoder_init(&ctx->decoder, &ctx->cs_fatal_error))
       goto err_decoder;
+   npt_context_decoder_register(ctx, &ctx->decoder);
 
    npt_feedback_init(ctx);
 
@@ -1587,6 +1768,9 @@ npt_context_destroy(struct npt_context *ctx)
       npt_ring_destroy(ring);
       mtx_unlock(&ctx->ring_mutex);
    }
+   /* All decoders have stopped. Drain releases while the backend is still
+    * loaded. */
+   npt_context_decoder_unregister(ctx, &ctx->decoder);
 
    for (uint32_t i = 0; i < ARRAY_SIZE(ctx->sync_queues); i++) {
       if (ctx->sync_queues[i]) {
@@ -1903,6 +2087,7 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
    if (npt_cs_decoder_get_fatal(dec))
       return false;
 
+   npt_context_decoder_enter(dec);
    const uint32_t group = (peek.cmd_type >> 24) & 0xFFu;
 
    if (group == 0) {
@@ -1911,6 +2096,7 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
          npt_log("unhandled transport command: cmd_type=0x%08x",
                  peek.cmd_type);
          npt_cs_decoder_set_fatal(dec);
+         npt_context_decoder_leave(ctx, dec);
          return false;
       }
       /* A matched transport handler may still set fatal; the common
@@ -1925,6 +2111,7 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
    /* Release the descriptor heap references used to validate this command.
     * COM_RELEASE may have invalidated a cached heap. */
    npt_descriptor_command_done(ctx, dispatch->decoder);
+   npt_context_decoder_leave(ctx, dec);
 
    return !npt_cs_decoder_get_fatal(dec);
 }
@@ -1941,6 +2128,7 @@ npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size)
    struct npt_cs_decoder *dec = &ctx->decoder;
    npt_cs_decoder_set_buffer_stream(dec, buffer, size);
 
+   npt_context_decoder_enter(dec);
    while (npt_cs_decoder_has_command(dec)) {
       if (!npt_context_dispatch_one_command(ctx, &ctx->dispatch, dec,
                                             &ctx->encoder)) {
@@ -1951,6 +2139,7 @@ npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size)
          break;
       }
    }
+   npt_context_decoder_leave(ctx, dec);
 
    npt_cs_decoder_reset(dec);
    return true;

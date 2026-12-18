@@ -89,6 +89,9 @@ struct npt_resource {
 
 /* Maximum CPU-signaled D3D11 fences tracked per context. */
 #define NPT_FENCE11_MAX 64
+
+/* Track the context decoder and one decoder per ring thread. */
+#define NPT_CONTEXT_DECODERS_MAX 32
 #define NPT_FENCE11_HELD_MAX 8
 #define NPT_FENCE11_RETRY_NS (250ull * 1000 * 1000)
 
@@ -229,6 +232,12 @@ struct npt_context {
     * time, and runs on the ring thread that settles its last watch. */
    mtx_t deferred_mutex;
    struct list_head deferred_releases;
+   /* Defer final releases until all commands active at removal have
+    * completed. */
+   struct list_head retires;
+   atomic_bool retire_pending;
+   struct npt_cs_decoder *decoders[NPT_CONTEXT_DECODERS_MAX];
+   uint32_t decoder_count;
    /* One generation per decoder lookup-cache slot (npt_cs.h), bumped
     * (release) when an id hashing to that slot leaves the table or
     * changes type; a cache entry is valid only while its slot's
@@ -316,6 +325,23 @@ npt_context_destroy(struct npt_context *ctx);
 
 bool
 npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size);
+
+/* Enter before a command or batch and leave after it. Nested calls share the
+ * outer interval. */
+void
+npt_context_decoder_enter(struct npt_cs_decoder *dec);
+void
+npt_context_decoder_leave(struct npt_context *ctx, struct npt_cs_decoder *dec);
+
+/* Register the context decoder and each ring decoder for the entire command
+ * processing lifetime. Object retirement waits for these decoders. Return
+ * false at NPT_CONTEXT_DECODERS_MAX. */
+bool
+npt_context_decoder_register(struct npt_context *ctx,
+                             struct npt_cs_decoder *dec);
+void
+npt_context_decoder_unregister(struct npt_context *ctx,
+                               struct npt_cs_decoder *dec);
 
 /* Peek one command header, route to transport dispatch (group 0) or
  * the generated protocol dispatcher otherwise.  Shared by context and
