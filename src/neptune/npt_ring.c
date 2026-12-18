@@ -565,6 +565,8 @@ npt_ring_submit_cmd(struct npt_ring *ring,
    }
 
    npt_cs_decoder_set_buffer_stream(dec, buffer, size);
+   /* One batch for the release barrier (npt_context_decoder_enter). */
+   npt_context_decoder_enter(dec);
    const bool prof_enabled = npt_profile_enabled();
    npt_profile_record_read(&ring->profile, (uint32_t)size);
 
@@ -582,6 +584,7 @@ npt_ring_submit_cmd(struct npt_ring *ring,
       if (!npt_context_dispatch_one_command(ring->context, &ring->dispatch,
                                             dec, &ring->encoder)) {
          npt_log("ring_submit_cmd: dispatch failed");
+         npt_context_decoder_leave(ring->context, dec);
          npt_cs_decoder_reset(dec);
          return false;
       }
@@ -634,6 +637,7 @@ npt_ring_submit_cmd(struct npt_ring *ring,
       if (unlikely(ring->cut || !ring->started))
          break;
    }
+   npt_context_decoder_leave(ring->context, dec);
 
    npt_cs_decoder_reset(dec);
    return true;
@@ -704,7 +708,15 @@ npt_ring_thread(void *arg)
    uint64_t unreached_since = 0;
    uint32_t relax_iter = 0;
    int ret = 0;
-   while (ring->started) {
+   /* Before its first command: a release waits out the commands of every
+    * decoder registered (npt_context_retire_object). */
+   const bool registered = npt_context_decoder_register(ctx, &ring->decoder);
+   if (!registered) {
+      npt_log("ring %" PRIu64 ": more decoders than a context keeps",
+              ring->id);
+      ret = -EINVAL;
+   }
+   while (registered && ring->started) {
 #if defined(__APPLE__)
       if (unlikely(!ring->qos_utility) &&
           atomic_load_explicit(&ctx->multi_ring, memory_order_acquire)) {
@@ -923,6 +935,8 @@ npt_ring_thread(void *arg)
    mtx_unlock(&ring->mutex);
    npt_ring_drain_jobs(ring);
 
+   if (registered)
+      npt_context_decoder_unregister(ctx, &ring->decoder);
    return ret;
 }
 

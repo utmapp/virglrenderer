@@ -93,6 +93,10 @@ struct npt_resource {
  * older clock), and how soon a raise the back end could not complete is
  * tried again. */
 #define NPT_FENCE11_MAX 64
+
+/* The decoders a context runs commands on: its own and one per ring
+ * thread, of which there are at most NPT_RING_LIVE_MAX (16) at once. */
+#define NPT_CONTEXT_DECODERS_MAX 32
 #define NPT_FENCE11_HELD_MAX 8
 #define NPT_FENCE11_RETRY_NS (250ull * 1000 * 1000)
 
@@ -242,6 +246,14 @@ struct npt_context {
     * time, and runs on the ring thread that settles its last watch. */
    mtx_t deferred_mutex;
    struct list_head deferred_releases;
+   /* Host objects the guest released while a decoder was inside a
+    * command, released once every such decoder has left it
+    * (npt_context_retire_object); and the decoders that run commands --
+    * the context's and each ring thread's.  Under deferred_mutex. */
+   struct list_head retires;
+   atomic_bool retire_pending;
+   struct npt_cs_decoder *decoders[NPT_CONTEXT_DECODERS_MAX];
+   uint32_t decoder_count;
    /* One generation per decoder lookup-cache slot (npt_cs.h), bumped
     * (release) when an id hashing to that slot leaves the table or
     * changes type; a cache entry is valid only while its slot's
@@ -339,6 +351,25 @@ npt_context_destroy(struct npt_context *ctx);
 
 bool
 npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size);
+
+/* A decoder enters before it runs a command, or a batch of them, and
+ * leaves after; nested pairs count once.  Between the two, a host object
+ * the guest releases on another thread stays alive: a call this decoder
+ * looked it up for may still use it (npt_context_retire_object). */
+void
+npt_context_decoder_enter(struct npt_cs_decoder *dec);
+void
+npt_context_decoder_leave(struct npt_context *ctx, struct npt_cs_decoder *dec);
+
+/* The decoders whose commands npt_context_retire_object waits out: the
+ * context's own and each ring thread's, from before its first command to
+ * after its last.  False when NPT_CONTEXT_DECODERS_MAX are registered. */
+bool
+npt_context_decoder_register(struct npt_context *ctx,
+                             struct npt_cs_decoder *dec);
+void
+npt_context_decoder_unregister(struct npt_context *ctx,
+                               struct npt_cs_decoder *dec);
 
 /* Peek one command header, route to transport dispatch (group 0) or
  * the generated protocol dispatcher otherwise.  Shared by context and

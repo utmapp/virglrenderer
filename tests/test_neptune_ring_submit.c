@@ -3351,6 +3351,54 @@ register_counted(struct rig *r)
    counted_releases = 0;
 }
 
+/* An object a ring is inside a back-end call on, which the guest releases
+ * from the context path meanwhile: the host's last reference goes only
+ * once the call has returned (before: at once, under the call). */
+static void *held_vtbl[64];
+static struct { void **vtbl; } held_output = { held_vtbl };
+enum { HELD_OUTPUT_ID = 0x604 };
+
+static int
+test_release_while_a_ring_calls_the_object(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   drain_objects(&r);
+   npt_context_register_object(r.ctx, DRAIN_DEVICE_ID, &drain_device,
+                               NPT_OBJECT_TYPE_ID3D11DEVICE);
+   memcpy(held_vtbl, block_vtbl, sizeof(held_vtbl));
+   held_vtbl[1] = (void *)counted_add_ref;
+   held_vtbl[2] = (void *)counted_release;
+   npt_context_register_object(r.ctx, HELD_OUTPUT_ID, &held_output,
+                               NPT_OBJECT_TYPE_IDXGIOUTPUT);
+   counted_releases = 0;
+
+   const struct take_cmd call = take_cmd(HELD_OUTPUT_ID, DRAIN_DEVICE_ID);
+   EXPECT(rig_record(&r, &r.ring, &call, sizeof(call)));
+   for (int i = 0; i < 1000 && !blocked; i++)
+      usleep(1000);
+   EXPECT(blocked);
+
+   struct npt_command_header rel;
+   memset(&rel, 0, sizeof(rel));
+   rel.cmd_type = NPT_TRANSPORT_CMD_TYPE(NPT_TRANSPORT_SUBGROUP_COM,
+                                         NPT_TRANSPORT_COM_RELEASE);
+   rel.object_id = HELD_OUTPUT_ID;
+   rel.cmd_size = sizeof(rel);
+   EXPECT(npt_context_submit_cmd(r.ctx, &rel, sizeof(rel)));
+   usleep(50000);
+   EXPECT(counted_releases == 0);
+
+   unblock_take_ownership();
+   EXPECT(rig_drained(&r));
+   for (int i = 0; i < 1000 && counted_releases < 1; i++)
+      usleep(1000);
+   EXPECT(counted_releases == 1);
+   EXPECT(!r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
 /* A release ordered after a busy peer reaching a position the guest
  * published there and then took back: the tail moves back below it while
  * the release waits, and the peer, let go, idles short of it.  The context
@@ -3497,6 +3545,7 @@ main(void)
    RUN(test_destroy_ring_held_for_a_virtqueue_seqno);
    RUN(test_destroy_cuts_an_executed_stream);
    RUN(test_destroy_cuts_a_submission_waiting_on_a_peer);
+   RUN(test_release_while_a_ring_calls_the_object);
    RUN(test_release_for_a_position_taken_back);
    RUN(test_context_destroyed_while_a_release_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);

@@ -258,11 +258,11 @@ npt_heap12_drop_import(struct npt_context *ctx, struct npt_heap_import *imp)
    free(imp);
 }
 
-void
-npt_heap12_on_release_object(struct npt_context *ctx, uint64_t guest_id)
+void *
+npt_heap12_take_released(struct npt_context *ctx, uint64_t guest_id)
 {
    if (!guest_id || !ctx->heap_import_table)
-      return;
+      return NULL;
 
    mtx_lock(&ctx->heap_import_mutex);
    struct hash_entry *entry =
@@ -271,11 +271,14 @@ npt_heap12_on_release_object(struct npt_context *ctx, uint64_t guest_id)
    if (entry)
       _mesa_hash_table_remove(ctx->heap_import_table, entry);
    mtx_unlock(&ctx->heap_import_mutex);
+   return imp;
+}
 
-   if (!imp)
-      return;
-
-   npt_heap12_drop_import(ctx, imp);
+void
+npt_heap12_drop_released(struct npt_context *ctx, void *import)
+{
+   if (import)
+      npt_heap12_drop_import(ctx, import);
 }
 
 void

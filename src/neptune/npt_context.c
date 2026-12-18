@@ -1065,6 +1065,192 @@ npt_context_lookup_object_as_any(struct npt_context *ctx, uint64_t id,
                                          false);
 }
 
+/* == Releases a decoder may still be using ================================
+ * The guest releases an object on one thread -- the context path, or any
+ * ring -- while another may be inside a call it looked the object up for:
+ * calls hold no reference of their own, and a guest that releases out of
+ * order would have the host library free the object under the call.  So
+ * the last host reference goes only once every decoder that was inside a
+ * command when the id left the table has left it: none can find the id
+ * after that (the table and every lookup cache lose it first), and what a
+ * command looked up it uses only until its end.  A command that waits
+ * long (a peer ring, a back-end call) holds the releases made meanwhile;
+ * a decoder that runs no command holds none. */
+struct npt_retire {
+   struct list_head head;
+   void *obj;
+   void *heap_import;
+   uint32_t count;
+   struct {
+      struct npt_cs_decoder *dec;
+      uint32_t seq;
+   } wait[];
+};
+
+static void
+npt_context_retire_now(struct npt_context *ctx, void *obj, void *heap_import)
+{
+   npt_com_release(obj);
+   /* Only after the host library dropped the heap, and with it the
+    * import: releasing the pin can complete a deferred munmap. */
+   npt_heap12_drop_released(ctx, heap_import);
+}
+
+/* Release what no decoder waits out any more. */
+static void
+npt_context_retire_run(struct npt_context *ctx)
+{
+   struct list_head ready;
+   list_inithead(&ready);
+   mtx_lock(&ctx->deferred_mutex);
+   list_for_each_entry_safe(struct npt_retire, r, &ctx->retires, head) {
+      for (uint32_t i = 0; i < r->count;) {
+         if (atomic_load(&r->wait[i].dec->cmd_seq) != r->wait[i].seq)
+            r->wait[i] = r->wait[--r->count];
+         else
+            i++;
+      }
+      if (!r->count) {
+         list_del(&r->head);
+         list_addtail(&r->head, &ready);
+      }
+   }
+   atomic_store(&ctx->retire_pending, !list_is_empty(&ctx->retires));
+   mtx_unlock(&ctx->deferred_mutex);
+
+   list_for_each_entry_safe(struct npt_retire, r, &ready, head) {
+      list_del(&r->head);
+      npt_context_retire_now(ctx, r->obj, r->heap_import);
+      free(r);
+   }
+}
+
+/* The decoder of the thread this is: a ring's, or else the context's
+ * (the context path, or its teardown, when no command runs). */
+static struct npt_cs_decoder *
+npt_context_current_decoder(struct npt_context *ctx)
+{
+   struct npt_ring *ring = npt_ring_current();
+   return ring ? &ring->decoder : &ctx->decoder;
+}
+
+/* Whether a release waits for `dec`: inside a command, and not the
+ * releasing thread's own -- the release is its current command, and what
+ * its earlier ones looked up they no longer use. */
+static bool
+npt_context_retire_waits(const struct npt_cs_decoder *dec,
+                         const struct npt_cs_decoder *self, uint32_t seq)
+{
+   return dec != self && (seq & 1);
+}
+
+/* The guest's last host reference to `obj`, whose id has left the table:
+ * released now when no other decoder is inside a command, else once each
+ * one that is has left it. */
+static void
+npt_context_retire_object(struct npt_context *ctx, void *obj,
+                          void *heap_import)
+{
+   const struct npt_cs_decoder *self = npt_context_current_decoder(ctx);
+   /* Pairs with npt_context_decoder_enter: either the decoder's command
+    * began after the id left the table and cannot find it, or it is seen
+    * inside its command here. */
+   atomic_thread_fence(memory_order_seq_cst);
+   mtx_lock(&ctx->deferred_mutex);
+   uint32_t busy = 0;
+   for (uint32_t i = 0; i < ctx->decoder_count; i++)
+      busy += npt_context_retire_waits(ctx->decoders[i], self,
+                                       atomic_load(&ctx->decoders[i]->cmd_seq));
+   struct npt_retire *r =
+      busy ? malloc(sizeof(*r) + busy * sizeof(r->wait[0])) : NULL;
+   if (r) {
+      r->obj = obj;
+      r->heap_import = heap_import;
+      r->count = 0;
+      for (uint32_t i = 0; i < ctx->decoder_count; i++) {
+         const uint32_t seq = atomic_load(&ctx->decoders[i]->cmd_seq);
+         if (npt_context_retire_waits(ctx->decoders[i], self, seq) &&
+             r->count < busy) {
+            r->wait[r->count].dec = ctx->decoders[i];
+            r->wait[r->count].seq = seq;
+            r->count++;
+         }
+      }
+      list_addtail(&r->head, &ctx->retires);
+      atomic_store(&ctx->retire_pending, true);
+   }
+   mtx_unlock(&ctx->deferred_mutex);
+
+   if (!busy) {
+      npt_context_retire_now(ctx, obj, heap_import);
+   } else if (!r) {
+      /* Kept rather than freed under a call: a leaked reference. */
+      npt_log("object table: no memory to defer a release; the object is "
+              "kept");
+   } else {
+      /* A decoder that left before retire_pending was set did not look:
+       * whatever it waited out is released here. */
+      npt_context_retire_run(ctx);
+   }
+}
+
+void
+npt_context_decoder_enter(struct npt_cs_decoder *dec)
+{
+   if (dec->cmd_depth++)
+      return;
+   atomic_fetch_add(&dec->cmd_seq, 1);
+   /* Before the command's first lookup: pairs with the fence in
+    * npt_context_retire_object. */
+   atomic_thread_fence(memory_order_seq_cst);
+}
+
+void
+npt_context_decoder_leave(struct npt_context *ctx, struct npt_cs_decoder *dec)
+{
+   if (--dec->cmd_depth)
+      return;
+   atomic_fetch_add(&dec->cmd_seq, 1);
+   if (atomic_load(&ctx->retire_pending))
+      npt_context_retire_run(ctx);
+}
+
+bool
+npt_context_decoder_register(struct npt_context *ctx,
+                             struct npt_cs_decoder *dec)
+{
+   mtx_lock(&ctx->deferred_mutex);
+   const bool ok = ctx->decoder_count < NPT_CONTEXT_DECODERS_MAX;
+   if (ok)
+      ctx->decoders[ctx->decoder_count++] = dec;
+   mtx_unlock(&ctx->deferred_mutex);
+   return ok;
+}
+
+void
+npt_context_decoder_unregister(struct npt_context *ctx,
+                               struct npt_cs_decoder *dec)
+{
+   mtx_lock(&ctx->deferred_mutex);
+   for (uint32_t i = 0; i < ctx->decoder_count; i++) {
+      if (ctx->decoders[i] == dec) {
+         ctx->decoders[i] = ctx->decoders[--ctx->decoder_count];
+         break;
+      }
+   }
+   /* It runs no command any more: nothing waits for it. */
+   list_for_each_entry(struct npt_retire, r, &ctx->retires, head) {
+      for (uint32_t i = 0; i < r->count;) {
+         if (r->wait[i].dec == dec)
+            r->wait[i] = r->wait[--r->count];
+         else
+            i++;
+      }
+   }
+   mtx_unlock(&ctx->deferred_mutex);
+   npt_context_retire_run(ctx);
+}
+
 void
 npt_context_release_object(struct npt_context *ctx, uint64_t guest_id)
 {
@@ -1108,14 +1294,15 @@ npt_context_release_object(struct npt_context *ctx, uint64_t guest_id)
     * a freed pointer. */
    npt_feedback_unregister(ctx, guest_id);
 
-   if (!obj)
+   /* Out of the import table now, as the id is out of the object table:
+    * the guest may reuse it at once. */
+   void *heap_import = npt_heap12_take_released(ctx, guest_id);
+   if (!obj) {
+      npt_heap12_drop_released(ctx, heap_import);
       return;
+   }
 
-   npt_com_release(obj);
-
-   /* Only after the host library dropped the heap, and with it the
-    * import: releasing the pin can complete a deferred munmap. */
-   npt_heap12_on_release_object(ctx, guest_id);
+   npt_context_retire_object(ctx, obj, heap_import);
 }
 
 void *
@@ -1518,6 +1705,9 @@ npt_context_create(uint32_t ctx_id,
       goto err_deferred_mutex;
    }
    list_inithead(&ctx->deferred_releases);
+   list_inithead(&ctx->retires);
+   atomic_store(&ctx->retire_pending, false);
+   ctx->decoder_count = 0;
 
    ctx->object_table =
       _mesa_hash_table_create(NULL, hash_uint64, equal_uint64);
@@ -1535,6 +1725,7 @@ npt_context_create(uint32_t ctx_id,
 
    if (npt_cs_decoder_init(&ctx->decoder, &ctx->cs_fatal_error))
       goto err_decoder;
+   npt_context_decoder_register(ctx, &ctx->decoder);
 
    npt_feedback_init(ctx);
 
@@ -1634,6 +1825,9 @@ npt_context_destroy(struct npt_context *ctx)
       npt_ring_destroy(ring);
       mtx_unlock(&ctx->ring_mutex);
    }
+   /* No decoder runs a command now: what the guest released while one did
+    * goes, while the back end's objects are all there. */
+   npt_context_decoder_unregister(ctx, &ctx->decoder);
 
    for (uint32_t i = 0; i < ARRAY_SIZE(ctx->sync_queues); i++) {
       if (ctx->sync_queues[i]) {
@@ -1953,6 +2147,7 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
    if (npt_cs_decoder_get_fatal(dec))
       return false;
 
+   npt_context_decoder_enter(dec);
    const uint32_t group = (peek.cmd_type >> 24) & 0xFFu;
 
    if (group == 0) {
@@ -1961,6 +2156,7 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
          npt_log("unhandled transport command: cmd_type=0x%08x",
                  peek.cmd_type);
          npt_cs_decoder_set_fatal(dec);
+         npt_context_decoder_leave(ctx, dec);
          return false;
       }
       /* A matched transport handler may still set fatal; the common
@@ -1976,6 +2172,7 @@ npt_context_dispatch_one_command(struct npt_context *ctx,
     * checked in; and a transport command (a COM_RELEASE among them) may
     * have dropped one this decoder still holds. */
    npt_descriptor_command_done(ctx, dispatch->decoder);
+   npt_context_decoder_leave(ctx, dec);
 
    return !npt_cs_decoder_get_fatal(dec);
 }
@@ -1997,6 +2194,7 @@ npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size)
    struct npt_cs_decoder *dec = &ctx->decoder;
    npt_cs_decoder_set_buffer_stream(dec, buffer, size);
 
+   npt_context_decoder_enter(dec);
    while (npt_cs_decoder_has_command(dec)) {
       if (!npt_context_dispatch_one_command(ctx, &ctx->dispatch, dec,
                                             &ctx->encoder)) {
@@ -2007,6 +2205,7 @@ npt_context_submit_cmd(struct npt_context *ctx, const void *buffer, size_t size)
          break;
       }
    }
+   npt_context_decoder_leave(ctx, dec);
 
    npt_cs_decoder_reset(dec);
    return true;

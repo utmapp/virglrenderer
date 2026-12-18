@@ -260,6 +260,14 @@ struct npt_cs_desc_heap_entry {
 struct npt_cs_decoder {
    bool *fatal_error;
 
+   /* Odd while the decoder runs a command (or a batch of them): a host
+    * object the guest releases meanwhile may be in use by it, and is
+    * released only once this moves (npt_context_retire_object).
+    * `cmd_depth` nests a command stream's commands inside the command
+    * that executes it; decoder-thread private. */
+   atomic_uint cmd_seq;
+   uint32_t cmd_depth;
+
    /* A nonzero object id npt_cs_handle_lookup could not resolve.
     * Decoder-private, unlike fatal_error, which every decoder of the
     * context shares: the generated dispatch absorbs a miss to drop a
