@@ -676,6 +676,24 @@ test_released_heap_takes_no_handles(void)
    return 0;
 }
 
+/* A heap made under an id the guest still holds for another object is
+ * released as the context goes fatal; its range goes with it, so no handle
+ * a ring was already decoding reaches the freed descriptors. */
+static int
+test_heap_under_a_held_id_leaves_no_range(void)
+{
+   struct npt_context *ctx = make_context();
+   EXPECT(ctx);
+   const uint32_t heaps = ctx->descriptor_heaps.count;
+   EXPECT(create_heap_node(ctx, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, RTV_COUNT,
+                           DEVICE_ID, &NPT_IID_ID3D12DescriptorHeap, 2));
+   EXPECT(ctx->cs_fatal_error);
+   EXPECT(extra_heap[1].refs == 0);
+   EXPECT(ctx->descriptor_heaps.count == heaps);
+   npt_context_destroy(ctx);
+   return 0;
+}
+
 /* A heap made as an interface it derives from, or as one the IID table
  * does not know, is a heap all the same: its handles go with its last
  * registration. */
@@ -889,6 +907,7 @@ main(void)
    RUN(test_heap_released_during_a_call_outlives_it);
    RUN(test_decoder_keeps_no_heap_alive);
    RUN(test_heap_made_as_a_base_interface_is_forgotten);
+   RUN(test_heap_under_a_held_id_leaves_no_range);
    RUN(test_heaps_pushed_out_of_the_cache_are_let_go);
    RUN(test_heap_pushed_out_mid_command_outlives_the_call);
    RUN(test_com_release_lets_go_of_a_cached_heap);

@@ -396,6 +396,24 @@ npt_object_upgrade_type_locked(struct npt_context *ctx, struct npt_object *e,
    }
 }
 
+/* Caller holds object_mutex.  Whether `obj` (of COM identity `identity`)
+ * may be registered again under the id of `e`: only as the same object.
+ * An id the guest gives another object while it still holds it would have
+ * the entry's type raised over a pointer of the first object -- calls
+ * through the new type's slots on an object without them -- so it makes
+ * the context fatal. */
+static bool
+npt_object_reuse_ok_locked(struct npt_context *ctx, struct npt_object *e,
+                           void *obj, void *identity)
+{
+   if (e->host_ptr == obj || e->identity == identity)
+      return true;
+   npt_log("object table: id 0x%016" PRIx64 " the guest still holds named "
+           "for another object; the context is fatal", e->id);
+   ctx->cs_fatal_error = true;
+   return false;
+}
+
 /* Caller holds object_mutex.  Inserts a new id for `obj`. */
 static struct npt_object *
 npt_object_insert_locked(struct npt_context *ctx, uint64_t id, void *obj,
@@ -431,11 +449,21 @@ npt_context_register_object(struct npt_context *ctx,
 
    mtx_lock(&ctx->object_mutex);
    struct hash_entry *entry = _mesa_hash_table_search(ctx->object_table, &id);
-   if (entry)
-      npt_object_upgrade_type_locked(ctx, entry->data, type);
-   else
+   struct npt_object *e = entry ? entry->data : NULL;
+   const bool taken = e && !npt_object_reuse_ok_locked(ctx, e, obj, identity);
+   if (e && !taken && e->host_ptr == obj)
+      npt_object_upgrade_type_locked(ctx, e, type);
+   else if (!e)
       npt_object_insert_locked(ctx, id, obj, identity, type);
+   /* A descriptor heap is recorded as it is made (npt_descriptor.h); one
+    * released here unregistered would leave its range to handles into
+    * freed descriptors.  An object the context knows under another id
+    * keeps its record. */
+   if (taken && !npt_identity_find_locked(ctx, identity))
+      npt_descriptor_heap_forget(ctx, identity);
    mtx_unlock(&ctx->object_mutex);
+   if (taken)
+      npt_com_release(obj);
 }
 
 /* Caller holds object_mutex.  The id already registered for `ident`'s
@@ -500,10 +528,16 @@ npt_context_register_canonical_as(struct npt_context *ctx,
    mtx_lock(&ctx->object_mutex);
    struct hash_entry *entry = _mesa_hash_table_search(ctx->object_table, &id);
    struct npt_object *e = entry ? entry->data : NULL;
+   if (e && !npt_object_reuse_ok_locked(ctx, e, obj, identity)) {
+      mtx_unlock(&ctx->object_mutex);
+      npt_com_release(obj);
+      return;
+   }
    if (e) {
       /* The guest reused an id it still holds: another registration of
        * it. */
-      npt_object_upgrade_type_locked(ctx, e, type);
+      if (e->host_ptr == obj)
+         npt_object_upgrade_type_locked(ctx, e, type);
       e->regs++;
    } else {
       struct npt_identity *ident = npt_identity_find_locked(ctx, identity);
