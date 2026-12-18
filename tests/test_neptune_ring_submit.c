@@ -3399,6 +3399,33 @@ test_release_while_a_ring_calls_the_object(void)
    return 0;
 }
 
+/* A ring submission whose command sets a reply stream of its own: the
+ * stream would be a resource nothing pins while the job answers into it,
+ * so the context is fatal and the submission's fence says FATAL (before:
+ * the stream was taken). */
+static int
+test_submission_sets_no_reply_stream(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   struct npt_cmd_set_reply_stream set;
+   memset(&set, 0, sizeof(set));
+   set.header.cmd_type = NPT_TRANSPORT_CMD_TYPE(
+      NPT_TRANSPORT_SUBGROUP_CORE, NPT_TRANSPORT_CORE_SET_REPLY_STREAM);
+   set.header.cmd_size = sizeof(set);
+   set.res_id = RES_ID;
+   set.offset = STREAM_OFF;
+   set.size = 64;
+   EXPECT(rig_submit(&r, r.ring.tail, 1, &set, sizeof(set)));
+   EXPECT(npt_context_submit_fence(r.ctx, 1, 9));
+   EXPECT(wait_retired(1));
+   EXPECT(was_retired(0, 1, 9));
+   EXPECT(was_retired_fatal(0));
+   EXPECT(r.ctx->cs_fatal_error);
+   rig_fini(&r);
+   return 0;
+}
+
 /* A release ordered after a busy peer reaching a position the guest
  * published there and then took back: the tail moves back below it while
  * the release waits, and the peer, let go, idles short of it.  The context
@@ -3546,6 +3573,7 @@ main(void)
    RUN(test_destroy_cuts_an_executed_stream);
    RUN(test_destroy_cuts_a_submission_waiting_on_a_peer);
    RUN(test_release_while_a_ring_calls_the_object);
+   RUN(test_submission_sets_no_reply_stream);
    RUN(test_release_for_a_position_taken_back);
    RUN(test_context_destroyed_while_a_release_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
