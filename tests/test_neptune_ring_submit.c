@@ -3305,6 +3305,31 @@ test_submission_sets_no_reply_stream(void)
 static void *other_vtbl[8];
 static struct { void **vtbl; } other_obj = { other_vtbl };
 
+static int
+test_id_given_to_another_object(void)
+{
+   struct rig r;
+   EXPECT(rig_init(&r));
+   register_counted(&r);
+   other_vtbl[0] = (void *)output_query_interface;
+   other_vtbl[1] = (void *)counted_add_ref;
+   other_vtbl[2] = (void *)counted_release;
+   npt_context_register_object(r.ctx, COUNTED_ID + 1, &other_obj,
+                               NPT_OBJECT_TYPE_IUNKNOWN);
+   counted_releases = 0;
+   npt_context_register_object(r.ctx, COUNTED_ID + 1, &counted_obj,
+                               NPT_OBJECT_TYPE_IDXGIOUTPUT);
+   EXPECT(r.ctx->cs_fatal_error);
+   /* Not an IDXGIOutput over the first object's pointer. */
+   EXPECT(npt_context_lookup_object_as(r.ctx, COUNTED_ID + 1,
+                                       NPT_OBJECT_TYPE_IDXGIOUTPUT) !=
+          (void *)&other_obj);
+   /* Its identity asked for, and its reference let go of. */
+   EXPECT(counted_releases == 2);
+   rig_fini(&r);
+   return 0;
+}
+
 /* Repeat the tail rollback with a deferred release. */
 static int
 test_release_for_a_position_taken_back(void)
@@ -3449,6 +3474,7 @@ main(void)
    RUN(test_destroy_cuts_a_submission_waiting_on_a_peer);
    RUN(test_release_while_a_ring_calls_the_object);
    RUN(test_submission_sets_no_reply_stream);
+   RUN(test_id_given_to_another_object);
    RUN(test_release_for_a_position_taken_back);
    RUN(test_context_destroyed_while_a_release_waits);
    fprintf(stderr, "%d/%d tests passed\n", tests_run - tests_failed, tests_run);
