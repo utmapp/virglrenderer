@@ -527,11 +527,9 @@ npt_async_create_execute(struct npt_context *ctx, struct npt_async_create *job)
    mtx_lock(&ctx->object_mutex);
    struct hash_entry *entry =
       _mesa_hash_table_search(ctx->object_table, &job->guest_id);
-   /* Every path that removes an id settles it first, so the entry is
-    * still there and still ours. */
    struct npt_object *e = entry ? entry->data : NULL;
-   assert(e && e->pending == job);
-   if (e) {
+   /* Release may have removed the id and another Create may own it now. */
+   if (e && e->pending == job) {
       e->pending = NULL;
       if (obj) {
          e->host_ptr = obj;
@@ -893,13 +891,12 @@ npt_context_release_object(struct npt_context *ctx, uint64_t guest_id)
    mtx_lock(&ctx->object_mutex);
    struct hash_entry *entry =
       _mesa_hash_table_search(ctx->object_table, &guest_id);
-   struct npt_object *e =
-      npt_context_settle_locked(ctx, entry ? entry->data : NULL);
-   if (!e) {
+   if (!entry) {
       mtx_unlock(&ctx->object_mutex);
       return;
    }
-   entry = _mesa_hash_table_search(ctx->object_table, &guest_id);
+   /* A pending Create owns its inputs and drops an unclaimed result. */
+   struct npt_object *e = entry->data;
    void *obj = e->host_ptr;
    if (obj && e->regs > 1) {
       /* A surplus registration: the id stays, with the state keyed by
