@@ -278,21 +278,28 @@ test_failed_create_is_a_miss(void)
 }
 
 static int
-test_release_waits_for_pending(void)
+test_release_while_create_runs(void)
 {
    struct npt_context *ctx = make_context();
-   struct fake_obj obj;
+   struct fake_obj obj, replacement;
    fake_init(&obj);
+   fake_init(&replacement);
    struct gate gate;
    gate_init(&gate);
 
    EXPECT(npt_context_create_async(ctx, &test_job_new(13, &obj, &gate)->base));
    wait_started(1);
-   gate_open(&gate);
    npt_context_release_object(ctx, 13);
-   EXPECT(atomic_load(&jobs_ran) == 1);
-   EXPECT(atomic_load(&obj.refs) == 0);
 
+   /* Reuse the id before the first job can publish its result. */
+   EXPECT(npt_context_create_async(ctx, &test_job_new(13, &replacement, NULL)->base));
+   gate_open(&gate);
+   while (atomic_load(&jobs_destroyed) < 2)
+      usleep(1000);
+   EXPECT(atomic_load(&obj.refs) == 0);
+   EXPECT(npt_context_lookup_object(ctx, NULL, 13, TYPE) == &replacement);
+   npt_context_release_object(ctx, 13);
+   EXPECT(atomic_load(&replacement.refs) == 0);
    npt_context_destroy(ctx);
    return 1;
 }
@@ -315,6 +322,9 @@ test_waiting_use_runs_queued_job(void)
    }
    wait_started(NPT_ASYNC_CREATE_THREADS);
 
+   /* Release leaves the job queued. Only a lookup needs a result. */
+   EXPECT(npt_context_create_async(ctx, &test_job_new(201, NULL, NULL)->base));
+   npt_context_release_object(ctx, 201);
    EXPECT(npt_context_create_async(ctx, &test_job_new(200, &obj, NULL)->base));
    EXPECT(npt_context_lookup_object(ctx, NULL, 200, TYPE) == &obj);
    /* Only the held workers have started, so it ran here. */
@@ -324,7 +334,7 @@ test_waiting_use_runs_queued_job(void)
    for (int i = 0; i < NPT_ASYNC_CREATE_THREADS; i++)
       EXPECT(npt_context_lookup_object(ctx, NULL, 100 + i, TYPE) == &held[i]);
    npt_context_destroy(ctx);
-   EXPECT(atomic_load(&jobs_destroyed) == NPT_ASYNC_CREATE_THREADS + 1);
+   EXPECT(atomic_load(&jobs_destroyed) == NPT_ASYNC_CREATE_THREADS + 2);
    return 1;
 }
 
@@ -393,7 +403,7 @@ main(void)
    RUN_TEST(test_lookup_sees_created_object);
    RUN_TEST(test_lookup_waits_for_running_job);
    RUN_TEST(test_failed_create_is_a_miss);
-   RUN_TEST(test_release_waits_for_pending);
+   RUN_TEST(test_release_while_create_runs);
    RUN_TEST(test_waiting_use_runs_queued_job);
    RUN_TEST(test_teardown_with_queued_jobs);
    RUN_TEST(test_registered_id_is_refused);
