@@ -567,6 +567,13 @@ vkr_dispatch_vkWaitSemaphoreResourceMESA(
    struct vn_device_proc_table *vk = &dev->proc_table;
    int fd = -1;
 
+   /* there is no entry point unless the guest has enabled the extension */
+   if (!vk->GetSemaphoreFdKHR || !args->semaphore) {
+      vkr_log("semaphore cannot be exported to a sync fd");
+      vkr_context_set_fatal(ctx);
+      return;
+   }
+
    vn_replace_vkWaitSemaphoreResourceMESA_args_handle(args);
 
    const VkSemaphoreGetFdInfoKHR info = {
@@ -594,12 +601,18 @@ vkr_dispatch_vkImportSemaphoreResourceMESA(
    struct vkr_device *dev = vkr_device_from_handle(args->device);
    struct vn_device_proc_table *vk = &dev->proc_table;
 
-   vn_replace_vkImportSemaphoreResourceMESA_args_handle(args);
-
    const VkImportSemaphoreResourceInfoMESA *res_info = args->pImportSemaphoreResourceInfo;
 
-   /* resourceId 0 is for importing a signaled payload to sync_fd fence */
-   assert(!res_info->resourceId);
+   /* resourceId 0 is for importing a signaled payload to sync_fd fence, and
+    * there is no entry point unless the guest has enabled the extension
+    */
+   if (!vk->ImportSemaphoreFdKHR || !res_info->semaphore || res_info->resourceId) {
+      vkr_log("semaphore cannot be imported from a sync fd");
+      vkr_context_set_fatal(ctx);
+      return;
+   }
+
+   vn_replace_vkImportSemaphoreResourceMESA_args_handle(args);
 
    const VkImportSemaphoreFdInfoKHR import_info = {
       .sType = VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR,
