@@ -337,7 +337,15 @@ vkr_context_create_resource_from_device_memory(struct vkr_context *ctx,
     * - vkGetMemoryFdPropertiesKHR for dma_buf fd properties query
     */
    int res_fd = -1;
-   if (mem->might_export) {
+   enum virgl_resource_fd_type res_fd_type = blob.type;
+   if (blob.type == VIRGL_RESOURCE_FD_SHM) {
+      /* A shm vkr_resource is one this context has mapped, for guest commands
+       * to be read from and replies to be written to.  The shm behind a device
+       * memory is mapped by the device memory alone and cannot be imported, so
+       * the resource has no mapping and needs no fd.
+       */
+      res_fd_type = VIRGL_RESOURCE_FD_INVALID;
+   } else if (mem->might_export) {
       res_fd = os_dupfd_cloexec(blob.u.fd);
       if (res_fd < 0) {
          close(blob.u.fd);
@@ -345,7 +353,7 @@ vkr_context_create_resource_from_device_memory(struct vkr_context *ctx,
       }
    }
 
-   if (!vkr_context_import_resource_internal(ctx, res_id, blob_size, blob.type, res_fd,
+   if (!vkr_context_import_resource_internal(ctx, res_id, blob_size, res_fd_type, res_fd,
                                              NULL)) {
       if (res_fd >= 0)
          close(res_fd);
