@@ -41,6 +41,9 @@ struct proxy_context {
     * from the submit_fence caller thread. */
    int fence_socket_fd;
 
+   /* Worker endpoint retained until acknowledgement, or -1. */
+   int fence_socket_peer_fd;
+
    /* this tracks resources early attached in get_blob */
    struct hash_table *resource_table;
 

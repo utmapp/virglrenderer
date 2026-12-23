@@ -77,6 +77,10 @@ render_context_fence_thread(void *arg)
 
    u_thread_setname("virgl-fence");
 
+   /* Acknowledge receipt so the proxy can close its duplicate. */
+   const uint8_t arrived = 1;
+   send(ctx->fence_socket_fd, &arrived, sizeof(arrived), MSG_NOSIGNAL);
+
    for (;;) {
       struct render_context_op_submit_fence_request req;
       if (!render_context_fence_read_full(ctx->fence_socket_fd, &req,

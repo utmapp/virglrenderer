@@ -247,6 +247,15 @@ proxy_context_fence_socket_attach(struct proxy_context *ctx)
       if (flags >= 0)
          fcntl(fds[i], F_SETFD, flags | FD_CLOEXEC);
    }
+   /* Keep the proxy endpoint nonblocking until the worker acknowledges
+    * receipt. */
+   const int flags = fcntl(fds[0], F_GETFL);
+   if (flags < 0 || fcntl(fds[0], F_SETFL, flags | O_NONBLOCK) < 0) {
+      proxy_log("fence channel: O_NONBLOCK failed");
+      close(fds[0]);
+      close(fds[1]);
+      return false;
+   }
 
    const struct render_context_op_attach_fence_socket_request req = {
       .header.op = RENDER_CONTEXT_OP_ATTACH_FENCE_SOCKET,
@@ -258,11 +267,52 @@ proxy_context_fence_socket_attach(struct proxy_context *ctx)
       close(fds[1]);
       return false;
    }
-   close(fds[1]);
+   /* On macOS an endpoint held only by an in-flight SCM_RIGHTS message can
+    * lose its receive side. Keep a local reference until the worker
+    * acknowledges receipt. */
    ctx->fence_socket_fd = fds[0];
+   ctx->fence_socket_peer_fd = fds[1];
    proxy_log("fence channel attached for ctx %d (event-ring fences "
              "out-of-band)", ctx->base.ctx_id);
    return true;
+}
+
+static void
+proxy_context_fence_socket_close(struct proxy_context *ctx)
+{
+   if (ctx->fence_socket_fd >= 0)
+      close(ctx->fence_socket_fd);
+   if (ctx->fence_socket_peer_fd >= 0)
+      close(ctx->fence_socket_peer_fd);
+   ctx->fence_socket_fd = -2;
+   ctx->fence_socket_peer_fd = -1;
+}
+
+/* Close the duplicate once the worker acknowledges the transfer. */
+static bool
+proxy_context_fence_socket_check_arrived(struct proxy_context *ctx)
+{
+   if (ctx->fence_socket_peer_fd < 0)
+      return true;
+
+   uint8_t arrived;
+   ssize_t r;
+   do {
+      r = recv(ctx->fence_socket_fd, &arrived, sizeof(arrived), MSG_DONTWAIT);
+   } while (r < 0 && errno == EINTR);
+
+   if (r > 0) {
+      close(ctx->fence_socket_peer_fd);
+      ctx->fence_socket_peer_fd = -1;
+      /* With the duplicate closed, worker exit wakes blocked sends. */
+      const int flags = fcntl(ctx->fence_socket_fd, F_GETFL);
+      if (flags >= 0)
+         fcntl(ctx->fence_socket_fd, F_SETFL, flags & ~O_NONBLOCK);
+      return true;
+   }
+
+   return r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) &&
+          proxy_socket_is_connected(&ctx->socket);
 }
 
 static bool
@@ -275,6 +325,12 @@ proxy_context_fence_oob_submit(struct proxy_context *ctx,
       ctx->fence_socket_fd = -2;
    if (ctx->fence_socket_fd < 0)
       return false;
+   if (!proxy_context_fence_socket_check_arrived(ctx)) {
+      proxy_log("fence channel: the worker is gone; falling back to the main "
+                "socket");
+      proxy_context_fence_socket_close(ctx);
+      return false;
+   }
 
    const struct render_context_op_submit_fence_request req = {
       .header.op = RENDER_CONTEXT_OP_SUBMIT_FENCE,
@@ -287,12 +343,23 @@ proxy_context_fence_oob_submit(struct proxy_context *ctx,
    while (left) {
       const ssize_t s = send(ctx->fence_socket_fd, cur, left, MSG_NOSIGNAL);
       if (s < 0) {
-         if (errno == EINTR || errno == EAGAIN)
+         const int err = errno;
+         if (err == EINTR)
             continue;
+         /* The duplicate masks worker exit. Check the control socket before
+          * waiting for more space. */
+         if ((err == EAGAIN || err == EWOULDBLOCK) &&
+             proxy_socket_is_connected(&ctx->socket)) {
+            struct pollfd poll_fd = {
+               .fd = ctx->fence_socket_fd,
+               .events = POLLOUT,
+            };
+            poll(&poll_fd, 1, 100);
+            continue;
+         }
          proxy_log("fence channel: send failed (errno %d); falling back to "
-                   "the main socket", errno);
-         close(ctx->fence_socket_fd);
-         ctx->fence_socket_fd = -2;
+                   "the main socket", err);
+         proxy_context_fence_socket_close(ctx);
          return false;
       }
       cur += s;
@@ -633,8 +700,7 @@ proxy_context_destroy(struct virgl_context *base)
    if (!proxy_client_destroy_context(ctx->client, ctx->base.ctx_id))
       proxy_log("failed to destroy ctx %d", ctx->base.ctx_id);
 
-   if (ctx->fence_socket_fd >= 0)
-      close(ctx->fence_socket_fd);
+   proxy_context_fence_socket_close(ctx);
 
    if (ctx->sync_thread.fence_eventfd >= 0) {
       if (ctx->sync_thread.created) {
@@ -834,6 +900,7 @@ proxy_context_create(uint32_t ctx_id,
    proxy_socket_init(&ctx->socket, ctx_fd);
    ctx->capset_id = capset_id;
    ctx->fence_socket_fd = -1;
+   ctx->fence_socket_peer_fd = -1;
    ctx->shmem.fd = -1;
    mtx_init(&ctx->timeline_mutex, mtx_plain);
    mtx_init(&ctx->free_fences_mutex, mtx_plain);

@@ -15,6 +15,10 @@ struct render_client {
    uint32_t init_flags;
 
    struct list_head context_records;
+
+   /* Client endpoint from the most recent create-context reply, pending
+    * confirmation. */
+   int remote_fd;
 };
 
 struct render_client *
