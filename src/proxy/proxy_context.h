@@ -41,6 +41,11 @@ struct proxy_context {
     * from the submit_fence caller thread. */
    int fence_socket_fd;
 
+   /* Our copy of the worker's end of that socket, or -1.  Held until the
+    * worker has said that it has the socket, see
+    * proxy_context_fence_socket_check_arrived. */
+   int fence_socket_peer_fd;
+
    /* this tracks resources early attached in get_blob */
    struct hash_table *resource_table;
 

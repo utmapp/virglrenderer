@@ -77,6 +77,11 @@ render_context_fence_thread(void *arg)
 
    u_thread_setname("virgl-fence");
 
+   /* Tell the proxy that the socket has arrived, see render_protocol.h.  When
+    * this fails the proxy is gone, and the read below ends the thread. */
+   const uint8_t arrived = 1;
+   send(ctx->fence_socket_fd, &arrived, sizeof(arrived), MSG_NOSIGNAL);
+
    for (;;) {
       struct render_context_op_submit_fence_request req;
       if (!render_context_fence_read_full(ctx->fence_socket_fd, &req,

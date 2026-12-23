@@ -263,6 +263,11 @@ struct render_context_op_submit_fence_request {
  * timeline range): the host pairs them with ARM commands and explicitly
  * parks whichever side arrives first.  Low rings retire in dispatch order
  * ("everything before me was consumed") and must stay on the main socket.
+ *
+ * There is no reply on the main socket.  The server thread sends one byte on
+ * the channel itself when it starts, the only data in that direction.  The
+ * client keeps its copy of the server's end until it has seen the byte: macOS
+ * can shut a socket which only a message in flight refers to.
  */
 struct render_context_op_attach_fence_socket_request {
    struct render_context_op_header header;
