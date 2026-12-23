@@ -165,6 +165,45 @@ vkr_physical_device_init_id_properties(struct vkr_physical_device *physical_dev)
    vk->GetPhysicalDeviceProperties2(handle, &props2);
 }
 
+/* Guest-visible memory uses imported host pointers under dma-buf emulation.
+ * KosmicKrisp needs an MTLHeap for optimal images. Expose an unmappable
+ * device-local type if all native types are host visible.
+ */
+static void
+vkr_physical_device_init_device_memory_type(struct vkr_physical_device *physical_dev)
+{
+   VkPhysicalDeviceMemoryProperties *props = &physical_dev->memory_properties;
+
+   if (!physical_dev->is_dma_buf_emulated || props->memoryTypeCount >= VK_MAX_MEMORY_TYPES)
+      return;
+
+   uint32_t device_index = UINT32_MAX;
+   for (uint32_t i = 0; i < props->memoryTypeCount; i++) {
+      const VkMemoryPropertyFlags flags = props->memoryTypes[i].propertyFlags;
+      if (!(flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+         return;
+      if (device_index == UINT32_MAX && (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+         device_index = i;
+   }
+   if (device_index == UINT32_MAX)
+      return;
+
+   /* Vulkan requires each type to precede types with a strict superset of its
+    * flags.
+    */
+   const uint32_t heap_index = props->memoryTypes[device_index].heapIndex;
+   memmove(&props->memoryTypes[1], &props->memoryTypes[0],
+           sizeof(props->memoryTypes[0]) * props->memoryTypeCount);
+   props->memoryTypes[0] = (VkMemoryType){
+      .propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .heapIndex = heap_index,
+   };
+   props->memoryTypeCount++;
+
+   physical_dev->has_device_memory_type = true;
+   physical_dev->device_memory_type_index = device_index;
+}
+
 static void
 vkr_physical_device_init_memory_properties(struct vkr_physical_device *physical_dev)
 {
@@ -172,6 +211,7 @@ vkr_physical_device_init_memory_properties(struct vkr_physical_device *physical_
 
    VkPhysicalDevice handle = physical_dev->base.handle.physical_device;
    vk->GetPhysicalDeviceMemoryProperties(handle, &physical_dev->memory_properties);
+   vkr_physical_device_init_device_memory_type(physical_dev);
 
    /* XXX When a VkMemoryType has VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, we
     * assume any VkDeviceMemory with the memory type can be made external and
@@ -753,6 +793,7 @@ vkr_dispatch_vkGetPhysicalDeviceMemoryProperties2(
       vn_replace_vkGetPhysicalDeviceMemoryProperties2_args_handle(args);
       vk->GetPhysicalDeviceMemoryProperties2(args->physicalDevice,
                                              args->pMemoryProperties);
+      args->pMemoryProperties->memoryProperties = physical_dev->memory_properties;
    }
 }
 
@@ -833,10 +874,17 @@ vkr_dispatch_vkGetPhysicalDeviceImageFormatProperties2(
       ext_info = vkr_find_struct(args->pImageFormatInfo,
                                  VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO);
       if (ext_info &&
-          ext_info->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT)
+          ext_info->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT) {
+         /* exported memory is imported host memory */
+         if (physical_dev->has_device_memory_type &&
+             args->pImageFormatInfo->tiling != VK_IMAGE_TILING_LINEAR) {
+            args->ret = VK_ERROR_FORMAT_NOT_SUPPORTED;
+            return;
+         }
          ext_info->handleType = 0;
-      else
+      } else {
          ext_info = NULL;
+      }
    }
 
    vn_replace_vkGetPhysicalDeviceImageFormatProperties2_args_handle(args);
