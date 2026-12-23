@@ -479,6 +479,91 @@ vkr_physical_device_emulate_drm_props(VkDrmFormatModifierPropertiesListEXT *drm_
 }
 
 static void
+vkr_physical_device_emulate_drm_props2(
+   VkDrmFormatModifierPropertiesList2EXT *drm_props_list, VkFormatFeatureFlags features)
+{
+   drm_props_list->drmFormatModifierCount = features ? 1 : 0;
+   if (features && drm_props_list->pDrmFormatModifierProperties) {
+      drm_props_list->pDrmFormatModifierProperties[0] = (VkDrmFormatModifierProperties2EXT){
+         .drmFormatModifier = DRM_FORMAT_MOD_LINEAR,
+         .drmFormatModifierPlaneCount = 1,
+         .drmFormatModifierTilingFeatures = features,
+      };
+   }
+}
+
+/* The guest gets the output structs back even when the query fails or the host
+ * ignores one of them, and they are not initialized when they are decoded.
+ */
+static void
+vkr_physical_device_clear_format_properties(VkFormatProperties2 *props)
+{
+   memset(&props->formatProperties, 0, sizeof(props->formatProperties));
+
+   VkFormatProperties3 *props3 =
+      vkr_find_struct(props->pNext, VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3);
+   if (props3) {
+      props3->linearTilingFeatures = 0;
+      props3->optimalTilingFeatures = 0;
+      props3->bufferFeatures = 0;
+   }
+
+   VkSubpassResolvePerformanceQueryEXT *resolve = vkr_find_struct(
+      props->pNext, VK_STRUCTURE_TYPE_SUBPASS_RESOLVE_PERFORMANCE_QUERY_EXT);
+   if (resolve)
+      resolve->optimal = VK_FALSE;
+
+   VkDrmFormatModifierPropertiesListEXT *list = vkr_find_struct(
+      props->pNext, VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT);
+   if (list && list->pDrmFormatModifierProperties) {
+      memset(list->pDrmFormatModifierProperties, 0,
+             sizeof(*list->pDrmFormatModifierProperties) * list->drmFormatModifierCount);
+   }
+
+   VkDrmFormatModifierPropertiesList2EXT *list2 = vkr_find_struct(
+      props->pNext, VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_2_EXT);
+   if (list2 && list2->pDrmFormatModifierProperties) {
+      memset(list2->pDrmFormatModifierProperties, 0,
+             sizeof(*list2->pDrmFormatModifierProperties) *
+                list2->drmFormatModifierCount);
+   }
+}
+
+/* See vkr_physical_device_clear_format_properties. */
+static void
+vkr_physical_device_clear_image_format_properties(VkImageFormatProperties2 *props)
+{
+   memset(&props->imageFormatProperties, 0, sizeof(props->imageFormatProperties));
+
+   VkExternalImageFormatProperties *external =
+      vkr_find_struct(props->pNext, VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES);
+   if (external) {
+      memset(&external->externalMemoryProperties, 0,
+             sizeof(external->externalMemoryProperties));
+   }
+
+   VkSamplerYcbcrConversionImageFormatProperties *ycbcr = vkr_find_struct(
+      props->pNext, VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_IMAGE_FORMAT_PROPERTIES);
+   if (ycbcr)
+      ycbcr->combinedImageSamplerDescriptorCount = 0;
+
+   VkFilterCubicImageViewImageFormatPropertiesEXT *cubic = vkr_find_struct(
+      props->pNext,
+      VK_STRUCTURE_TYPE_FILTER_CUBIC_IMAGE_VIEW_IMAGE_FORMAT_PROPERTIES_EXT);
+   if (cubic) {
+      cubic->filterCubic = VK_FALSE;
+      cubic->filterCubicMinmax = VK_FALSE;
+   }
+
+   VkHostImageCopyDevicePerformanceQuery *host_copy = vkr_find_struct(
+      props->pNext, VK_STRUCTURE_TYPE_HOST_IMAGE_COPY_DEVICE_PERFORMANCE_QUERY);
+   if (host_copy) {
+      host_copy->optimalDeviceAccess = VK_FALSE;
+      host_copy->identicalMemoryLayout = VK_FALSE;
+   }
+}
+
+static void
 vkr_dispatch_vkEnumeratePhysicalDevices(struct vn_dispatch_context *dispatch,
                                         struct vn_command_vkEnumeratePhysicalDevices *args)
 {
@@ -834,19 +919,29 @@ vkr_dispatch_vkGetPhysicalDeviceFormatProperties2(
       vkr_physical_device_from_handle(args->physicalDevice);
    struct vn_physical_device_proc_table *vk = &physical_dev->proc_table;
 
+   vkr_physical_device_clear_format_properties(args->pFormatProperties);
+
    vn_replace_vkGetPhysicalDeviceFormatProperties2_args_handle(args);
    vk->GetPhysicalDeviceFormatProperties2(args->physicalDevice, args->format,
                                           args->pFormatProperties);
 
    /* emulate support for drm format modifiers */
    if (!physical_dev->EXT_image_drm_format_modifier) {
-      VkDrmFormatModifierPropertiesListEXT* drm_props_list =
-         vkr_find_struct(args->pFormatProperties, VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT);
-      if (drm_props_list) {
-         vkr_physical_device_emulate_drm_props(
-            drm_props_list, vkr_physical_device_get_linear_modifier_features(
-                               physical_dev, &args->pFormatProperties->formatProperties));
-      }
+      const VkFormatFeatureFlags features =
+         vkr_physical_device_get_linear_modifier_features(
+            physical_dev, &args->pFormatProperties->formatProperties);
+
+      VkDrmFormatModifierPropertiesListEXT *list =
+         vkr_find_struct(args->pFormatProperties->pNext,
+                         VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT);
+      if (list)
+         vkr_physical_device_emulate_drm_props(list, features);
+
+      VkDrmFormatModifierPropertiesList2EXT *list2 =
+         vkr_find_struct(args->pFormatProperties->pNext,
+                         VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_2_EXT);
+      if (list2)
+         vkr_physical_device_emulate_drm_props2(list2, features);
    }
 }
 
@@ -870,6 +965,8 @@ vkr_dispatch_vkGetPhysicalDeviceImageFormatProperties2(
    struct vkr_physical_device *physical_dev =
       vkr_physical_device_from_handle(args->physicalDevice);
    struct vn_physical_device_proc_table *vk = &physical_dev->proc_table;
+
+   vkr_physical_device_clear_image_format_properties(args->pImageFormatProperties);
 
    /* filter unsupported drm format modifiers */
    if (!physical_dev->EXT_image_drm_format_modifier) {
