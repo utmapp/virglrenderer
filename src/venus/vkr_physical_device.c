@@ -786,9 +786,8 @@ vkr_dispatch_vkGetPhysicalDeviceFormatProperties2(
 static void
 vkr_emulate_dma_buf_memory_properties(VkExternalMemoryProperties *props)
 {
-   props->externalMemoryFeatures =
-      VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT | VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT;
-   props->exportFromImportedHandleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+   props->externalMemoryFeatures = VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT;
+   props->exportFromImportedHandleTypes = 0;
    props->compatibleHandleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
 }
 
