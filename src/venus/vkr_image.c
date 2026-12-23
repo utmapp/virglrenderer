@@ -5,6 +5,8 @@
 
 #include "vkr_image.h"
 
+#include "vkr_context.h"
+#include "vkr_device_memory.h"
 #include "vkr_image_gen.h"
 #include "vkr_physical_device.h"
 
@@ -50,6 +52,15 @@ vkr_image_fix_drm_format(struct vkr_device *dev,
    return VK_ERROR_FORMAT_NOT_SUPPORTED;
 }
 
+static void
+vkr_image_fix_memory_requirements(struct vkr_device *dev,
+                                  VkMemoryRequirements *reqs,
+                                  bool is_linear)
+{
+   reqs->memoryTypeBits = vkr_physical_device_get_guest_memory_type_bits(
+      dev->physical_device, reqs->memoryTypeBits, is_linear);
+}
+
 static VkResult
 vkr_image_emulate_drm_format_modifier_properties(UNUSED struct vkr_device *dev,
                                                  UNUSED VkImage image,
@@ -93,7 +104,10 @@ vkr_dispatch_vkCreateImage(struct vn_dispatch_context *dispatch,
     * situation because the app does not consider the memory external.
     */
 
-   vkr_image_create_and_add(dispatch->data, args);
+   const bool is_linear = args->pCreateInfo->tiling == VK_IMAGE_TILING_LINEAR;
+   struct vkr_image *img = vkr_image_create_and_add(dispatch->data, args);
+   if (img)
+      img->is_linear = is_linear;
 }
 
 static void
@@ -105,26 +119,41 @@ vkr_dispatch_vkDestroyImage(struct vn_dispatch_context *dispatch,
 
 static void
 vkr_dispatch_vkGetImageMemoryRequirements(
-   UNUSED struct vn_dispatch_context *dispatch,
+   struct vn_dispatch_context *dispatch,
    struct vn_command_vkGetImageMemoryRequirements *args)
 {
    struct vkr_device *dev = vkr_device_from_handle(args->device);
    struct vn_device_proc_table *vk = &dev->proc_table;
+   const struct vkr_image *img = vkr_image_from_handle(args->image);
+   if (!img) {
+      vkr_context_set_fatal(dispatch->data);
+      return;
+   }
+   const bool is_linear = img->is_linear;
 
    vn_replace_vkGetImageMemoryRequirements_args_handle(args);
    vk->GetImageMemoryRequirements(args->device, args->image, args->pMemoryRequirements);
+   vkr_image_fix_memory_requirements(dev, args->pMemoryRequirements, is_linear);
 }
 
 static void
 vkr_dispatch_vkGetImageMemoryRequirements2(
-   UNUSED struct vn_dispatch_context *dispatch,
+   struct vn_dispatch_context *dispatch,
    struct vn_command_vkGetImageMemoryRequirements2 *args)
 {
    struct vkr_device *dev = vkr_device_from_handle(args->device);
    struct vn_device_proc_table *vk = &dev->proc_table;
+   const struct vkr_image *img = vkr_image_from_handle(args->pInfo->image);
+   if (!img) {
+      vkr_context_set_fatal(dispatch->data);
+      return;
+   }
+   const bool is_linear = img->is_linear;
 
    vn_replace_vkGetImageMemoryRequirements2_args_handle(args);
    vk->GetImageMemoryRequirements2(args->device, args->pInfo, args->pMemoryRequirements);
+   vkr_image_fix_memory_requirements(dev, &args->pMemoryRequirements->memoryRequirements,
+                                     is_linear);
 }
 
 static void
@@ -155,12 +184,35 @@ vkr_dispatch_vkGetImageSparseMemoryRequirements2(
                                          args->pSparseMemoryRequirements);
 }
 
+/* The memory requirements of an image without a linear layout leave out the
+ * memory types backed by a shm, but the guest might not respect them.  The
+ * driver accepts such a binding and crashes when the image is used.
+ */
+static bool
+vkr_image_can_bind_memory(const struct vkr_device *dev,
+                          VkImage image,
+                          VkDeviceMemory memory)
+{
+   if (!dev->physical_device->has_device_memory_type)
+      return true;
+
+   const struct vkr_image *img = vkr_image_from_handle(image);
+   const struct vkr_device_memory *mem = vkr_device_memory_from_handle(memory);
+   return !img || !mem || img->is_linear || !mem->shm;
+}
+
 static void
-vkr_dispatch_vkBindImageMemory(UNUSED struct vn_dispatch_context *dispatch,
+vkr_dispatch_vkBindImageMemory(struct vn_dispatch_context *dispatch,
                                struct vn_command_vkBindImageMemory *args)
 {
    struct vkr_device *dev = vkr_device_from_handle(args->device);
    struct vn_device_proc_table *vk = &dev->proc_table;
+
+   if (!vkr_image_can_bind_memory(dev, args->image, args->memory)) {
+      vkr_log("image cannot be bound to host memory");
+      vkr_context_set_fatal(dispatch->data);
+      return;
+   }
 
    vn_replace_vkBindImageMemory_args_handle(args);
    args->ret =
@@ -168,11 +220,20 @@ vkr_dispatch_vkBindImageMemory(UNUSED struct vn_dispatch_context *dispatch,
 }
 
 static void
-vkr_dispatch_vkBindImageMemory2(UNUSED struct vn_dispatch_context *dispatch,
+vkr_dispatch_vkBindImageMemory2(struct vn_dispatch_context *dispatch,
                                 struct vn_command_vkBindImageMemory2 *args)
 {
    struct vkr_device *dev = vkr_device_from_handle(args->device);
    struct vn_device_proc_table *vk = &dev->proc_table;
+
+   for (uint32_t i = 0; i < args->bindInfoCount; i++) {
+      if (!vkr_image_can_bind_memory(dev, args->pBindInfos[i].image,
+                                     args->pBindInfos[i].memory)) {
+         vkr_log("image cannot be bound to host memory");
+         vkr_context_set_fatal(dispatch->data);
+         return;
+      }
+   }
 
    vn_replace_vkBindImageMemory2_args_handle(args);
    args->ret = vk->BindImageMemory2(args->device, args->bindInfoCount, args->pBindInfos);
@@ -291,9 +352,17 @@ vkr_dispatch_vkGetDeviceImageMemoryRequirements(
 
    vkr_image_fix_create_info(dev, (VkImageCreateInfo *)args->pInfo->pCreateInfo);
 
+   /* An image with a modifier is created with a linear layout, or not at all. */
+   if (!dev->physical_device->EXT_image_drm_format_modifier)
+      vkr_image_fix_drm_format(dev, (VkImageCreateInfo *)args->pInfo->pCreateInfo);
+   const bool is_linear =
+      args->pInfo->pCreateInfo->tiling == VK_IMAGE_TILING_LINEAR;
+
    vn_replace_vkGetDeviceImageMemoryRequirements_args_handle(args);
    vk->GetDeviceImageMemoryRequirements(args->device, args->pInfo,
                                         args->pMemoryRequirements);
+   vkr_image_fix_memory_requirements(dev, &args->pMemoryRequirements->memoryRequirements,
+                                     is_linear);
 }
 
 static void

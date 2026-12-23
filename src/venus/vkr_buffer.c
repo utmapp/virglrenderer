@@ -25,6 +25,13 @@ vkr_buffer_fix_create_info(struct vkr_device *dev, VkBufferCreateInfo *pCreateIn
 }
 
 static void
+vkr_buffer_fix_memory_requirements(struct vkr_device *dev, VkMemoryRequirements *reqs)
+{
+   reqs->memoryTypeBits = vkr_physical_device_get_guest_memory_type_bits(
+      dev->physical_device, reqs->memoryTypeBits, true);
+}
+
+static void
 vkr_dispatch_vkCreateBuffer(struct vn_dispatch_context *dispatch,
                             struct vn_command_vkCreateBuffer *args)
 {
@@ -77,6 +84,7 @@ vkr_dispatch_vkGetBufferMemoryRequirements(
 
    vn_replace_vkGetBufferMemoryRequirements_args_handle(args);
    vk->GetBufferMemoryRequirements(args->device, args->buffer, args->pMemoryRequirements);
+   vkr_buffer_fix_memory_requirements(dev, args->pMemoryRequirements);
 }
 
 static void
@@ -89,6 +97,7 @@ vkr_dispatch_vkGetBufferMemoryRequirements2(
 
    vn_replace_vkGetBufferMemoryRequirements2_args_handle(args);
    vk->GetBufferMemoryRequirements2(args->device, args->pInfo, args->pMemoryRequirements);
+   vkr_buffer_fix_memory_requirements(dev, &args->pMemoryRequirements->memoryRequirements);
 }
 
 static void
@@ -164,6 +173,7 @@ vkr_dispatch_vkGetDeviceBufferMemoryRequirements(
    vn_replace_vkGetDeviceBufferMemoryRequirements_args_handle(args);
    vk->GetDeviceBufferMemoryRequirements(args->device, args->pInfo,
                                          args->pMemoryRequirements);
+   vkr_buffer_fix_memory_requirements(dev, &args->pMemoryRequirements->memoryRequirements);
 }
 
 void

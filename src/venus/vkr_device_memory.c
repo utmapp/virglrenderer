@@ -295,11 +295,15 @@ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
    struct vkr_physical_device *physical_dev = dev->physical_device;
 
    VkMemoryAllocateInfo *alloc_info = (VkMemoryAllocateInfo *)args->pAllocateInfo;
-   const uint32_t mem_type_index = alloc_info->memoryTypeIndex;
-   if (unlikely(mem_type_index >= physical_dev->memory_properties.memoryTypeCount)) {
+   const uint32_t guest_mem_type_index = alloc_info->memoryTypeIndex;
+   if (unlikely(guest_mem_type_index >=
+                physical_dev->memory_properties.memoryTypeCount)) {
       args->ret = VK_ERROR_UNKNOWN;
       return;
    }
+   const uint32_t mem_type_index =
+      vkr_physical_device_get_host_memory_type_index(physical_dev, guest_mem_type_index);
+   alloc_info->memoryTypeIndex = mem_type_index;
 
    /* translate VkImportMemoryResourceInfoMESA into VkImportMemoryFdInfoKHR in place */
    VkImportMemoryFdInfoKHR local_import_info = { .fd = -1 };
@@ -334,7 +338,7 @@ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
     * the mapping will be directly set up from the existing virgl resource.
     */
    const uint32_t property_flags =
-      physical_dev->memory_properties.memoryTypes[mem_type_index].propertyFlags;
+      physical_dev->memory_properties.memoryTypes[guest_mem_type_index].propertyFlags;
    uint32_t valid_fd_types = 0;
    int udmabuf_fd = -1;
    void *gbm_bo = NULL;
