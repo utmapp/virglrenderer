@@ -437,19 +437,45 @@ vkr_physical_device_init_queue_family_properties(struct vkr_physical_device *phy
    physical_dev->queue_family_properties = props;
 }
 
-static void
-vkr_physical_device_emulate_drm_props(VkDrmFormatModifierPropertiesListEXT *drm_props_list)
+/* DRM_FORMAT_MOD_LINEAR is emulated by an image with VK_IMAGE_TILING_LINEAR, so
+ * it supports what the host supports for such an image.  A format with several
+ * planes is left out: the guest addresses the memory planes of an image with a
+ * modifier, and the image which stands in for it has none.
+ *
+ * An Apple GPU can also render to a linear image of any format it can render to,
+ * but the host might not report that.  MoltenVK reads the capability before it is
+ * initialized, and KosmicKrisp leaves it out because its input attachments
+ * cannot be linear.  A guest compositor can demand the linear modifier, and no
+ * swapchain could be created without this feature.
+ */
+static VkFormatFeatureFlags
+vkr_physical_device_get_linear_modifier_features(
+   const struct vkr_physical_device *physical_dev, const VkFormatProperties *props)
 {
-    drm_props_list->drmFormatModifierCount = 1;
-    if (drm_props_list->pDrmFormatModifierProperties) {
+   const uint32_t apple_vendor_id = 0x106b;
+   VkFormatFeatureFlags features = props->linearTilingFeatures;
+
+   if (features & VK_FORMAT_FEATURE_DISJOINT_BIT)
+      return 0;
+
+   if (features && physical_dev->properties.vendorID == apple_vendor_id)
+      features |= props->optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT;
+
+   return features;
+}
+
+static void
+vkr_physical_device_emulate_drm_props(VkDrmFormatModifierPropertiesListEXT *drm_props_list,
+                                      VkFormatFeatureFlags features)
+{
+   drm_props_list->drmFormatModifierCount = features ? 1 : 0;
+   if (features && drm_props_list->pDrmFormatModifierProperties) {
       drm_props_list->pDrmFormatModifierProperties[0] = (VkDrmFormatModifierPropertiesEXT){
          .drmFormatModifier = DRM_FORMAT_MOD_LINEAR,
          .drmFormatModifierPlaneCount = 1,
-         .drmFormatModifierTilingFeatures = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
-                                            VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
-                                            VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT,
+         .drmFormatModifierTilingFeatures = features,
       };
-    };
+   }
 }
 
 static void
@@ -817,7 +843,9 @@ vkr_dispatch_vkGetPhysicalDeviceFormatProperties2(
       VkDrmFormatModifierPropertiesListEXT* drm_props_list =
          vkr_find_struct(args->pFormatProperties, VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT);
       if (drm_props_list) {
-         vkr_physical_device_emulate_drm_props(drm_props_list);
+         vkr_physical_device_emulate_drm_props(
+            drm_props_list, vkr_physical_device_get_linear_modifier_features(
+                               physical_dev, &args->pFormatProperties->formatProperties));
       }
    }
 }
@@ -857,8 +885,23 @@ vkr_dispatch_vkGetPhysicalDeviceImageFormatProperties2(
             prev_struct->pNext = drm_format_mod->pNext;
             vkr_log("emulating DRM_FORMAT_MOD_LINEAR with VK_IMAGE_TILING_LINEAR");
             pImageFormatInfo->tiling = VK_IMAGE_TILING_LINEAR;
-            pImageFormatInfo->usage &=
-               ~(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT);
+
+            /* don't ask the host for what it does not report */
+            VkFormatProperties format_props;
+            vk->GetPhysicalDeviceFormatProperties(
+               physical_dev->base.handle.physical_device, pImageFormatInfo->format,
+               &format_props);
+            const VkFormatFeatureFlags features =
+               vkr_physical_device_get_linear_modifier_features(physical_dev,
+                                                                &format_props);
+            if (!features) {
+               args->ret = VK_ERROR_FORMAT_NOT_SUPPORTED;
+               return;
+            }
+            if (features & ~format_props.linearTilingFeatures) {
+               pImageFormatInfo->usage &= ~(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                            VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT);
+            }
          } else {
             vkr_log("only DRM_FORMAT_MOD_LINEAR is supported");
             args->ret = VK_ERROR_FORMAT_NOT_SUPPORTED;
@@ -901,15 +944,6 @@ vkr_dispatch_vkGetPhysicalDeviceImageFormatProperties2(
                          VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES);
       if (img_props && args->ret == VK_SUCCESS)
          vkr_emulate_dma_buf_memory_properties(&img_props->externalMemoryProperties);
-   }
-
-   /* emulate support for drm format modifiers */
-   if (!physical_dev->EXT_image_drm_format_modifier) {
-      VkDrmFormatModifierPropertiesListEXT* drm_props_list =
-         vkr_find_struct(args->pImageFormatProperties, VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT);
-      if (drm_props_list) {
-         vkr_physical_device_emulate_drm_props(drm_props_list);
-      }
    }
 }
 
