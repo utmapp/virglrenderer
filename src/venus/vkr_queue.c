@@ -483,25 +483,28 @@ vkr_dispatch_vkResetFenceResourceMESA(struct vn_dispatch_context *dispatch,
    struct vn_device_proc_table *vk = &dev->proc_table;
    int fd = -1;
 
+   /* The guest can only export a fence when the host can export a sync fd. */
+   if (!dev->physical_device->KHR_external_fence_fd || !args->fence) {
+      vkr_log("fence cannot be exported to a sync fd");
+      vkr_context_set_fatal(ctx);
+      return;
+   }
+
    vn_replace_vkResetFenceResourceMESA_args_handle(args);
 
-   if (dev->physical_device->KHR_external_fence_fd) {
-      const VkFenceGetFdInfoKHR info = {
-         .sType = VK_STRUCTURE_TYPE_FENCE_GET_FD_INFO_KHR,
-         .fence = args->fence,
-         .handleType = VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT,
-      };
-      VkResult result = vk->GetFenceFdKHR(args->device, &info, &fd);
-      if (result != VK_SUCCESS) {
-         vkr_context_set_fatal(ctx);
-         return;
-      }
-
-      if (fd >= 0)
-         close(fd);
-   } else {
-      vk->ResetFences(args->device, 1, &args->fence);
+   const VkFenceGetFdInfoKHR info = {
+      .sType = VK_STRUCTURE_TYPE_FENCE_GET_FD_INFO_KHR,
+      .fence = args->fence,
+      .handleType = VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT,
+   };
+   VkResult result = vk->GetFenceFdKHR(args->device, &info, &fd);
+   if (result != VK_SUCCESS) {
+      vkr_context_set_fatal(ctx);
+      return;
    }
+
+   if (fd >= 0)
+      close(fd);
 }
 
 static void
