@@ -15,6 +15,10 @@ struct render_client {
    uint32_t init_flags;
 
    struct list_head context_records;
+
+   /* Our copy of the socket which the last create-context reply handed to
+    * the client process, or -1; see render_client_release_remote_fd. */
+   int remote_fd;
 };
 
 struct render_client *

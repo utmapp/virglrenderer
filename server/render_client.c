@@ -122,6 +122,19 @@ render_client_worker_thread(void *thread_data)
 
 #endif /* ENABLE_RENDER_SERVER_WORKER_THREAD */
 
+/* The client process's end of a context's socket stays open here until the
+ * client sends its next request, which it does only after it has received the
+ * reply that carries the socket.  A socket which only a message in flight
+ * refers to can be collected on macOS, and the client then gets one whose
+ * receive side is shut. */
+static void
+render_client_release_remote_fd(struct render_client *client)
+{
+   if (client->remote_fd >= 0)
+      close(client->remote_fd);
+   client->remote_fd = -1;
+}
+
 static bool
 render_client_create_context(struct render_client *client,
                              const struct render_client_op_create_context_request *req,
@@ -228,7 +241,9 @@ render_client_dispatch_create_context(struct render_client *client,
 
    ok = render_socket_send_reply_with_fds(&client->socket, &reply, sizeof(reply),
                                           &remote_fd, 1);
-   close(remote_fd);
+   client->remote_fd = remote_fd;
+   if (!ok)
+      render_client_release_remote_fd(client);
 
    return ok;
 }
@@ -317,6 +332,8 @@ render_client_dispatch(struct render_client *client)
    if (!render_socket_receive_request(&client->socket, &req, sizeof(req), &req_size))
       return false;
 
+   render_client_release_remote_fd(client);
+
    if (req.header.op >= RENDER_CLIENT_OP_COUNT) {
       render_log("invalid client op %d", req.header.op);
       return false;
@@ -340,6 +357,11 @@ render_client_destroy(struct render_client *client)
 {
    struct render_server *srv = client->server;
 
+   /* First of all: a worker leaves when the client process's end of its
+    * socket is closed, and clearing the records waits for workers which are
+    * threads. */
+   render_client_release_remote_fd(client);
+
    if (srv->state == RENDER_SERVER_STATE_SUBPROCESS) {
       assert(list_is_empty(&client->context_records));
    } else {
@@ -359,6 +381,7 @@ render_client_create(struct render_server *srv, int client_fd)
       return NULL;
 
    client->server = srv;
+   client->remote_fd = -1;
    render_socket_init(&client->socket, client_fd);
 
    list_inithead(&client->context_records);
