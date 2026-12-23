@@ -271,6 +271,9 @@ vkr_context_import_resource_from_shm(struct vkr_context *ctx,
       return false;
    }
 
+   /* The caller hands over the fd on success, and the mapping does not need it. */
+   close(fd);
+
    return true;
 }
 
