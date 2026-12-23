@@ -271,6 +271,10 @@ vkr_context_import_resource_from_shm(struct vkr_context *ctx,
       return false;
    }
 
+   /* A successful attach transfers fd ownership. The mapping survives
+    * close(). */
+   close(fd);
+
    return true;
 }
 
