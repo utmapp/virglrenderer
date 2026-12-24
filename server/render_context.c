@@ -117,7 +117,6 @@ render_context_dispatch_attach_fence_socket(struct render_context *ctx,
    }
    if (ctx->fence_thread_created) {
       render_log("attach_fence_socket: already attached");
-      close(fds[0]);
       return false;
    }
 
@@ -125,7 +124,6 @@ render_context_dispatch_attach_fence_socket(struct render_context *ctx,
    if (thrd_create(&ctx->fence_thread, render_context_fence_thread, ctx) !=
        thrd_success) {
       render_log("attach_fence_socket: thrd_create failed");
-      close(ctx->fence_socket_fd);
       ctx->fence_socket_fd = -1;
       return false;
    }
