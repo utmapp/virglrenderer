@@ -387,7 +387,6 @@ proxy_context_submit_fence(struct virgl_context *base,
                            uint64_t fence_id)
 {
    struct proxy_context *ctx = (struct proxy_context *)base;
-   const uint64_t old_busy_mask = ctx->timeline_busy_mask;
 
    if (ring_idx >= PROXY_CONTEXT_TIMELINE_COUNT)
       return -EINVAL;
@@ -397,8 +396,11 @@ proxy_context_submit_fence(struct virgl_context *base,
    if (!fence)
       return -ENOMEM;
 
+   /* From where it is on the timeline, the sync thread can retire and recycle
+    * the fence. */
+   const uint32_t seqno = timeline->next_seqno++;
    fence->flags = flags;
-   fence->seqno = timeline->next_seqno++;
+   fence->seqno = seqno;
    fence->fence_id = fence_id;
 
    if (proxy_renderer.flags & VIRGL_RENDERER_ASYNC_FENCE_CB)
@@ -416,14 +418,14 @@ proxy_context_submit_fence(struct virgl_context *base,
     * pays no reply round trip.  Any channel failure falls through to
     * the ordered synchronous path below. */
    if (proxy_context_fence_ring_is_oob(ctx, ring_idx) &&
-       proxy_context_fence_oob_submit(ctx, flags, ring_idx, fence->seqno))
+       proxy_context_fence_oob_submit(ctx, flags, ring_idx, seqno))
       return 0;
 
    const struct render_context_op_submit_fence_request req = {
       .header.op = RENDER_CONTEXT_OP_SUBMIT_FENCE,
       .flags = flags,
       .ring_index = ring_idx,
-      .seqno = fence->seqno,
+      .seqno = seqno,
    };
    if (proxy_socket_send_request(&ctx->socket, &req, sizeof(req)))
       return 0;
@@ -432,11 +434,26 @@ proxy_context_submit_fence(struct virgl_context *base,
    if (proxy_renderer.flags & VIRGL_RENDERER_ASYNC_FENCE_CB)
       mtx_lock(&ctx->timeline_mutex);
 
-   list_del(&fence->head);
-   ctx->timeline_busy_mask = old_busy_mask;
+   /* The sync thread retires the fences of a worker that died, and may have
+    * taken this one already. */
+   bool pending = false;
+   list_for_each_entry (struct proxy_fence, iter, &timeline->fences, head) {
+      if (iter == fence && iter->seqno == seqno) {
+         pending = true;
+         break;
+      }
+   }
+   if (pending) {
+      list_del(&fence->head);
+      if (list_is_empty(&timeline->fences))
+         ctx->timeline_busy_mask &= ~(1ull << ring_idx);
+   }
 
    if (proxy_renderer.flags & VIRGL_RENDERER_ASYNC_FENCE_CB)
       mtx_unlock(&ctx->timeline_mutex);
+
+   if (!pending)
+      return 0;
 
    proxy_context_free_fence(ctx, fence);
    proxy_log("failed to submit fence");
