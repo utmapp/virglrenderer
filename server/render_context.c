@@ -91,6 +91,10 @@ render_context_fence_thread(void *arg)
           req.ring_index >= (uint32_t)ctx->timeline_count) {
          render_log("fence channel: bad record (op %u ring %u); closing",
                     req.header.op, req.ring_index);
+         /* Disconnect so the proxy cannot block writing to an undrained
+          * channel. */
+         shutdown(ctx->fence_socket_fd, SHUT_RDWR);
+         shutdown(ctx->socket.fd, SHUT_RDWR);
          break;
       }
 
