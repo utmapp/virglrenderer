@@ -248,6 +248,48 @@ npt_renderer_lookup_context(uint32_t ctx_id)
    return NULL;
 }
 
+int
+npt_renderer_window(uint32_t ctx_id, uint32_t res_id, void *addr, uint64_t size)
+{
+   struct npt_context *ctx = npt_state.initialized
+                                ? npt_renderer_lookup_context(ctx_id) : NULL;
+   if (!ctx)
+      return addr ? -ENOENT : 0;
+
+   int ret = 0;
+   mtx_lock(&ctx->resource_mutex);
+   struct hash_entry *entry = _mesa_hash_table_search(ctx->resource_table, &res_id);
+   struct npt_resource *res = entry ? entry->data : NULL;
+   if (!res) {
+      ret = addr ? -ENOENT : 0;
+   } else if (res->fd_type != VIRGL_RESOURCE_FD_SHM || res->size != size ||
+              res->iov_owned || res->dmabuf_backed || !res->u.data) {
+      ret = -EINVAL;
+   } else if (res->pin_count || res->zombie) {
+      ret = -EBUSY;
+   } else if (addr) {
+      if (res->window_backing) {
+         ret = -EBUSY;
+      } else {
+         /* The original fd no longer aliases live data. Do not offer it to
+          * a GPU import; use the existing CPU transfer path instead. */
+         if (res->u.fd >= 0) {
+            close(res->u.fd);
+            res->u.fd = -1;
+         }
+         memcpy(addr, res->u.data, size);
+         res->window_backing = res->u.data;
+         res->u.data = addr;
+      }
+   } else if (res->window_backing) {
+      memcpy(res->window_backing, res->u.data, size);
+      res->u.data = res->window_backing;
+      res->window_backing = NULL;
+   }
+   mtx_unlock(&ctx->resource_mutex);
+   return ret;
+}
+
 /* The guest names a context after its program's .exe (the Windows UMD and
  * nptunix both send its file name).  Hand that to the backend so its
  * per-application profiles match the guest program, not

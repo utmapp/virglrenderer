@@ -100,6 +100,7 @@ struct virgl_resource {
    uint32_t map_info;
 
    uint64_t map_size;
+   uint32_t neptune_window_ctx;
    void *mapped;
    bool mapped_from_pipe_resource;
 

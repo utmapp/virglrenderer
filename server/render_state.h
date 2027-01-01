@@ -11,6 +11,10 @@
 bool
 render_state_init(uint32_t init_flags);
 
+int
+render_state_neptune_window(uint32_t ctx_id, uint32_t res_id, void *addr,
+                            uint64_t size);
+
 void
 render_state_fini(void);
 

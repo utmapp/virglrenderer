@@ -68,6 +68,9 @@ npt_renderer_create_context(uint32_t ctx_id,
 void
 npt_renderer_destroy_context(uint32_t ctx_id);
 
+int
+npt_renderer_window(uint32_t ctx_id, uint32_t res_id, void *addr, uint64_t size);
+
 bool
 npt_renderer_submit_cmd(uint32_t ctx_id, void *cmd, uint32_t size);
 

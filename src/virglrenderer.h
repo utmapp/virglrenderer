@@ -499,6 +499,20 @@ VIRGL_EXPORT int
 virgl_renderer_resource_map_fixed(uint32_t res_handle, void *addr);
 
 /*
+ * For a mappable shm blob of a Neptune context, with the render server in
+ * the same process: instead of mmap()ing the blob at addr with MAP_FIXED,
+ * copy its contents to [addr, addr + size) and use that range as its
+ * storage.  Unlike virgl_renderer_resource_map_fixed(), addr and size need
+ * not be multiples of the host page size, so neighbouring bytes in the same
+ * host page are left alone.  Calling it again with addr == NULL copies the
+ * contents back and returns the range to the caller.  Returns -EOPNOTSUPP
+ * for a resource which cannot be windowed; the caller keeps its fallback.
+ */
+#define VIRGL_RENDERER_NEPTUNE_WINDOW 1
+VIRGL_EXPORT int
+virgl_renderer_neptune_window(uint32_t res_handle, void *addr, uint64_t size);
+
+/*
  * These are unstable APIs for development only. Use these for development/testing purposes
  * only, not in production
  */

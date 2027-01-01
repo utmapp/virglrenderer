@@ -358,6 +358,17 @@ render_state_submit_fence(uint32_t ctx_id,
    }
 }
 
+#if defined(ENABLE_NEPTUNE) && defined(ENABLE_SAME_PROCESS_RENDER_SERVER)
+int
+render_state_neptune_window(uint32_t ctx_id, uint32_t res_id, void *addr,
+                            uint64_t size)
+{
+   SCOPE_LOCK_RENDERER();
+   SCOPE_LOCK_STATE();
+   return npt_renderer_window(ctx_id, res_id, addr, size);
+}
+#endif
+
 bool
 render_state_create_resource(uint32_t ctx_id,
                              uint32_t res_id,

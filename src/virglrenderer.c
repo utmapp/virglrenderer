@@ -61,6 +61,9 @@
 #include "virgl_fence.h"
 #include "virgl_resource.h"
 #include "virgl_util.h"
+#if defined(ENABLE_NEPTUNE) && defined(ENABLE_SAME_PROCESS_RENDER_SERVER)
+#include "server/render_state.h"
+#endif
 
 struct global_state {
    bool client_initialized;
@@ -1269,6 +1272,11 @@ int virgl_renderer_resource_create_blob(const struct virgl_renderer_resource_cre
 
    res->map_info = blob.map_info;
    res->map_size = args->size;
+   if (ctx->capset_id == VIRTGPU_DRM_CAPSET_NEPTUNE &&
+       args->blob_mem == VIRGL_RENDERER_BLOB_MEM_HOST3D && !args->blob_id &&
+       args->blob_flags == VIRGL_RENDERER_BLOB_FLAG_USE_MAPPABLE &&
+       blob.type == VIRGL_RESOURCE_FD_SHM)
+      res->neptune_window_ctx = args->ctx_id;
 
    return 0;
 }
@@ -1337,6 +1345,23 @@ int virgl_renderer_resource_map(uint32_t res_handle, void **out_map, uint64_t *o
    *out_map = map;
    *out_size = map_size;
    return ret;
+}
+
+int virgl_renderer_neptune_window(uint32_t res_handle, void *addr, uint64_t size)
+{
+#if defined(ENABLE_NEPTUNE) && defined(ENABLE_SAME_PROCESS_RENDER_SERVER)
+   struct virgl_resource *res = virgl_resource_lookup(res_handle);
+   if (!res || res->map_size != size)
+      return -EINVAL;
+   if (res->neptune_window_ctx)
+      return render_state_neptune_window(res->neptune_window_ctx, res_handle,
+                                         addr, size);
+#else
+   (void)res_handle;
+   (void)addr;
+   (void)size;
+#endif
+   return -EOPNOTSUPP;
 }
 
 int virgl_renderer_resource_map_fixed(uint32_t res_handle, void *addr)

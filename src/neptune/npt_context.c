@@ -66,7 +66,9 @@ npt_resource_free(struct npt_resource *res)
 {
    switch (res->fd_type) {
    case VIRGL_RESOURCE_FD_SHM:
-      if (res->u.data && !res->iov_owned)
+      if (res->window_backing)
+         munmap(res->window_backing, res->size);
+      else if (res->u.data && !res->iov_owned)
          munmap(res->u.data, res->size);
       if (res->u.fd >= 0)
          close(res->u.fd);

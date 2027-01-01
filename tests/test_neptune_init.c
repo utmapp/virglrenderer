@@ -396,6 +396,47 @@ test_neptune_context_create_destroy_cycle(void)
    return 1;
 }
 
+#ifdef ENABLE_SAME_PROCESS_RENDER_SERVER
+static int
+test_neptune_adjacent_windows(void)
+{
+   setup();
+   EXPECT(virgl_renderer_context_create_with_flags(
+      1, VIRTGPU_DRM_CAPSET_NEPTUNE, 6, "window") == 0);
+   const size_t ring = 2101248, pool = 1048576;
+   uint8_t *bar = aligned_alloc(16384, ring + pool + 12288);
+   EXPECT(bar);
+   memset(bar, 0x5a, ring + pool + 12288);
+   struct virgl_renderer_resource_create_blob_args args = {
+      .res_handle = 1, .ctx_id = 1, .size = ring,
+      .blob_mem = VIRGL_RENDERER_BLOB_MEM_HOST3D,
+      .blob_flags = VIRGL_RENDERER_BLOB_FLAG_USE_MAPPABLE,
+   };
+   EXPECT(virgl_renderer_resource_create_blob(&args) == 0);
+   EXPECT(virgl_renderer_neptune_window(1, bar, ring) == 0);
+   bar[ring - 1] = 0x71;
+   args.res_handle = 2;
+   args.size = pool;
+   EXPECT(virgl_renderer_resource_create_blob(&args) == 0);
+   EXPECT(virgl_renderer_neptune_window(2, bar + ring, pool + 1) != 0);
+   EXPECT(virgl_renderer_neptune_window(2, bar + ring, pool) == 0);
+   EXPECT(bar[ring - 1] == 0x71 && bar[ring + pool] == 0x5a);
+   bar[ring] = 0x43;
+   EXPECT(virgl_renderer_neptune_window(2, NULL, pool) == 0);
+   bar[ring] = 0;
+   EXPECT(virgl_renderer_neptune_window(2, bar + ring, pool) == 0);
+   EXPECT(bar[ring] == 0x43 && bar[ring - 1] == 0x71);
+   EXPECT(virgl_renderer_neptune_window(2, NULL, pool) == 0);
+   EXPECT(virgl_renderer_neptune_window(1, NULL, ring) == 0);
+   virgl_renderer_resource_unref(2);
+   virgl_renderer_resource_unref(1);
+   virgl_renderer_context_destroy(1);
+   teardown();
+   free(bar);
+   return 1;
+}
+#endif
+
 int
 main(void)
 {
@@ -410,6 +451,9 @@ main(void)
    RUN_TEST(test_neptune_destroy_unknown_context);
    RUN_TEST(test_neptune_create_multiple_contexts);
    RUN_TEST(test_neptune_context_create_destroy_cycle);
+#ifdef ENABLE_SAME_PROCESS_RENDER_SERVER
+   RUN_TEST(test_neptune_adjacent_windows);
+#endif
 
    printf("\n%d/%d tests passed, %d skipped\n",
           tests_run - tests_failed - tests_skipped, tests_run, tests_skipped);

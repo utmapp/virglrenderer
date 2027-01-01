@@ -60,6 +60,7 @@ struct npt_resource {
 
    enum virgl_resource_fd_type fd_type;
    bool iov_owned; /* data borrowed from IOV: don't munmap */
+   uint8_t *window_backing; /* Original SHM while u.data borrows the PCI BAR. */
 
    /* A struct, not a union: an imported shm resource keeps BOTH its
     * mapping (ring/feedback/transfer windows read data) and its fd
