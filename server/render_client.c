@@ -86,12 +86,16 @@ init_context_args(struct render_context_args *ctx_args,
                   const struct render_client_op_create_context_request *req,
                   int ctx_fd)
 {
-   /* A worker services a single context, so it only needs that context's
-    * backend.  Scoping the flags keeps a worker from bringing up a backend it
-    * will never use -- e.g. an x86_64 neptune worker must not also initialize
-    * venus, which render_state_init treats as fatal if it fails. */
-   const uint32_t backends = VIRGL_RENDERER_VENUS | VIRGL_RENDERER_NEPTUNE;
    uint32_t worker_flags = init_flags;
+#ifndef ENABLE_RENDER_SERVER_WORKER_THREAD
+   /* A worker process services a single context, so it only needs that
+    * context's backend.  Scoping the flags keeps a worker from bringing up
+    * a backend it will never use -- e.g. an x86_64 neptune worker must not
+    * also initialize venus, which render_state_init treats as fatal if it
+    * fails.  Thread workers share one render state, which the first of
+    * them initializes for every context to come: they take every backend
+    * the client enabled. */
+   const uint32_t backends = VIRGL_RENDERER_VENUS | VIRGL_RENDERER_NEPTUNE;
    switch (req->capset_id) {
    case VIRTGPU_DRM_CAPSET_VENUS:
       worker_flags = (init_flags & ~backends) | VIRGL_RENDERER_VENUS;
@@ -102,6 +106,7 @@ init_context_args(struct render_context_args *ctx_args,
    default:
       break;
    }
+#endif
 
    *ctx_args = (struct render_context_args){
       .valid = true,

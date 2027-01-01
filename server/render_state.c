@@ -267,6 +267,10 @@ render_state_create_context(struct render_context *ctx,
       switch (capset_id) {
 #ifdef ENABLE_VENUS
       case VIRTGPU_DRM_CAPSET_VENUS:
+         if (!state.venus_inited) {
+            render_log("venus is not initialized");
+            return false;
+         }
          ok = vkr_renderer_create_context(ctx->ctx_id, flags, name_len, name);
          if (ok)
             ctx->backend = RENDER_BACKEND_VENUS;
@@ -274,6 +278,10 @@ render_state_create_context(struct render_context *ctx,
 #endif
 #ifdef ENABLE_NEPTUNE
       case VIRTGPU_DRM_CAPSET_NEPTUNE:
+         if (!state.neptune_inited) {
+            render_log("neptune is not initialized");
+            return false;
+         }
          ok = npt_renderer_create_context(ctx->ctx_id, flags, name_len, name);
          if (ok)
             ctx->backend = RENDER_BACKEND_NEPTUNE;

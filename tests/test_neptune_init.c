@@ -13,6 +13,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <virglrenderer.h>
 #include "virgl_hw.h"
 #include "drm/drm-uapi/virtgpu_drm.h"
@@ -451,11 +453,89 @@ test_neptune_fence_table_outlives_workers(void)
    return 1;
 }
 
+#if defined(ENABLE_VENUS) && defined(ENABLE_RENDER_SERVER_WORKER_THREAD)
+/* Creates a context and waits for its worker to have taken it: the
+ * context's first request, which creates the backend context, is not
+ * answered, and asking for a blob after it is.  A Neptune context makes
+ * the blob; a Venus one need not, as only its answer is waited for. */
+static bool
+create_context_synced(uint32_t ctx_id, uint32_t capset_id, const char *name)
+{
+   if (virgl_renderer_context_create_with_flags(ctx_id, capset_id,
+                                                strlen(name), name))
+      return false;
+   struct virgl_renderer_resource_create_blob_args args = {
+      .res_handle = 100 + ctx_id,
+      .ctx_id = ctx_id,
+      .blob_mem = VIRGL_RENDERER_BLOB_MEM_HOST3D,
+      .blob_flags = VIRGL_RENDERER_BLOB_FLAG_USE_MAPPABLE,
+      .size = 4096,
+   };
+   const bool made = !virgl_renderer_resource_create_blob(&args);
+   if (made)
+      virgl_renderer_resource_unref(args.res_handle);
+   return made || capset_id == VIRTGPU_DRM_CAPSET_VENUS;
+}
+
+static int
+run_neptune_and_venus(uint32_t first, uint32_t second)
+{
+   const uint32_t flags = VIRGL_RENDERER_NO_VIRGL | VIRGL_RENDERER_RENDER_SERVER |
+                          VIRGL_RENDERER_NEPTUNE | VIRGL_RENDERER_VENUS;
+   test_cbs.version = 1;
+   EXPECT(virgl_renderer_init(&cookie, flags, &test_cbs) == 0);
+   EXPECT(create_context_synced(1, first, "first"));
+   EXPECT(create_context_synced(2, second, "second"));
+   virgl_renderer_context_destroy(1);
+   EXPECT(create_context_synced(3, first, "again"));
+   virgl_renderer_context_destroy(3);
+   virgl_renderer_context_destroy(2);
+   teardown();
+   return 1;
+}
+
+/* Thread workers share one render state: a Venus context after a Neptune
+ * one, and the other way round, finds its back end initialized, also once
+ * the first context is gone.  Each order runs in a child of its own, and
+ * before any other test, as a back end left behind by an earlier init
+ * would hide a missing one. */
+static int
+test_neptune_and_venus(void)
+{
+   const uint32_t orders[2][2] = {
+      { VIRTGPU_DRM_CAPSET_NEPTUNE, VIRTGPU_DRM_CAPSET_VENUS },
+      { VIRTGPU_DRM_CAPSET_VENUS, VIRTGPU_DRM_CAPSET_NEPTUNE },
+   };
+   int passed = 1;
+   for (unsigned i = 0; i < 2; i++) {
+      fflush(NULL);
+      const pid_t pid = fork();
+      EXPECT(pid >= 0);
+      if (!pid)
+         _exit(run_neptune_and_venus(orders[i][0], orders[i][1]) > 0 ? 0 : 1);
+      int status;
+      EXPECT(waitpid(pid, &status, 0) == pid);
+      if (!WIFEXITED(status) || WEXITSTATUS(status)) {
+         fprintf(stderr, "    %s first: %s %d\n",
+                 i ? "venus" : "neptune",
+                 WIFSIGNALED(status) ? "signal" : "exit",
+                 WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status));
+         passed = 0;
+      }
+   }
+   return passed;
+}
+#endif
+
 int
 main(void)
 {
    printf("Neptune init tests:\n");
 
+   /* First, while no back end has been brought up in this process. */
+#if defined(ENABLE_VENUS) && defined(ENABLE_RENDER_SERVER_WORKER_THREAD)
+   RUN_TEST(test_neptune_and_venus);
+#endif
    RUN_TEST(test_neptune_init_ok);
    RUN_TEST(test_neptune_get_capset);
    RUN_TEST(test_neptune_capset_lists_backend_caps);
