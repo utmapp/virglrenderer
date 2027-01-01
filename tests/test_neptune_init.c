@@ -428,6 +428,29 @@ test_neptune_context_create_destroy_cycle(void)
    return 1;
 }
 
+/* The fence table is the client's (virgl_renderer_init): a same-process
+ * render server shares it, and its last worker going must leave it. */
+static int
+test_neptune_fence_table_outlives_workers(void)
+{
+   setup();
+   const char *name = "fence-table";
+   EXPECT(virgl_renderer_context_create_with_flags(
+      1, VIRTGPU_DRM_CAPSET_NEPTUNE, strlen(name), name) == 0);
+   virgl_renderer_context_destroy(1);
+   /* Destroying a context is not answered.  The capset's first fetch is:
+    * the server has joined the context's worker before it replies. */
+   union {
+      struct virgl_renderer_capset_neptune caps;
+      uint8_t bytes[sizeof(struct virgl_renderer_capset_neptune) + NPT_CAPS_D3D_MAX];
+   } full;
+   virgl_renderer_fill_caps(VIRTGPU_DRM_CAPSET_NEPTUNE, 0, &full);
+   /* An unknown fence has no fd, rather than a table no longer there. */
+   EXPECT(virgl_renderer_get_fence_fd(1) == -1);
+   teardown();
+   return 1;
+}
+
 int
 main(void)
 {
@@ -443,6 +466,7 @@ main(void)
    RUN_TEST(test_neptune_destroy_unknown_context);
    RUN_TEST(test_neptune_create_multiple_contexts);
    RUN_TEST(test_neptune_context_create_destroy_cycle);
+   RUN_TEST(test_neptune_fence_table_outlives_workers);
 
    printf("\n%d/%d tests passed, %d skipped\n",
           tests_run - tests_failed - tests_skipped, tests_run, tests_skipped);

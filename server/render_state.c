@@ -182,7 +182,9 @@ render_state_fini(void)
 #endif
          state.venus_inited = false;
          state.neptune_inited = false;
+#ifndef ENABLE_SAME_PROCESS_RENDER_SERVER
          virgl_fence_table_cleanup();
+#endif
       }
    }
 }
@@ -209,15 +211,20 @@ render_state_init(uint32_t init_flags)
 
    SCOPE_LOCK_STATE();
    if (!state.init_count) {
+#ifndef ENABLE_SAME_PROCESS_RENDER_SERVER
+      /* A same-process server shares the table of virgl_renderer_init. */
       if (virgl_fence_table_init())
          return false;
+#endif
 #ifdef ENABLE_VENUS
       if (want_venus) {
          /* always use sync thread and async fence cb for low latency */
          static const uint32_t vkr_flags =
             VKR_RENDERER_THREAD_SYNC | VKR_RENDERER_ASYNC_FENCE_CB;
          if (!vkr_renderer_init(vkr_flags, &render_state_vkr_cbs)) {
+#ifndef ENABLE_SAME_PROCESS_RENDER_SERVER
             virgl_fence_table_cleanup();
+#endif
             return false;
          }
       }
@@ -229,7 +236,9 @@ render_state_init(uint32_t init_flags)
             if (want_venus)
                vkr_renderer_fini();
 #endif
+#ifndef ENABLE_SAME_PROCESS_RENDER_SERVER
             virgl_fence_table_cleanup();
+#endif
             return false;
          }
       }
