@@ -142,10 +142,13 @@ if with_neptune
    ]
 
    # Neptune init forks the render server, so point at the in-tree
-   # binary instead of the install-prefix path baked into config.h.
+   # binary instead of the install-prefix path baked into config.h.  A
+   # same-process render server (render-server-mode=thread) builds none.
    neptune_test_env = environment()
-   neptune_test_env.set('RENDER_SERVER_EXEC_PATH',
-                        virgl_render_server.full_path())
+   if with_render_server == 'process'
+      neptune_test_env.set('RENDER_SERVER_EXEC_PATH',
+                           virgl_render_server.full_path())
+   endif
 
    # The tests' stand-in COM objects keep their methods in vtables of
    # void *, as the COM ABI lays them out; ISO C has no conversion from a
