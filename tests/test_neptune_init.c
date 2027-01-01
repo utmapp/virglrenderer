@@ -199,6 +199,38 @@ test_neptune_get_capset(void)
 #undef caps
 }
 
+/* The capset carries what the loaded back end answered, in every
+ * render server mode: with a stand-in back end (npt_stub_d3d11.c) that
+ * makes a device at 11_0, the list has that feature level. */
+static int
+test_neptune_capset_lists_backend_caps(void)
+{
+   setenv("NPT_D3D11_LIBRARY_PATH", NPT_STUB_D3D11_PATH, 1);
+   setup();
+   union {
+      struct virgl_renderer_capset_neptune caps;
+      uint8_t bytes[sizeof(struct virgl_renderer_capset_neptune) + NPT_CAPS_D3D_MAX];
+   } full;
+   memset(&full, 0, sizeof(full));
+   virgl_renderer_fill_caps(VIRTGPU_DRM_CAPSET_NEPTUNE, 0, &full);
+   teardown();
+   unsetenv("NPT_D3D11_LIBRARY_PATH");
+
+   const uint8_t *list = full.bytes + sizeof(full.caps);
+   uint32_t level = 0;
+   for (const struct npt_capset_d3d_entry *e =
+           npt_capset_d3d_next(list, full.caps.d3d_caps_size, NULL);
+        e; e = npt_capset_d3d_next(list, full.caps.d3d_caps_size, e)) {
+      if (e->api == NPT_CAPSET_D3D_API_D3D11 &&
+          e->feature == NPT_CAPSET_D3D_FEATURE_LEVEL && e->size == 4)
+         memcpy(&level, e + 1, sizeof(level));
+   }
+   fprintf(stderr, "  d3d caps with the stand-in: %u bytes, level 0x%x\n",
+           full.caps.d3d_caps_size, level);
+   EXPECT(level == 0xb000u);
+   return 1;
+}
+
 /* The number of D3D12 entries in the capset's list of D3D capabilities,
  * as a guest would read it now. */
 static int
@@ -403,6 +435,7 @@ main(void)
 
    RUN_TEST(test_neptune_init_ok);
    RUN_TEST(test_neptune_get_capset);
+   RUN_TEST(test_neptune_capset_lists_backend_caps);
    RUN_TEST(test_neptune_capset_dxmt_no_d3d12);
    RUN_TEST(test_neptune_capset_workaround_flags);
    RUN_TEST(test_neptune_create_context);

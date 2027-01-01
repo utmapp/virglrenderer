@@ -16,6 +16,9 @@
 #ifdef ENABLE_VENUS
 #include "vkr_library.h"
 #endif
+#if defined(ENABLE_NEPTUNE) && defined(ENABLE_RENDER_SERVER_WORKER_THREAD)
+#include "npt_renderer.h"
+#endif
 
 /* There is a render_context_record for each worker.
  *
@@ -285,6 +288,13 @@ render_client_dispatch_neptune_caps(struct render_client *client,
    if (client->init_flags & VIRGL_RENDERER_NEPTUNE) {
       reply.size =
          (uint32_t)render_worker_neptune_caps(reply.data, sizeof(reply.data));
+   }
+#elif defined(ENABLE_RENDER_SERVER_WORKER_THREAD) && defined(ENABLE_NEPTUNE)
+   /* Thread workers have no caps worker to ask: probe the back end on the
+    * server thread.  The proxy asks once and keeps the answer. */
+   if (client->init_flags & VIRGL_RENDERER_NEPTUNE) {
+      reply.size =
+         (uint32_t)npt_caps_worker_probe(reply.data, sizeof(reply.data));
    }
 #endif
    return render_socket_send_reply(&client->socket, &reply, sizeof(reply));

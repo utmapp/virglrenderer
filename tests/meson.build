@@ -156,11 +156,23 @@ if with_neptune
    # reports.
    neptune_test_args = cc.get_supported_arguments('-Wno-pedantic')
 
+   # A D3D11 back end standing in for dxvk, for the capset tests.
+   npt_stub_d3d11 = shared_module('npt_stub_d3d11', 'npt_stub_d3d11.c',
+      include_directories : neptune_test_inc,
+      c_args : neptune_test_args,
+      dependencies : [
+         libvirglrenderer_dep.partial_dependency(compile_args : true,
+                                                 includes : true),
+         neptune_test_depends[1],
+      ])
+   neptune_test_args += '-DNPT_STUB_D3D11_PATH="@0@"'.format(
+      npt_stub_d3d11.full_path())
+
    foreach t : neptune_tests
       exe = executable(t[0], t[1],
                        include_directories : neptune_test_inc,
                        c_args : neptune_test_args,
                        dependencies : neptune_test_depends)
-      test(t[0], exe, env : neptune_test_env)
+      test(t[0], exe, env : neptune_test_env, depends : npt_stub_d3d11)
    endforeach
 endif
